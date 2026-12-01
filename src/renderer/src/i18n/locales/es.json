@@ -6016,7 +6016,7 @@
           "c7fa72ead0": "Editar notas",
           "93cbea12c2": "Notas",
           "dbe2d18972": "Más acciones de {{value0}}",
-          "2c67730e07": "Abrir en Orca",
+          "2c67730e07": "Abrir en Ash",
           "807b13b9ec": "Editar issue",
           "3ea2702e62": "Vinculado {{value0}} #{{value1}}",
           "b105fd3057": "Linear vinculado {{value0}}",
@@ -6041,7 +6041,7 @@
           "cliStartupAgent": "Started with {{value0}}",
           "cliCreated": "Creado por Orca CLI",
           "linkedJira": "Jira {{value0}} vinculado",
-          "openInOrcaBrowser": "Abrir en el navegador Orca"
+          "openInOrcaBrowser": "Abrir en el navegador Ash"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "Estado: Abierto",

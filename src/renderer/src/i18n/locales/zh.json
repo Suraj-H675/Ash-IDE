@@ -5763,7 +5763,7 @@
           "c7fa72ead0": "编辑笔记",
           "93cbea12c2": "笔记",
           "dbe2d18972": "更多 {{value0}} 操作",
-          "2c67730e07": "在 Orca 中打开",
+          "2c67730e07": "在 Ash 中打开",
           "807b13b9ec": "编辑议题",
           "3ea2702e62": "已链接 {{value0}} #{{value1}}",
           "b105fd3057": "链接 Linear {{value0}}",
@@ -5788,7 +5788,7 @@
           "cliStartupAgent": "Started with {{value0}}",
           "cliCreated": "由 Orca CLI 创建",
           "linkedJira": "已关联 Jira {{value0}}",
-          "openInOrcaBrowser": "在 Orca 浏览器中打开"
+          "openInOrcaBrowser": "在 Ash 浏览器中打开"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "状态：开放",

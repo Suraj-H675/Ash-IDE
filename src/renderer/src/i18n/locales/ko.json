@@ -5763,7 +5763,7 @@
           "c7fa72ead0": "메모 편집",
           "93cbea12c2": "메모",
           "dbe2d18972": "추가 {{value0}} 작업",
-          "2c67730e07": "Orca에서 열기",
+          "2c67730e07": "Ash에서 열기",
           "807b13b9ec": "이슈 편집",
           "3ea2702e62": "연결됨 {{value0}} #{{value1}}",
           "b105fd3057": "연결된 Linear {{value0}}",
@@ -5788,7 +5788,7 @@
           "cliStartupAgent": "{{value0}}(으)로 시작됨",
           "cliCreated": "Orca CLI로 생성됨",
           "linkedJira": "연결된 Jira {{value0}}",
-          "openInOrcaBrowser": "Orca 브라우저에서 열기"
+          "openInOrcaBrowser": "Ash 브라우저에서 열기"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "상태: 열림",

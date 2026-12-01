@@ -118,7 +118,7 @@ export function WorktreeCardTaskActions({
       {url && openInOrca ? (
         <DropdownMenuItem onClick={openInOrca}>
           <MonitorUp className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Ash browser')}
+          {translate('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Ash')}
         </DropdownMenuItem>
       ) : null}
       {url && onOpenIssueInBrowser ? (

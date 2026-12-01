@@ -2628,57 +2628,57 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/de.json",
-      "sha256": "07b20d55d8a365fa6bb483227c51ea1b2d66c28077abdd4dcbf455d6f30c0f02",
+      "sha256": "3ce37111671977077b488c9168b3066a0971e1d7a506d8ee2131c1472f4cc05d",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "41ce6b03c33cc64856bdfdf81e89852f545899601b1413617fd4b403e59e9e91",
+      "sha256": "62aa12f39dc6e10d9a4b185928aab2903717373bb748d2662f6a03f9b30e1d05",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/es.json",
-      "sha256": "f9298a615b90e76dc83d7643b4224c37484a2a93f311072186ac11c15b84f145",
+      "sha256": "68e3f089a53258008321e02a8f141abbb2a16129c9e169623c5838a510a6e739",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/fr.json",
-      "sha256": "2bbff8eec4ea2195fa45d0195b2367041e5fa52354acc5db78ff1f8e5bf771d4",
+      "sha256": "c8ce7085cc7c14d019f816a792dcc56e843ef53da936a5dfe0d9a571c385dede",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/ja.json",
-      "sha256": "66f1050ac7ea02dd209ecada2db7af5443669ee9d8674b058c415981ee4b5673",
+      "sha256": "fe2f69930476efbb582f318267bb1cbb5ceb5d63097a755395323d1c08e8f212",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/ko.json",
-      "sha256": "814be51679dcf4f2a50de1d2b9f9e62218d572c7946e3df2b2da0334cc8b8791",
+      "sha256": "f2b160b02b527e7b2606f3de605699a82e931aa4b9a25deb09d08e5bb5fc8b25",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/pt.json",
-      "sha256": "7d55209fa8fd480a96710b95a67057d213993662e7c7962e8b9269481d681430",
+      "sha256": "95b9f997c1f6bc319ceda72226ce7637df073fb8852eebcdfda7acd3edace5d1",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/ru.json",
-      "sha256": "0f445935e36af0293aba55c7e9c7941d9f71b57803db881cf67afe49f85370a9",
+      "sha256": "7cabb0dc2ce42a14738bbe21dabb37bb023b53233fc1199013cb708016fe38e1",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/tr.json",
-      "sha256": "4670ef95867285cfe18a37d09d43cb7326ea4d98777e47ba4931b604ffb5fa48",
+      "sha256": "86bb69740c282c34ef228f7021bac4e122c2de5a9e9e43d1d7c835cdb4efd78b",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/zh-Hant.json",
-      "sha256": "60b0293f1ff7591a1c7879602e1b9f39c35a2afafd81f5442fab3c276c32b46a",
+      "sha256": "744861bdaf1c08b12ccf631cc28d251c18e8437f1388ecb1740deee3bf47db54",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/i18n/locales/zh.json",
-      "sha256": "d5c7973eb53cdb126aeb8c5dc44277afd9ea69c29f5372773a390b6b604a98d5",
+      "sha256": "a054a016ccdf7ac34b254c1bb9acda55f88847ff7327c10a231602dc25206877",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4438,13 +4438,18 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardTaskDetailSection.tsx",
-      "sha256": "fdd2d24ab749705f1e307bbe485d08b75d7001fc31e9939f757b9df5fc7af266",
+      "sha256": "1bff9d4cc4f1bc64eac08b9612ba3e6c67da57e73914b6a25b7e1411beed1e4d",
       "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/review/worktree-card-task-actions.ts",
       "sha256": "5010ff9f1ceb6c0ad07141c841f5fa58c24f19692522960c7ff1c4c0150a35bf",
       "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardReviewActions.tsx",
+      "sha256": "7412f3d34cd61d16f0827cb49d2cebd1a7f9bfc78bd40e6772de46e6e97ff878",
+      "reason": "Ash identity adaptation of pinned upstream localization."
     }
   ]
 }

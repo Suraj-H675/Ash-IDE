@@ -5763,7 +5763,7 @@
           "c7fa72ead0": "メモを編集する",
           "93cbea12c2": "ノート",
           "dbe2d18972": "その他の {{value0}} 操作",
-          "2c67730e07": "Orca で開く",
+          "2c67730e07": "Ash で開く",
           "807b13b9ec": "Issue を編集する",
           "3ea2702e62": "リンク済み {{value0}} #{{value1}}",
           "b105fd3057": "リンク Linear {{value0}}",
@@ -5788,7 +5788,7 @@
           "cliStartupAgent": "{{value0}} で開始",
           "cliCreated": "Orca CLI が作成",
           "linkedJira": "リンク済み Jira {{value0}}",
-          "openInOrcaBrowser": "Orca ブラウザで開く"
+          "openInOrcaBrowser": "Ash ブラウザで開く"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "状態: オープン",

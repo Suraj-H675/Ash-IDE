@@ -38,6 +38,7 @@ it.each(['linear', 'jira'] as const)(
       />
     )
     expect(html.match(/Open in Ash browser/g)).toHaveLength(1)
+    expect(html).not.toContain('>Open in Ash</button>')
     expect(html).toContain('Copy link')
     expect(html).not.toContain('Edit issue')
   }
@@ -59,7 +60,8 @@ it('retains code-host issue detail, URL, edit and copy actions', () => {
       onOpenChange={vi.fn()}
     />
   )
-  expect(html.match(/Open in Ash browser/g)).toHaveLength(2)
+  expect(html.match(/Open in Ash browser/g)).toHaveLength(1)
+  expect(html).toContain('>Open in Ash</button>')
   expect(html).toContain('Copy link')
   expect(html).toContain('Edit issue')
 })

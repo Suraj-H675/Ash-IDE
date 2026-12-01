@@ -6262,7 +6262,7 @@
           "c7fa72ead0": "Modifier les notes",
           "93cbea12c2": "Notes",
           "dbe2d18972": "Plus d'actions {{value0}}",
-          "2c67730e07": "Ouvrir dans Orca",
+          "2c67730e07": "Ouvrir dans Ash",
           "807b13b9ec": "Modifier l'issue",
           "moreIssueActions": "Plus d'actions d'issue",
           "copyLink": "Copier le lien",
@@ -6287,7 +6287,7 @@
           "cliStartupAgent": "Démarré avec {{value0}}",
           "cliCreated": "Créé par Orca CLI",
           "linkedJira": "Lié à Jira {{value0}}",
-          "openInOrcaBrowser": "Ouvrir dans le navigateur Orca"
+          "openInOrcaBrowser": "Ouvrir dans le navigateur Ash"
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "État : ouvert",
