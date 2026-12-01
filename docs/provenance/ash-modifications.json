@@ -728,12 +728,12 @@
     },
     {
       "path": "src/main/ipc/skills.ts",
-      "sha256": "470e1a761fc436e0cb6472a7693a429e64512d6899dd5a1c7bcae9a47bb69087",
+      "sha256": "564b797eb317ec3b81500280fea7971c71424a902546a7f5b67601e42611ea56",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/main/ipc/ui.ts",
-      "sha256": "ab0bcf72821b1c11168185bb97f4ce9f676f69cf3bc7b494703948f97d4fca9a",
+      "sha256": "bfc7acd1d16c5943f2f6ef05245c849ceb72f8d02c7e0a6f77858f928fac9bb7",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {

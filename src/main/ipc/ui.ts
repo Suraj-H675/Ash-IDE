@@ -1,4 +1,10 @@
-import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  ipcMain,
+  webContents,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-interactions'
@@ -103,4 +109,16 @@ export function registerUIHandlers(
 
 export function isTrustedUIRenderer(sender: WebContents): boolean {
   return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+}
+
+/** Read-only desktop services may accept the registered primary workbench's own
+ * top-level renderer. Do not use the development-origin fallback or broaden
+ * primary-only mutation authority. Window creation/close owns registration. */
+export function isRegisteredWorkbenchMainFrameEvent(event: IpcMainInvokeEvent): boolean {
+  const sender = event.sender
+  if (sender.isDestroyed() || sender.getType() !== 'window') return false
+  if (sender.id !== trustedUIRendererWebContentsId) return false
+  if (webContents.fromId(sender.id) !== sender) return false
+  const frame = event.senderFrame
+  return Boolean(frame && frame === sender.mainFrame && frame.detached !== true)
 }

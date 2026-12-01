@@ -31,7 +31,11 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../ui', () => ({ getTrustedUIRendererWebContents: () => ipc.trustedSender }))
+vi.mock('../ui', () => ({
+  getTrustedUIRendererWebContents: () => ipc.trustedSender,
+  isRegisteredWorkbenchMainFrameEvent: (event: { sender: unknown }) =>
+    event.sender === ipc.trustedSender
+}))
 
 import { registerSkillDeleteIpcHandlers } from './handlers'
 import { registerProviderNativeSkillDiscoveryHandler } from '../skills'

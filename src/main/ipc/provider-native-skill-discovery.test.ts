@@ -1,9 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { registerProviderNativeSkillDiscoveryHandler } from './skills'
+import { setTrustedUIRendererWebContentsId } from './ui'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   trustedSender: { id: 37 },
+  secondarySender: { id: 38 },
+  live: new Map<number, unknown>(),
   resolve: vi.fn(async () => ({
     kind: 'native-host' as const,
     cwd: '/disposable/workspace',
@@ -15,14 +18,12 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
+  webContents: { fromId: (id: number) => mocks.live.get(id) },
   ipcMain: {
     handle: (channel: string, listener: (...args: unknown[]) => unknown) => {
       mocks.handlers.set(channel, listener)
     }
   }
-}))
-vi.mock('./ui', () => ({
-  getTrustedUIRendererWebContents: () => mocks.trustedSender
 }))
 vi.mock('../skills/skill-discovery-target', () => ({
   resolveSkillDiscoveryTarget: mocks.resolve,
@@ -34,6 +35,16 @@ vi.mock('../skills/skill-discovery-stopped-wsl-roots', () => ({
 
 beforeEach(() => {
   mocks.handlers.clear()
+  mocks.live.clear()
+  setTrustedUIRendererWebContentsId(37)
+  for (const sender of [mocks.trustedSender, mocks.secondarySender]) {
+    Object.assign(sender, {
+      mainFrame: { detached: false },
+      isDestroyed: () => false,
+      getType: () => 'window'
+    })
+    mocks.live.set(sender.id, sender)
+  }
   vi.clearAllMocks()
 })
 
@@ -49,7 +60,11 @@ it('registers only trusted provider-native discovery and retains provider roots 
   expect([...mocks.handlers.keys()]).toEqual(['skills:discover'])
   const handler = mocks.handlers.get('skills:discover')!
   const target = { cwd: '/disposable/workspace', sourceKinds: ['repo'], refresh: true }
-  const response = await handler({ sender: mocks.trustedSender }, target)
+  const event = (sender: typeof mocks.trustedSender) => ({
+    sender,
+    senderFrame: Reflect.get(sender, 'mainFrame')
+  })
+  const response = await handler(event(mocks.trustedSender), target)
   expect(response).toEqual({ skills: [], sources: [], scannedAt: 123 })
   expect(mocks.resolve).toHaveBeenCalledWith(target, { refuseStoppedWslDistro: true })
   expect(mocks.stoppedWslGate).toHaveBeenCalledOnce()
@@ -64,11 +79,27 @@ it('registers only trusted provider-native discovery and retains provider roots 
     { providerRootOverrides: overrides, refresh: true }
   )
 
-  expect(() => handler({ sender: { id: 100 } }, target)).toThrow('Unauthorized skill IPC sender')
+  expect(() => handler(event({ ...mocks.trustedSender, id: 100 }), target)).toThrow(
+    'Unauthorized skill IPC sender'
+  )
   expect(mocks.discover).toHaveBeenCalledOnce()
 
   await expect(
-    handler({ sender: mocks.trustedSender }, { sourceKinds: ['unsupported-kind'] })
+    handler(event(mocks.trustedSender), { sourceKinds: ['unsupported-kind'] })
   ).rejects.toThrow()
+  expect(mocks.discover).toHaveBeenCalledOnce()
+  expect(() => handler(event(mocks.secondarySender), target)).toThrow(
+    'Unauthorized skill IPC sender'
+  )
+  expect(() =>
+    handler({ sender: mocks.secondarySender, senderFrame: { detached: false } }, target)
+  ).toThrow('Unauthorized skill IPC sender')
+  expect(() => handler(event({ ...mocks.secondarySender }), target)).toThrow(
+    'Unauthorized skill IPC sender'
+  )
+  setTrustedUIRendererWebContentsId(null)
+  expect(() => handler(event(mocks.secondarySender), target)).toThrow(
+    'Unauthorized skill IPC sender'
+  )
   expect(mocks.discover).toHaveBeenCalledOnce()
 })

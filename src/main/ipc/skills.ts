@@ -10,7 +10,8 @@ import {
   resolveSkillDiscoveryTarget
 } from '../skills/skill-discovery-target'
 import { unavailableWhileWslDistroStopped } from '../skills/skill-discovery-stopped-wsl-roots'
-import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
+import { ipcMain } from 'electron'
+import { isRegisteredWorkbenchMainFrameEvent } from './ui'
 
 function createDiscoverResolved(store: Store, runtime?: OrcaRuntimeService) {
   return async (
@@ -40,8 +41,9 @@ export function registerProviderNativeSkillDiscoveryHandler(
       parsedTarget?.sourceKinds
     )
   }
-  handleMainWindowSkillIpc(
-    'skills:discover',
-    async (_event, target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => discover(target)
-  )
+  ipcMain.handle('skills:discover', (event, target?: SkillDiscoveryTarget) => {
+    if (!isRegisteredWorkbenchMainFrameEvent(event))
+      throw new Error('Unauthorized skill IPC sender')
+    return discover(target)
+  })
 }
