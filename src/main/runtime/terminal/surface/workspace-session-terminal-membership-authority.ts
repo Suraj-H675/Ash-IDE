@@ -1,4 +1,5 @@
-import type { Tab, TabGroup } from '../../../../shared/tab-types'
+import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../shared/tab-types'
+import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-group-moves'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
@@ -46,10 +47,7 @@ function rebaseLayout(
   return {
     ...candidate,
     // Renderer metadata may move; PTY bindings remain host-authoritative.
-    ptyIdsByLeafId: {
-      ...candidate.ptyIdsByLeafId,
-      ...current.ptyIdsByLeafId
-    }
+    ptyIdsByLeafId: current.ptyIdsByLeafId ? { ...current.ptyIdsByLeafId } : undefined
   }
 }
 
@@ -106,6 +104,51 @@ function rebaseTabGroups(
       }
     ]
   })
+}
+
+/** A stale tab-bar snapshot must not strand a host-restored terminal outside its group. */
+function restoreTerminalGroupMembership(
+  groups: TabGroup[],
+  currentGroups: readonly TabGroup[],
+  terminalTabs: readonly Tab[]
+): TabGroup[] {
+  const listed = new Set(groups.flatMap((group) => group.tabOrder))
+  const result = [...groups]
+  for (const tab of terminalTabs) {
+    if (tab.contentType !== 'terminal' || listed.has(tab.id)) continue
+    const canonicalGroup = currentGroups.find(
+      (group) => group.id === tab.groupId && group.tabOrder.includes(tab.id)
+    )
+    if (!canonicalGroup) continue
+    const index = result.findIndex((group) => group.id === canonicalGroup.id)
+    if (index < 0) {
+      result.push({
+        ...canonicalGroup,
+        activeTabId: tab.id,
+        tabOrder: [tab.id],
+        recentTabIds: [tab.id]
+      })
+    } else {
+      const group = result[index]!
+      result[index] = { ...group, tabOrder: [...group.tabOrder, tab.id] }
+    }
+    listed.add(tab.id)
+  }
+  return result
+}
+
+/** Preserve the candidate tree; graft only missing groups from the canonical tree. */
+function restoreMissingGroupLayout(
+  candidate: TabGroupLayoutNode | undefined,
+  current: TabGroupLayoutNode | undefined,
+  groupIds: ReadonlySet<string>
+): TabGroupLayoutNode | undefined {
+  const kept = pruneTabGroupLayoutAfterRetirement(candidate, groupIds)
+  const present = collectTabGroupLayoutGroupIds(kept)
+  const missing = new Set([...groupIds].filter((id) => !present.has(id)))
+  const recovered = pruneTabGroupLayoutAfterRetirement(current, missing)
+  if (!kept || !recovered) return kept ?? recovered
+  return { type: 'split', direction: 'horizontal', first: kept, second: recovered }
 }
 
 function rebaseIncarnationBindings(
@@ -220,16 +263,19 @@ export function rebaseWorkspaceSessionTerminalMembership(
       includeUnifiedTabs = true
     }
     const validTabIds = new Set([...terminalTabIds, ...rebasedUnifiedTabs.map((tab) => tab.id)])
-    const rebasedGroups = rebaseTabGroups(
-      incoming.tabGroups?.[worktreeId] ?? prior.tabGroups?.[worktreeId] ?? [],
-      validTabIds
+    const priorGroups = prior.tabGroups?.[worktreeId] ?? []
+    const rebasedGroups = restoreTerminalGroupMembership(
+      rebaseTabGroups(incoming.tabGroups?.[worktreeId] ?? priorGroups, validTabIds),
+      priorGroups,
+      rebasedUnifiedTabs
     )
     if (includeTabGroups || rebasedGroups.length > 0) {
       tabGroups[worktreeId] = rebasedGroups
       includeTabGroups = true
     }
-    const rebasedGroupLayout = pruneTabGroupLayoutAfterRetirement(
+    const rebasedGroupLayout = restoreMissingGroupLayout(
       incoming.tabGroupLayouts?.[worktreeId] ?? prior.tabGroupLayouts?.[worktreeId],
+      prior.tabGroupLayouts?.[worktreeId],
       new Set(rebasedGroups.map((group) => group.id))
     )
     if (rebasedGroupLayout) {

@@ -4450,6 +4450,16 @@
       "path": "src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardReviewActions.tsx",
       "sha256": "7412f3d34cd61d16f0827cb49d2cebd1a7f9bfc78bd40e6772de46e6e97ff878",
       "reason": "Ash identity adaptation of pinned upstream localization."
+    },
+    {
+      "path": "src/main/persistence/loading-store/session-snapshot-operations.ts",
+      "sha256": "ef51e2deb554dc347721ac4fafc1c474076fbbf5c7ec6e55769bec3d9a83e67b",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/main/runtime/terminal/surface/workspace-session-terminal-membership-authority.ts",
+      "sha256": "cdc60f6e7ca6e36f4493c4093a29e44e6a27bcf3120bc6339b4c87f6be9b4828",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     }
   ]
 }

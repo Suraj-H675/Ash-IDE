@@ -4,6 +4,8 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import { isTerminalOwnerPartition } from '../terminal-topology/terminal-topology-membership'
+import { sanitizeWorkspaceSessionTerminalRetirements } from '../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../shared/workspace-session/workspace-session-browser-history'
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
@@ -94,13 +96,23 @@ export class SessionSnapshotOperations {
   patchWorkspaceSession(patch: WorkspaceSessionPatch, hostId?: string | null): void {
     const resolved = resolveHostId(hostId)
     // Scalar patches skip topology work; membership patches retain stale-binding protections.
-    let next: WorkspaceSessionState = {
-      ...this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved),
-      ...patch
-    }
+    const prior = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
+    let next: WorkspaceSessionState = { ...prior, ...patch }
     if (workspaceSessionPatchNeedsFullNormalization(patch)) {
       this.setWorkspaceSession(next, resolved)
       return
+    }
+    // Group-only saves can arrive before a renderer observes host-admitted
+    // tabs. Apply the same durable membership fence as full snapshots, without
+    // running unrelated scrollback normalization or freezing paired mirrors.
+    if (
+      isTerminalOwnerPartition(resolved) &&
+      prior.terminalTopologyRevisionByRepoId &&
+      ['unifiedTabs', 'tabGroups', 'tabGroupLayouts', 'terminalTopologyRevisionByRepoId'].some(
+        (field) => Object.hasOwn(patch, field)
+      )
+    ) {
+      next = sanitizeWorkspaceSessionTerminalRetirements(next, prior)
     }
     if (Object.hasOwn(patch, 'browserUrlHistory')) {
       next = pruneWorkspaceSessionBrowserHistory(next)
