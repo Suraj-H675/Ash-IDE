@@ -89,7 +89,6 @@ export const linearIssueWithReview = defineFixture({
       linearIssue={linearIssue}
       review={{ ...review, state: 'open', status: 'pending' }}
       onManageLinks={noop}
-      onOpenLinearIssueInOrca={noop}
       onOpenReviewInOrca={noop}
     />
   )

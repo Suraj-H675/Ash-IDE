@@ -67,7 +67,6 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   onEditComment?: (event: React.MouseEvent) => void
   onOpenGitHubIssueInOrca?: (event: React.MouseEvent) => void
   onOpenIssueInBrowser?: (url: string) => void
-  onOpenLinearIssueInOrca?: (event: React.MouseEvent) => void
   onOpenReviewInOrca?: (event: React.MouseEvent, review?: WorktreeCardPrDisplay) => void
   onOpenReviewInBrowser?: (url: string) => void
   onUnlinkReview?: (item?: WorkspaceAttachment) => void

@@ -8,7 +8,6 @@ export type WorktreeCardTaskActionHandlers = {
   onEditIssue?: (event: MouseEvent) => void
   onOpenGitHubIssueInOrca?: (event: MouseEvent) => void
   onOpenIssueInBrowser?: (url: string) => void
-  onOpenLinearIssueInOrca?: (event: MouseEvent) => void
 }
 
 async function copyWorkItemLink(url: string): Promise<void> {
@@ -51,7 +50,6 @@ export function getWorktreeCardTaskActions(
     // Why: editing opens a dialog that owns its own dismissal of the card.
     onEditIssue: handlers.onEditIssue,
     onOpenGitHubIssueInOrca: dismissing(closeHover, handlers.onOpenGitHubIssueInOrca),
-    onOpenIssueInBrowser: dismissing(closeHover, handlers.onOpenIssueInBrowser),
-    onOpenLinearIssueInOrca: dismissing(closeHover, handlers.onOpenLinearIssueInOrca)
+    onOpenIssueInBrowser: dismissing(closeHover, handlers.onOpenIssueInBrowser)
   }
 }

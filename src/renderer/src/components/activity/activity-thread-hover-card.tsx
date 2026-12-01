@@ -179,8 +179,7 @@ function ActivityThreadHoverCardContent({
   const taskActions = getWorktreeCardTaskActions(detailsHoverControl.closeHover, {
     onEditIssue: foundation.handleEditIssue,
     onOpenGitHubIssueInOrca: secondary.handleOpenGitHubIssueInOrca,
-    onOpenIssueInBrowser: secondary.handleOpenIssueInBrowser,
-    onOpenLinearIssueInOrca: secondary.handleOpenLinearIssueInOrca
+    onOpenIssueInBrowser: secondary.handleOpenIssueInBrowser
   })
 
   const dismissAndRun = useCallback(

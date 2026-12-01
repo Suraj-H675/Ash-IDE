@@ -29,7 +29,6 @@ export function useWorktreeCardSecondaryDetails({
   showComment,
   showPorts,
   issueDisplay,
-  linearIssue,
   linearIssueDisplay,
   jiraIssueDisplay,
   prDisplay,
@@ -215,16 +214,6 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, hoverReviewProvider, updateWorktreeMeta, worktree]
   )
-  const handleOpenLinearIssueInOrca = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      if (!linearIssue) {
-        return
-      }
-      openTaskPage({ taskSource: 'linear', openLinearIssue: linearIssue })
-    },
-    [linearIssue, openTaskPage]
-  )
   const hasDetails =
     getWorkspaceAttachments(worktree).length > 0 ||
     hasWorktreeCardDetails({
@@ -265,7 +254,6 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
-    handleOpenLinearIssueInOrca,
     hasDetails,
     hasPorts,
     cacheStartedAt,

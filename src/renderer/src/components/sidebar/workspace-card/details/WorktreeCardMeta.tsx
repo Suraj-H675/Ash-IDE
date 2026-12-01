@@ -58,7 +58,6 @@ export function WorktreeCardDetailsHover({
   onEditComment,
   onOpenGitHubIssueInOrca,
   onOpenIssueInBrowser,
-  onOpenLinearIssueInOrca,
   onOpenReviewInOrca,
   onUnlinkReview,
   hoverControl
@@ -109,8 +108,7 @@ export function WorktreeCardDetailsHover({
   const taskActions = getWorktreeCardTaskActions(closeHover, {
     onEditIssue,
     onOpenGitHubIssueInOrca,
-    onOpenIssueInBrowser,
-    onOpenLinearIssueInOrca
+    onOpenIssueInBrowser
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})

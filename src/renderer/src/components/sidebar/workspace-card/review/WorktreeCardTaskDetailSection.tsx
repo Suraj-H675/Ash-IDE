@@ -91,13 +91,8 @@ export function WorktreeCardTaskActions({
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element | null {
   const github = item.provider === 'github'
-  const openInOrca = !isCardTask
-    ? undefined
-    : github
-      ? actions.onOpenGitHubIssueInOrca
-      : item.provider === 'linear'
-        ? actions.onOpenLinearIssueInOrca
-        : undefined
+  // Stored tracker references retain URL actions, not retired connector detail routes.
+  const openInOrca = isCardTask && github ? actions.onOpenGitHubIssueInOrca : undefined
   const onEdit = isCardTask && github ? actions.onEditIssue : undefined
   const { onCopyLink, onOpenIssueInBrowser } = actions
   // Why: Copy link covers every row with a URL, so only URL-less, non-editable rows have no menu.
@@ -123,7 +118,7 @@ export function WorktreeCardTaskActions({
       {url && openInOrca ? (
         <DropdownMenuItem onClick={openInOrca}>
           <MonitorUp className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Orca')}
+          {translate('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Ash browser')}
         </DropdownMenuItem>
       ) : null}
       {url && onOpenIssueInBrowser ? (
@@ -131,7 +126,7 @@ export function WorktreeCardTaskActions({
           <Globe className="size-3.5" />
           {translate(
             'auto.components.sidebar.WorktreeCardMeta.openInOrcaBrowser',
-            'Open in Orca browser'
+            'Open in Ash browser'
           )}
         </DropdownMenuItem>
       ) : null}

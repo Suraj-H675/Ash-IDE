@@ -1788,8 +1788,8 @@
     },
     {
       "path": "src/renderer/src/components/activity/activity-thread-hover-card.tsx",
-      "sha256": "cfb1680e7439834915f9c548c97c12b2e60d3ab43b3663a9703dbf0652797dca",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "b65396c39aaa5f796e9d639bd0e3de6906f60a26bcf579cfc84432b30714ff27",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/artifacts/ArtifactsPage.tsx",
@@ -2298,18 +2298,18 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/details/WorktreeCardMeta.tsx",
-      "sha256": "ebdc565aeb1e2983f3e30e629e302288975fa0d936544b4fc9d21701238481ee",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "1dafdd58b1e31774450eafa04d24e67a7e28640e4df4c3381dbef0ac1b8448e3",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/details/worktree-card-details-items.tsx",
-      "sha256": "8e42f4588b3e8d3acd70b729e0988d6ea88915b8feacbe9c69f0c0d3bdc59fb9",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "04b53a4fac279b055e73605a04b86a8c5760a23c6a8c81c785fffbf0f02e4934",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/metadata/worktree-card-meta-types.ts",
-      "sha256": "bf25ffa35b58a6caa7437c673229431979911b193174f37c6db31105844a0644",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "8f8b9ed284ddb5e743f0b4f805cd72de8d8e56bacd04f6fbb0060e67d3d07dce",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-secondary-rows.tsx",
@@ -4425,6 +4425,26 @@
       "path": "src/main/browser/extensions/permissions/browser-extension-request-host-access.ts",
       "sha256": "d364a4ff7981dbf8d4329cb0620f176e940a728c97873910b740265f3e77dc53",
       "reason": "Ash adaptation of pinned upstream source to refuse unconfirmed optional native host authorization and disclose the experimental limitation."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/workspace-card/details/WorktreeCardDetailsHover.fixture.tsx",
+      "sha256": "3af831e0c577f36981b998a3a3f0b2897bbd2ef8414c21a4805d9663ec25980a",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/workspace-card/details/use-worktree-card-secondary-details.ts",
+      "sha256": "3f79b20b43002b4dae97024d887c32d608f6498c4596e8285f01e6a21edb8f0b",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/workspace-card/review/WorktreeCardTaskDetailSection.tsx",
+      "sha256": "fdd2d24ab749705f1e307bbe485d08b75d7001fc31e9939f757b9df5fc7af266",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/workspace-card/review/worktree-card-task-actions.ts",
+      "sha256": "5010ff9f1ceb6c0ad07141c841f5fa58c24f19692522960c7ff1c4c0150a35bf",
+      "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     }
   ]
 }
