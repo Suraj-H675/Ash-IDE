@@ -108,9 +108,14 @@ export class SessionSnapshotOperations {
     if (
       isTerminalOwnerPartition(resolved) &&
       prior.terminalTopologyRevisionByRepoId &&
-      ['unifiedTabs', 'tabGroups', 'tabGroupLayouts', 'terminalTopologyRevisionByRepoId'].some(
-        (field) => Object.hasOwn(patch, field)
-      )
+      [
+        'unifiedTabs',
+        'tabGroups',
+        'tabGroupLayouts',
+        'activeGroupIdByWorktree',
+        'terminalPtyIncarnationsByPaneKey',
+        'terminalTopologyRevisionByRepoId'
+      ].some((field) => Object.hasOwn(patch, field))
     ) {
       next = sanitizeWorkspaceSessionTerminalRetirements(next, prior)
     }

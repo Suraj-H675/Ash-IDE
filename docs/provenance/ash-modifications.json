@@ -4453,12 +4453,12 @@
     },
     {
       "path": "src/main/persistence/loading-store/session-snapshot-operations.ts",
-      "sha256": "ef51e2deb554dc347721ac4fafc1c474076fbbf5c7ec6e55769bec3d9a83e67b",
+      "sha256": "e2832dc5f26c51dc63f7469212ab1f3f7da28ca257a2d56f1825a79496680a38",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/main/runtime/terminal/surface/workspace-session-terminal-membership-authority.ts",
-      "sha256": "cdc60f6e7ca6e36f4493c4093a29e44e6a27bcf3120bc6339b4c87f6be9b4828",
+      "sha256": "15ffce1d5210c2c2e30eae68303178a9e395d0619c0f7870b9e0582ed923af37",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     }
   ]

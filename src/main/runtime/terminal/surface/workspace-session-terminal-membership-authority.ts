@@ -153,7 +153,8 @@ function restoreMissingGroupLayout(
 
 function rebaseIncarnationBindings(
   session: WorkspaceSessionState,
-  prior: WorkspaceSessionState
+  prior: WorkspaceSessionState,
+  rebasedTabIds: ReadonlySet<string>
 ): Record<string, string> | undefined {
   const terminalTabIds = new Set(
     Object.values(session.tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))
@@ -170,9 +171,23 @@ function rebaseIncarnationBindings(
       allowedPaneKeys.add(`${tabId}:${leafId}`)
     }
   }
-  const merged = {
-    ...session.terminalPtyIncarnationsByPaneKey,
-    ...prior.terminalPtyIncarnationsByPaneKey
+  const merged = { ...session.terminalPtyIncarnationsByPaneKey }
+  for (const [paneKey, incarnation] of Object.entries(
+    prior.terminalPtyIncarnationsByPaneKey ?? {}
+  )) {
+    const separator = paneKey.lastIndexOf(':')
+    const tabId = paneKey.slice(0, separator)
+    const leafId = paneKey.slice(separator + 1)
+    if (separator < 1) continue
+    const previousPty = prior.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
+    if (
+      rebasedTabIds.has(tabId) ||
+      (!Object.hasOwn(merged, paneKey) &&
+        previousPty !== undefined &&
+        previousPty === session.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId])
+    ) {
+      merged[paneKey] = incarnation
+    }
   }
   const retained = Object.fromEntries(
     Object.entries(merged).filter(([paneKey]) => {
@@ -181,6 +196,12 @@ function rebaseIncarnationBindings(
         return false
       }
       const tabId = paneKey.slice(0, separator)
+      if (
+        rebasedTabIds.has(tabId) &&
+        !Object.hasOwn(prior.terminalPtyIncarnationsByPaneKey ?? {}, paneKey)
+      ) {
+        return false
+      }
       return session.terminalLayoutsByTabId[tabId]
         ? allowedPaneKeys.has(paneKey)
         : terminalTabIds.has(tabId)
@@ -211,6 +232,8 @@ export function rebaseWorkspaceSessionTerminalMembership(
   const tabGroups = { ...incoming.tabGroups }
   const tabGroupLayouts = { ...incoming.tabGroupLayouts }
   const activeTabIdByWorktree = { ...incoming.activeTabIdByWorktree }
+  const activeGroupIdByWorktree = { ...incoming.activeGroupIdByWorktree }
+  const rebasedTabIds = new Set<string>()
   let includeUnifiedTabs = incoming.unifiedTabs !== undefined
   let includeTabGroups = incoming.tabGroups !== undefined
   let includeTabGroupLayouts = incoming.tabGroupLayouts !== undefined
@@ -233,6 +256,7 @@ export function rebaseWorkspaceSessionTerminalMembership(
       (incoming.tabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
     )
     const terminalTabIds = new Set(currentTabs.map((tab) => tab.id))
+    for (const tabId of terminalTabIds) rebasedTabIds.add(tabId)
     const tabs = currentTabs.map((current) => {
       const candidate = candidateTabsById.get(current.id)
       return candidate ? { ...candidate, ptyId: current.ptyId } : current
@@ -291,6 +315,25 @@ export function rebaseWorkspaceSessionTerminalMembership(
           ? prior.activeTabIdByWorktree[worktreeId]
           : (rebasedGroups[0]?.activeTabId ?? tabs[0]?.id)) ?? null
     }
+    // Selection-only renderer saves must not point at a group that no
+    // longer exists. Keep valid choices; repair only a missing group target.
+    if (
+      Object.hasOwn(activeGroupIdByWorktree, worktreeId) &&
+      !rebasedGroups.some((group) => group.id === activeGroupIdByWorktree[worktreeId])
+    ) {
+      const activeTabId = activeTabIdByWorktree[worktreeId]
+      const activeUnifiedId = rebasedUnifiedTabs.find(
+        (tab) => tab.entityId === activeTabId || tab.id === activeTabId
+      )?.id
+      const fallback =
+        rebasedGroups.find((group) =>
+          group.tabOrder.some((id) => id === activeTabId || id === activeUnifiedId)
+        ) ??
+        rebasedGroups.find((group) => group.id === prior.activeGroupIdByWorktree?.[worktreeId]) ??
+        rebasedGroups[0]
+      if (fallback) activeGroupIdByWorktree[worktreeId] = fallback.id
+      else delete activeGroupIdByWorktree[worktreeId]
+    }
     tabsByWorktree[worktreeId] = tabs
   }
   const next: WorkspaceSessionState = {
@@ -301,6 +344,7 @@ export function rebaseWorkspaceSessionTerminalMembership(
           tabsByWorktree,
           terminalLayoutsByTabId,
           activeTabIdByWorktree,
+          ...(incoming.activeGroupIdByWorktree !== undefined ? { activeGroupIdByWorktree } : {}),
           ...(includeUnifiedTabs ? { unifiedTabs } : {}),
           ...(includeTabGroups ? { tabGroups } : {}),
           ...(includeTabGroupLayouts ? { tabGroupLayouts } : {})
@@ -308,6 +352,9 @@ export function rebaseWorkspaceSessionTerminalMembership(
       : {})
   }
   return rebasedMembership
-    ? { ...next, terminalPtyIncarnationsByPaneKey: rebaseIncarnationBindings(next, prior) }
+    ? {
+        ...next,
+        terminalPtyIncarnationsByPaneKey: rebaseIncarnationBindings(next, prior, rebasedTabIds)
+      }
     : next
 }

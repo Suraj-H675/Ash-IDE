@@ -112,6 +112,7 @@ jobs:
             --config config/vitest.config.ts --pool=threads --maxWorkers=1 \
             --no-file-parallelism \
             src/main/ipc/runtime-environments/ash-local-environment-queries.test.ts \
+            src/main/persistence/loading-store/terminal-membership-fence.test.ts \
             src/main/runtime/rpc/methods/terminal-daemon-stop.test.ts \
             src/cli/handlers/terminal-daemon-stop.test.ts \
             src/cli/handlers/runtime.test.ts \
