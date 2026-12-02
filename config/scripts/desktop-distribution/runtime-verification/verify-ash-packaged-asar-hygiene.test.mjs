@@ -541,3 +541,22 @@ it('rejects a packaged desktop updater feed or installer dependency', async () =
     /desktop updater configuration/
   )
 })
+
+it.each([
+  'out/m3-native.fixture/build/main/index.js',
+  'out/m3-restoration-host/build/preload/index.js',
+  'out/m3-view-stress-runner.fixture/build/renderer/index.html'
+])('rejects private workbench QA output inside a real archive (%s)', async (path) => {
+  const resources = await makeArchive(['package.json', 'out/main/index.js', path])
+  expect(() => verifyAshPackagedAsarHygiene(resources)).toThrow(
+    'private workbench QA output packaged'
+  )
+})
+
+it('rejects an orphaned private workbench QA tree in unpacked output', async () => {
+  const resources = await makeArchive(['package.json', 'out/main/index.js'])
+  await mkdir(join(resources, 'app.asar.unpacked', 'out', 'm3-native.fixture'), { recursive: true })
+  expect(() => verifyAshPackagedAsarHygiene(resources)).toThrow(
+    'private workbench QA output packaged'
+  )
+})

@@ -68,6 +68,20 @@ function verifyAshPackagedAsarHygiene(resourcesDir) {
   if (!roots.has('out') || !roots.has('package.json')) {
     throw new Error('[ash-package-hygiene] packaged runtime entry roots are incomplete')
   }
+  // A reviewed top-level out root must not admit private native QA builds.
+  // Inspect both archive paths and the physical unpacked sibling. Do not
+  // disclose names or contents of private fixture directories in errors.
+  const isPrivateWorkbenchOutput = (name) => /^m3-/.test(name)
+  const unpackedOut = join(resourcesDir, 'app.asar.unpacked', 'out')
+  if (
+    entries.some((entry) => {
+      const [root, child] = entry.replace(/\\/g, '/').replace(/^\/+/, '').split('/')
+      return root === 'out' && child && isPrivateWorkbenchOutput(child)
+    }) ||
+    (existsSync(unpackedOut) && readdirSync(unpackedOut).some(isPrivateWorkbenchOutput))
+  ) {
+    throw new Error('[ash-package-hygiene] private workbench QA output packaged')
+  }
   // Application-plugin IPC must not be accessible through Electron's
   // contextBridge even when retired renderer code is still source-compatible.
   // Inspect the final compiled preload, including a possible unpacked copy:

@@ -289,6 +289,8 @@ module.exports = {
     ...EXCLUDED_ASH_CLI_ARTIFACT_ROOTS.map((path) => `!${path}{,/**/*}`),
     // Local dev Electron.app caches (~270MB/branch) must not enter packaged builds.
     '!out/electron-dev{,/**/*}',
+    // Private native workbench QA builds are never distributed.
+    '!out/m3-*{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
     '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml,vite.web.config.ts}',
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',

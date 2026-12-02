@@ -3018,7 +3018,7 @@
     },
     {
       "path": "config/electron-builder.config.cjs",
-      "sha256": "e29acc80bde458234305535563a70f973aea90df4f71b451799eccfae0b13590",
+      "sha256": "25146cb30e75b5239d3fe9d798ba82e8072e921488b7648c41cf4ff0adb5fb36",
       "reason": "Ash M8 EX-03: retire application-plugin build inputs and verify the retired executable and resource paths stay out of Ash packages. Ash M8 PK-05 preflight: generate a bounded Linux package input-identity claim from captured app.asar and compiled CLI bytes; the claim does not verify a candidate AppImage payload."
     },
     {
@@ -3058,7 +3058,7 @@
     },
     {
       "path": "config/scripts/desktop-distribution/runtime-verification/electron-builder-config.test.mjs",
-      "sha256": "f27f2ea7b3418ba06e6ae2d51aadcecb3ca34e278a18dad303183bfa14ee49dc",
+      "sha256": "d53334bdf26936e7175b339e9650f8eb1dee4a126b830a3bdb260a19a8da0c02",
       "reason": "Ash M8 release build contract: require compiled profile checkpoint/rollback verification in the desktop asset build, preserving the pinned Orca source hash independently. Ash M8 PK-05: assert that Linux afterPack generates the package input-identity claim after package finalization."
     },
     {

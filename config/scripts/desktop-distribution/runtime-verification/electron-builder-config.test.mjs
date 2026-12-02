@@ -448,3 +448,45 @@ it('packages Ash identities with no automatic publisher, signing relay or uninst
     /without release signing inputs/
   )
 })
+
+it('excludes private native workbench builds even inside the reviewed output tree', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ash-private-workbench-output-'))
+  const source = join(root, 'app')
+  const destination = join(root, 'selected')
+  const runtime = [
+    'package.json',
+    'out/main/index.js',
+    'out/preload/index.js',
+    'out/renderer/index.html',
+    'out/cli/index.js',
+    'out/shared/index.js'
+  ]
+  const fixtures = [
+    'out/m3-native.fixture/build/main/index.js',
+    'out/m3-restoration-host/build/preload/index.js',
+    'out/m3-view-stress-runner.fixture/build/renderer/index.html'
+  ]
+  try {
+    for (const path of [...runtime, ...fixtures]) {
+      const file = join(source, path)
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, 'synthetic fixture\n')
+    }
+    const matcher = new FileMatcher(
+      source,
+      destination,
+      (value) => value,
+      electronBuilderConfig.files
+    )
+    await copyFiles([matcher])
+    for (const path of runtime) {
+      expect(await readFile(join(destination, path), 'utf8')).toBe('synthetic fixture\n')
+    }
+    for (const path of fixtures) {
+      expect(existsSync(join(destination, path)), path).toBe(false)
+      expect(existsSync(join(destination, ...path.split('/').slice(0, 2))), path).toBe(false)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
