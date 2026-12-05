@@ -1,22 +1,20 @@
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { test } = require('node:test')
-const {
-  requireFixture,
-  seed,
-  versions,
-  externalWrite,
-  assertProtected
-} = require('./ash-packaged-editor-external-change.cjs')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'vitest'
+import fixture from './ash-packaged-editor-external-change.cjs'
 
-test('ED-04 fixture preparation and failure detection (no Electron)', async (t) => {
+const { requireFixture, seed, versions, externalWrite, assertProtected } = fixture
+
+test('ED-04 fixture preparation and failure detection (no Electron)', async ({
+  onTestFinished
+}) => {
   const root = fs.mkdtempSync('/var/tmp/ashx11.')
   const previousRoot = process.env.ASH_TEST_PRIVATE_ROOT
   const previousProfile = process.env.ASH_USER_DATA_PATH
   process.env.ASH_TEST_PRIVATE_ROOT = '/var/tmp'
   process.env.ASH_USER_DATA_PATH = path.join(root, 'profile')
-  t.after(() => {
+  onTestFinished(() => {
     for (const [key, value] of [
       ['ASH_TEST_PRIVATE_ROOT', previousRoot],
       ['ASH_USER_DATA_PATH', previousProfile]
