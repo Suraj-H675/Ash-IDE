@@ -215,6 +215,12 @@ jobs:
             src/main/runtime/rpc/server/runtime-rpc-device-key-dispatch.test.ts \
             src/main/runtime/rpc/server/runtime-rpc-mobile-terminal-streaming.test.ts \
             src/main/runtime/rpc/methods/agent-launch-cwd-refusal.test.ts
+      - name: Test editor external-change autosave and draft preservation
+        run: |
+          node node_modules/vitest/vitest.mjs run \
+            --config config/vitest.config.ts --pool=forks --maxWorkers=1 \
+            --no-file-parallelism \
+            src/renderer/src/components/editor/ash-external-change-real-file.test.tsx
       - name: Test excluded renderer startup capability gates
         run: |
           node node_modules/vitest/vitest.mjs run \
