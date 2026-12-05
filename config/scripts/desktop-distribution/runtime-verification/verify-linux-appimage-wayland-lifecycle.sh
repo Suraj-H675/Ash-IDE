@@ -541,6 +541,10 @@ NODE
   fi
   export ASH_USER_DATA_PATH="$test_root/profile" ORCA_USER_DATA_PATH="$test_root/profile"
   export ASH_APP_EXECUTABLE="$appimage"
+  local editor_fixture="$script_root/config/scripts/desktop-distribution/runtime-verification/ash-packaged-editor-external-change.cjs"
+  if [[ "${ASH_TEST_EDITOR_EXTERNAL_CHANGE:-}" == '1' ]]; then
+    "$packaged_node" "$editor_fixture" seed "$test_root" "$test_root/private-settings-defaults.cjs"
+  fi
   if [[ "${ASH_TEST_BROWSER_EXTENSION_PROBE:-}" == '1' ]]; then
     # Simulate the durable journal left by an interrupted deletion. Never use user data.
     local metadata="$test_root/profile/profiles/local-default/browser-session-meta.json"
@@ -675,6 +679,15 @@ client.call('repo.add', { path: process.argv[3], kind: 'folder' })
 NODE
   "$packaged_node" "$test_root/register-folder.cjs" "$(dirname "$packaged_cli")/runtime/client.js" "$test_root/project" >"$test_root/repo-add.json" 2>"$test_root/repo-add.err"
 
+  if [[ "${ASH_TEST_EDITOR_EXTERNAL_CHANGE:-}" == '1' ]]; then
+    timeout --kill-after=5s 100s "$packaged_node" "$editor_fixture" run "$test_root" \
+      "$(dirname "$packaged_cli")/runtime/client.js" >"$test_root/editor-external-change.json" 2>"$test_root/editor-external-change.err"
+    # Onboarding can open an idle terminal. Clear only this disposable workspace
+    # before the lifecycle test creates the one PTY it must preserve.
+    (cd "$test_root/project" && "$packaged_node" "$packaged_cli" terminal close \
+      --worktree "$test_root/project" --all --json >"$test_root/editor-fixture-terminal-close.json" \
+      2>"$test_root/editor-fixture-terminal-close.err")
+  fi
   if [[ "${ASH_TEST_BROWSER_SMOKE:-}" == '1' ]]; then
     "$packaged_node" "$browser_fixture" serve "$test_root" >"$test_root/browser-server.log" 2>"$test_root/browser-server.err" &
     browser_server_pid=$!
@@ -1021,6 +1034,14 @@ if [[ "${ASH_TEST_BROWSER_EXTENSION_PROBE:-}" == '1' ]]; then
     exit 2
   }
 fi
+if [[ "${ASH_TEST_EDITOR_EXTERNAL_CHANGE:-}" == '1' ]]; then
+  [[ "${ASH_TEST_BROWSER_OWNER_PROBE:-}" == '1' && "${ASH_TEST_BROWSER_SMOKE:-}" == '1' &&
+     "${ASH_TEST_NOTIFICATIONS_DISABLED:-}" != '1' && "${ASH_TEST_AGENT_COMPLETION_DISABLED:-}" != '1' ]] || {
+    echo 'ED-04 requires the private DevTools owner runner and its own fresh settings seed' >&2
+    exit 2
+  }
+  require_command pnpm
+fi
 if [[ "${ASH_TEST_OSC52_CLIPBOARD:-}" == '1' && "$display_server" != 'x11' ]]; then
   echo 'The X11 clipboard fixture requires native X11' >&2
   exit 2
@@ -1154,7 +1175,7 @@ cat >"$test_root/run/dbus-session.conf" <<EOF
   </policy>
 </busconfig>
 EOF
-if [[ "${ASH_TEST_NOTIFICATIONS_DISABLED:-}" == '1' || "${ASH_TEST_AGENT_COMPLETION_DISABLED:-}" == '1' ]]; then
+if [[ "${ASH_TEST_NOTIFICATIONS_DISABLED:-}" == '1' || "${ASH_TEST_AGENT_COMPLETION_DISABLED:-}" == '1' || "${ASH_TEST_EDITOR_EXTERNAL_CHANGE:-}" == '1' ]]; then
   (cd "$script_root" && pnpm exec esbuild src/shared/constants.ts --bundle --platform=node --format=cjs --log-level=error \
     "--outfile=$test_root/private-settings-defaults.cjs")
 fi
@@ -1169,7 +1190,7 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u SSH_AUTH_SOCK -u ORCA_PAIRING
   XDG_STATE_HOME="$test_root/home/.local/state" \
   CODEX_HOME="$test_root/home/.codex" \
   CLAUDE_CONFIG_DIR="$test_root/home/.claude" \
-  timeout "$( [[ "${ASH_TEST_BROWSER_SMOKE:-}" == '1' ]] && echo 205 || echo 155 )s" dbus-run-session --config-file="$test_root/run/dbus-session.conf" -- "$0" --inner "$test_root" "$appimage" "$packaged_node" "$packaged_cli" >"$test_root/driver.log" 2>&1
+  timeout "$( if [[ "${ASH_TEST_EDITOR_EXTERNAL_CHANGE:-}" == '1' ]]; then echo 315; elif [[ "${ASH_TEST_BROWSER_SMOKE:-}" == '1' ]]; then echo 205; else echo 155; fi )s" dbus-run-session --config-file="$test_root/run/dbus-session.conf" -- "$0" --inner "$test_root" "$appimage" "$packaged_node" "$packaged_cli" >"$test_root/driver.log" 2>&1
 result=$?
 set -e
 if (( result != 0 )); then
@@ -1193,6 +1214,14 @@ assert.equal(runtime.result.status, 'stopping')
 assert.equal(read('graceful-shutdown-census').ok, true, 'graceful stop left fixture-owned Ash/browser processes alive')
 const reported = fs.readFileSync(path.join(root, 'driver.log'), 'utf8').split('\n').find(line => line.startsWith('{"status":"PASS"'))
 assert.ok(reported, 'missing successful identity and protocol assertions')
+if (process.env.ASH_TEST_EDITOR_EXTERNAL_CHANGE === '1') {
+  const editor = read('editor-external-change')
+  assert.equal(editor.ok, true)
+  for (const key of ['autosaveControl', 'compare', 'reload', 'keep', 'draftPreservedUntilChoice']) {
+    assert.equal(editor[key], true, `missing ED-04 native evidence: ${key}`)
+  }
+  console.log(JSON.stringify(editor))
+}
 if (process.env.ASH_TEST_CHROMIUM_NETLOG === '1') {
   const netlogPath = path.join(root, 'chromium-netlog.json')
   assert.ok(fs.existsSync(netlogPath), 'Chromium netlog was not created')

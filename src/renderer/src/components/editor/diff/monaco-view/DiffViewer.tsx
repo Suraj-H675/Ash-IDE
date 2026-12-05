@@ -38,6 +38,7 @@ export default function DiffViewer({
   modelOwnerKey,
   originalModelKey,
   modifiedModelKey,
+  retainModelsOnUnmount = true,
   originalContent,
   modifiedContent,
   language: coreLanguage,
@@ -385,10 +386,14 @@ export default function DiffViewer({
             theme={monacoTheme}
             onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
-            originalModelPath={currentDiffModelPaths.originalModelPath}
-            modifiedModelPath={currentDiffModelPaths.modifiedModelPath}
-            keepCurrentOriginalModel
-            keepCurrentModifiedModel
+            originalModelPath={
+              retainModelsOnUnmount ? currentDiffModelPaths.originalModelPath : undefined
+            }
+            modifiedModelPath={
+              retainModelsOnUnmount ? currentDiffModelPaths.modifiedModelPath : undefined
+            }
+            keepCurrentOriginalModel={retainModelsOnUnmount}
+            keepCurrentModifiedModel={retainModelsOnUnmount}
             options={editorOptions}
           />
         )}

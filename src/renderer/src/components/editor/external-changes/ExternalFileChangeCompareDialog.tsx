@@ -165,6 +165,7 @@ export function ExternalFileChangeCompareDialog({
               <div className="flex h-full min-h-0 flex-col">
                 <DiffViewer
                   modelKey={`external-change-compare:${file.id}`}
+                  retainModelsOnUnmount={false}
                   originalContent={diskState.content}
                   modifiedContent={currentContent}
                   language={language}

@@ -7,6 +7,8 @@ export type DiffViewerProps = {
   modelOwnerKey?: string
   originalModelKey?: string
   modifiedModelKey?: string
+  /** Disable retention for a read-only preview that must use fresh text on every mount. */
+  retainModelsOnUnmount?: boolean
   originalContent: string
   modifiedContent: string
   language: string
