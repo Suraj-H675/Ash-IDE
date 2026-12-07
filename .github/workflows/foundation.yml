@@ -88,6 +88,7 @@ jobs:
           node node_modules/vitest/vitest.mjs run \
             --config config/vitest.config.ts --pool=forks --maxWorkers=1 \
             --no-file-parallelism \
+            src/main/updater/lifecycle/serve-supervisor-install-park.test.ts \
             src/main/updater/update-preflight.test.ts \
             src/main/updater/update-runtime-census.test.ts \
             src/main/updater/update-runtime-pending-write.integration.test.ts \

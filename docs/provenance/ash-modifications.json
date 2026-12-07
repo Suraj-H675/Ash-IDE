@@ -1513,8 +1513,13 @@
     },
     {
       "path": "src/main/updater/lifecycle/serve-supervisor-install-park.test.ts",
-      "sha256": "605f0776f32aa1e2c29e045c481296be5005915a0466adb5f94d460801c94920",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "924b7fa37f81834809220021d6e8d250b17c3e7521c2426dfbb34fae1112a581",
+      "reason": "Ash updater safety: recheck macOS blockers before native installation even when no servers were initially parked."
+    },
+    {
+      "path": "src/main/updater/lifecycle/serve-supervisor-install-park.ts",
+      "sha256": "b1de0ea053e06bb431d873d10b90ad8336d32f535541bda3c9c620c02e288cd8",
+      "reason": "Ash updater safety: recheck macOS blockers before native installation even when no servers were initially parked."
     },
     {
       "path": "src/main/updater/lifecycle/updater-setup.ts",

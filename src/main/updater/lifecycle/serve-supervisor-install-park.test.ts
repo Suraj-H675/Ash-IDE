@@ -67,6 +67,36 @@ describe('parkServeSupervisorsForInstall', () => {
     ...overrides
   })
 
+  it('rechecks for newly started blockers even when preflight had nothing to park', async () => {
+    let censusCalls = 0
+    await expect(
+      commitServeSupervisorPark(async () => {
+        censusCalls += 1
+        return [CHILD]
+      })
+    ).rejects.toThrow('An Orca server started again before the install began.')
+    expect(censusCalls).toBe(1)
+  })
+
+  it('fails closed on a late census error without an active park', async () => {
+    await expect(
+      commitServeSupervisorPark(async () => {
+        throw new Error('native running-instance inventory unavailable')
+      })
+    ).rejects.toThrow('An Orca server started again before the install began.')
+  })
+
+  it('allows the zero-blocker path only after a final clean census', async () => {
+    let censusCalls = 0
+    await expect(
+      commitServeSupervisorPark(async () => {
+        censusCalls += 1
+        return []
+      })
+    ).resolves.toBeUndefined()
+    expect(censusCalls).toBe(1)
+  })
+
   it('refuses as today when any blocker is not a registered supervisor child', async () => {
     await register(CHILD)
     await expect(parkServeSupervisorsForInstall(executable, [CHILD, 7], deps())).resolves.toEqual({

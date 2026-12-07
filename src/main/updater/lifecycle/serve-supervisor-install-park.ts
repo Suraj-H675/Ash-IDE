@@ -176,14 +176,15 @@ export async function commitServeSupervisorPark(
   listBlockers: () => Promise<number[]>,
   now: () => number = Date.now
 ): Promise<void> {
-  if (!activePark) {
-    return
-  }
-  // Re-list: a server started after acknowledgements would block ShipIt.
+  // Re-list even when preflight found zero blockers and created no park. A new
+  // instance may start during the asynchronous pre-quit cleanup before ShipIt.
   const blockers = await listBlockers().catch(() => null)
   if (blockers === null || blockers.length > 0) {
     await releaseServeSupervisorPark()
     throw new Error('An Orca server started again before the install began.')
+  }
+  if (!activePark) {
+    return
   }
   if (now() + COMMIT_DEADLINE_MARGIN_MS >= activePark.record.parkDeadlineAt) {
     // Expired holds may have restarted servers that block ShipIt; abort installation.
