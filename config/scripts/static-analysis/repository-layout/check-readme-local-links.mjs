@@ -5,17 +5,33 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 // Docs-only CI skips some media owners; check index paths because GitHub cannot render uncommitted docs-site/feature-wall assets.
-const TRANSLATED_README_DIR = path.join('docs', 'readme')
+const TRANSLATED_README_DIR = 'docs/readme'
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 
 function readmeFiles(root) {
-  const translated = readdirSync(path.join(root, TRANSLATED_README_DIR))
-    .filter((name) => name.endsWith('.md'))
-    .sort()
-    .map((name) => path.posix.join('docs', 'readme', name))
-  return ['README.md', ...translated]
+  // Ash's desktop tree has no translated README directory. Discover index entries
+  // even when a tracked translation is missing from the working tree.
+  const translated = trackedFiles(root, [TRANSLATED_README_DIR])
+  let entries
+  try {
+    entries = readdirSync(path.join(root, TRANSLATED_README_DIR))
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error
+    }
+    entries = []
+  }
+  for (const name of entries) {
+    translated.add(path.posix.join(TRANSLATED_README_DIR, name))
+  }
+  return [
+    'README.md',
+    ...[...translated]
+      .filter((file) => path.posix.dirname(file) === TRANSLATED_README_DIR && file.endsWith('.md'))
+      .sort()
+  ]
 }
 
 // Bound ls-files to referenced pathspecs; full-tree output overflows the child buffer.

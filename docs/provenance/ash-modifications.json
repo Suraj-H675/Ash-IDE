@@ -2,6 +2,11 @@
   "sourceCommit": "55697aec91390357540103f49991458f756b41cc",
   "modifications": [
     {
+      "path": "config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs",
+      "sha256": "2e680e112bcaab1078914c5379414e4f1142c7ee1eb5c011cb56a195bddde462",
+      "reason": "Check the desktop README when optional translations are absent while still validating tracked and unstaged translations."
+    },
+    {
       "path": "src/cli/agent-context.ts",
       "sha256": "c22bb65dbf5af6eb6368b74101b68b200569e1f0b218adfbc9b0b8d2b7a435c0",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
