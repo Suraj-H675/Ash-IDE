@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net'
+import { captureSnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
@@ -67,7 +69,11 @@ export class DaemonTerminalAdmission {
     return this.createOrAttachInFlight
   }
 
-  async createOrAttach(clientId: string, request: CreateOrAttachRequest): Promise<unknown> {
+  async createOrAttach(
+    clientId: string,
+    request: CreateOrAttachRequest,
+    requestSocket?: Socket
+  ): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     if (!this.options.isAcceptingWork()) {
       throw new Error('Daemon temporarily unavailable; reconnect')
@@ -75,6 +81,7 @@ export class DaemonTerminalAdmission {
     if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
       throw new Error('Daemon client connection is incomplete; reconnect')
     }
+    const pair = captureSnapshotPair(this.options.connections, clientId, requestSocket)
     const payload = request.payload
     const attachOnly = payload.attachOnly === true
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
@@ -162,7 +169,12 @@ export class DaemonTerminalAdmission {
       this.options.host.detach(routedSessionId, result.attachToken)
       throw new TerminalAttachCanceledError(routedSessionId)
     }
-    this.options.attachments.attach(routedSessionId, clientId, result.attachToken)
+    this.options.attachments.attach(
+      routedSessionId,
+      clientId,
+      result.attachToken,
+      pair && { pair, incarnationId: result.incarnationId }
+    )
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {

@@ -25,18 +25,51 @@ describe('settled snapshots belong to one live daemon session', () => {
         throw new Error('expected source-issued incarnation')
       }
       const settle = vi.spyOn(Session.prototype, 'settleShellOwnershipConfirmation')
-      const read = (expectedIncarnationId: string) =>
-        host.observeBoundSettledSnapshot(options.sessionId, expectedIncarnationId)
-      await expect(read('not-the-source')).resolves.toBeNull()
-      await expect(read('')).resolves.toBeNull()
+      const capture = (expectedIncarnationId: string) =>
+        host.captureBoundSettledSnapshot(options.sessionId, {
+          expectedIncarnationId,
+          token: created.attachToken,
+          isCurrent: () => true
+        })
+      expect(capture('not-the-source')).toBeNull()
+      expect(capture('')).toBeNull()
       expect(settle).not.toHaveBeenCalled()
       handle._simulateData('current content')
-      const result = await read(id)
+      const reader = capture(id)
+      const result = await reader?.read()
       expect(result?.incarnationId).toBe(id)
       expect(result?.snapshot.snapshotAnsi).toContain('current content')
       handle._simulateExit(0)
-      await expect(read(id)).resolves.toBeNull()
+      expect(await reader?.read()).toBeNull()
       expect(spawn).toHaveBeenCalledOnce()
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it('keeps the issued viewer values when the caller reuses its descriptor', async () => {
+    const host = new TerminalHost({ spawnSubprocess: async () => createMockSubprocess() })
+    try {
+      const created = await host.createOrAttach(options)
+      let connected = true
+      const viewer = {
+        expectedIncarnationId: created.incarnationId,
+        token: created.attachToken,
+        isCurrent: () => connected
+      }
+      const reader = host.captureBoundSettledSnapshot(options.sessionId, viewer)
+      expect(reader?.isCurrent()).toBe(true)
+
+      // Clearing a reused input record must not change the existing reader.
+      viewer.token = Symbol('unused')
+      viewer.expectedIncarnationId = ''
+      viewer.isCurrent = () => true
+      expect((await reader?.read())?.incarnationId).toBe(created.incarnationId)
+      expect(host.captureBoundSettledSnapshot(options.sessionId, viewer)).toBeNull()
+
+      // The connection check remains live, but it is the originally issued check.
+      connected = false
+      await expect(reader?.read()).resolves.toBeNull()
     } finally {
       await host.dispose()
     }
@@ -50,9 +83,13 @@ describe('settled snapshots belong to one live daemon session', () => {
         throw new Error('expected source-issued incarnation')
       }
       const read = vi.spyOn(Session.prototype, 'getSnapshot')
-      await expect(
-        host.observeBoundSettledSnapshot(options.sessionId, created.incarnationId)
-      ).resolves.toBeNull()
+      expect(
+        host.captureBoundSettledSnapshot(options.sessionId, {
+          expectedIncarnationId: created.incarnationId,
+          token: created.attachToken,
+          isCurrent: () => true
+        })
+      ).toBeNull()
       expect(read).not.toHaveBeenCalled()
       expect((await host.getSettledSnapshot(options.sessionId))?.snapshotAnsi).toContain(
         'old history'

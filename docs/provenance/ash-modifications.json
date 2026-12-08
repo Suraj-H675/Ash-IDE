@@ -598,7 +598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
-      "sha256": "84d40b1c03cb7faa8d8d8f0a676ce8b8c716da083dc7ad90e344927daeaad03b",
+      "sha256": "a843ff9d43ea306d0e098742cf414250f84b151aa85f9257d46bcc9e713dc522",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4578,13 +4578,33 @@
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host.ts",
-      "sha256": "ee859066744dc2283c97225b59a3b0e698b55609554333f9a90450bd0d2fd911",
+      "sha256": "47d7e562b8bc982163fb698f010c996764c9036351cf618003a34ef325584521",
       "reason": "Use a live session lookup to fence deferred terminal snapshots and expose exact-incarnation observation inside the daemon only."
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-session-inspection-operations.ts",
-      "sha256": "f3cdcb843321951062f404c178e390644d908676018248c7a26b85949a80e4b0",
+      "sha256": "3f12b3e0162305b3283d845e79325051cf8f9ba0de6e11559187d6c6d2affb13",
       "reason": "Reject replaced snapshot sources across ownership settling and serialization, and keep imported history outside exact-incarnation reads."
+    },
+    {
+      "path": "src/main/daemon/server/daemon-server.ts",
+      "sha256": "a109d5161179ad5d51bddbdde7756b5d2de0debc8fec2892bf2cd736155fa007",
+      "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
+    },
+    {
+      "path": "src/main/daemon/server/daemon-session-attachments.ts",
+      "sha256": "ac1cba2f35e57182f066bf9f3ae2aefc3ff4a44ed5093303b9c34620c1336039",
+      "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
+    },
+    {
+      "path": "src/main/daemon/server/daemon-terminal-admission.ts",
+      "sha256": "d4778ed48c18713a23f773e334c2295b201b86f546ffefd4f1d2e78cfd017708",
+      "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
+    },
+    {
+      "path": "src/main/daemon/sessions/session.ts",
+      "sha256": "decbc449e6c1ed730974257bd7644f1f91fd4d7b4e4048bce14cf9af8c58a6df",
+      "reason": "Ash: validate the live viewer on both sides of a settled terminal snapshot."
     }
   ]
 }

@@ -36,6 +36,8 @@ import {
 } from './terminal-host-process-inspection'
 
 import {
+  captureAttachedTerminalHostSnapshot,
+  type SnapshotViewer,
   confirmTerminalHostForegroundProcess,
   confirmTerminalHostShellForeground,
   getSettledTerminalHostSnapshot,
@@ -277,15 +279,9 @@ export class TerminalHost {
     return (await getSettledTerminalHostSnapshot(current, opts))?.snapshot ?? null
   }
 
-  /** Daemon-local observation, not a viewer grant or a durable-history snapshot. */
-  observeBoundSettledSnapshot(
-    sessionId: string,
-    expectedIncarnationId: string,
-    opts: { scrollbackRows?: number } = {}
-  ) {
-    return getSettledTerminalHostSnapshot(() => this.sessions.get(sessionId), opts, {
-      expectedIncarnationId
-    })
+  /** Local-only: capture the viewer installed by an actual attach; never attach on a read. */
+  captureBoundSettledSnapshot(sessionId: string, viewer: SnapshotViewer) {
+    return captureAttachedTerminalHostSnapshot(() => this.sessions.get(sessionId), viewer)
   }
 
   // Seed scan-authority handoff with the incomplete escape at the current stream position.

@@ -34,26 +34,61 @@ export function getTerminalHostSnapshot(
   return session.getSnapshot(opts)
 }
 
+export type SnapshotViewer = {
+  readonly expectedIncarnationId: string
+  readonly token: symbol
+  readonly isCurrent: () => boolean
+}
+
+export function captureAttachedTerminalHostSnapshot(
+  currentSession: () => Session | undefined,
+  { expectedIncarnationId, token, isCurrent: connectionIsCurrent }: SnapshotViewer
+) {
+  const issued = currentSession()
+  if (!issued || !expectedIncarnationId || issued.incarnationId !== expectedIncarnationId) {
+    return null
+  }
+  // Pin the actual source without retaining its emulator after retirement.
+  const source = new WeakRef(issued)
+  const isCurrent = () => {
+    // Failed history imports can also leave bytes in the live emulator.
+    const s = currentSession()
+    return Boolean(
+      s &&
+      s === source.deref() &&
+      s.isAlive &&
+      !s.isTerminating &&
+      s.historySeeded === undefined &&
+      s.incarnationId === expectedIncarnationId &&
+      s.hasViewerToken(token) &&
+      connectionIsCurrent()
+    )
+  }
+  if (!isCurrent()) {
+    return null
+  }
+  return {
+    isCurrent,
+    read: async (opts: { scrollbackRows?: number } = {}) => {
+      const result = await getSettledTerminalHostSnapshot(currentSession, opts, isCurrent)
+      return isCurrent() ? result : null
+    }
+  }
+}
+
 export async function getSettledTerminalHostSnapshot(
   currentSession: () => Session | undefined,
   opts: { scrollbackRows?: number },
-  fence?: { expectedIncarnationId: string }
+  viewerCurrent?: () => boolean
 ): Promise<{ incarnationId: string; snapshot: TerminalSnapshot } | null> {
   const source = currentSession()
   if (!source || !source.incarnationId) {
     return null
   }
   const incarnationId = source.incarnationId
-  // Even a failed history seed can leave a partial import in the live emulator.
-  if (
-    fence &&
-    (fence.expectedIncarnationId !== incarnationId || source.historySeeded !== undefined)
-  ) {
-    return null
-  }
   const stillCurrent = () =>
     source.isAlive &&
-    (!fence || !source.isTerminating) &&
+    (!viewerCurrent || viewerCurrent()) &&
     currentSession() === source &&
     source.incarnationId === incarnationId
   if (!stillCurrent()) {

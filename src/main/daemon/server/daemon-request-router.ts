@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
@@ -38,7 +39,7 @@ export class DaemonRequestRouter {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
   }
 
-  async route(clientId: string, request: DaemonRequest): Promise<unknown> {
+  async route(clientId: string, request: DaemonRequest, requestSocket?: Socket): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
       case 'startHistorySeedTransfer': {
@@ -64,7 +65,7 @@ export class DaemonRequestRouter {
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
       case 'createOrAttach':
-        return this.options.admission.createOrAttach(clientId, request)
+        return this.options.admission.createOrAttach(clientId, request, requestSocket)
       case 'cancelCreateOrAttach':
         return {
           canceled: this.options.preparations.cancel(request.payload.sessionId, {

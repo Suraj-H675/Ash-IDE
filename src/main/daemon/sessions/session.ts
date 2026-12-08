@@ -192,6 +192,10 @@ export class Session extends SessionProcessInspection {
     return this.output.attachClient(client)
   }
 
+  hasViewerToken(token: symbol): boolean {
+    return this.output.snapshotClients().some((client) => client.token === token)
+  }
+
   detachClient(token: symbol): void {
     this.output.detachClient(token)
     // With no viewer left to resume the producer, release its pause eagerly.
