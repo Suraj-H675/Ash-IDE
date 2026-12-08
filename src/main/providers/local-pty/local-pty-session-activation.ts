@@ -89,7 +89,17 @@ export function activateLocalPtySession(args: {
   ptyIncarnations.set(id, incarnationId)
   getOptions().onSpawned?.(id, incarnationId)
 
+  // A queued node-pty read or delayed ingress flush can outlive this activation.
+  const isCurrentProcess = (): boolean =>
+    ptyProcesses.get(id) === proc && ptyIncarnations.get(id) === incarnationId
+  let exiting = false
+  const ownsOutput = (): boolean =>
+    isCurrentProcess() ||
+    (exiting && !ptyProcesses.has(id) && startupIngressByPty.get(id) === startupIngress)
   const emitIngressData = (emission: PtyIngressEmission): void => {
+    if (!ownsOutput()) {
+      return
+    }
     const sequenceChars = emission.rawEndSeq - emission.rawStartSeq
     const { onData } = getOptions()
     if (emission.transformed || sequenceChars !== emission.data.length) {
@@ -99,6 +109,9 @@ export function activateLocalPtySession(args: {
     }
     const runtimeFed = onData ? true : undefined
     for (const cb of dataListeners) {
+      if (!ownsOutput()) {
+        return
+      }
       cb(
         emission.transformed || sequenceChars !== emission.data.length
           ? {
@@ -120,7 +133,7 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
-  const startupIngress = new PtyStartupIngress({
+  const startupIngress: PtyStartupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
     ownerBackend,
     write: (data) => proc.write(data),
@@ -141,6 +154,9 @@ export function activateLocalPtySession(args: {
     ? createWslGuestRootObserver((root) => ptyWslGuestRootById.set(id, root))
     : undefined
   const onDataDisposable = proc.onData((rawData) => {
+    if (exiting || !isCurrentProcess()) {
+      return
+    }
     initialOutput?.observe(rawData)
     observeGuestRoot?.(rawData)
     readiness.acceptData(rawData)
@@ -150,14 +166,17 @@ export function activateLocalPtySession(args: {
   }
   ptyDisposables.set(id, disposables)
 
-  let exitedBeforeSpawnReply = false
   let exitCause: TerminalExitCause | undefined
   let staging: StartupCommandStaging | undefined
   const onExitDisposable = proc.onExit(({ exitCode, signal }) => {
-    exitedBeforeSpawnReply = true
+    // A queued or repeated native callback cannot retire a successor that reused the ID.
+    if (exiting || !isCurrentProcess()) {
+      return
+    }
+    exiting = true
     discardStagedStartupCommand(staging)
     // node-pty may pair exitCode 0 with a fatal signal; classify while signal and spawn provenance are available.
-    let cause = resolveProcessExitCause({
+    const cause = resolveProcessExitCause({
       exitCode,
       signal,
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
@@ -170,29 +189,38 @@ export function activateLocalPtySession(args: {
     }
     readiness.prepareForExit()
     clearPtyState(id)
-    startupIngress.drainAndClose()
-    cause = withInitialOutputDiagnostic(
+    exitCause = withInitialOutputDiagnostic(
       wasTerminationRequested ? { kind: 'operator_close' } : cause,
       initialOutput?.detected() === true
     )
-    exitCause = cause
-    startupIngressByPty.delete(id)
-    // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
-    destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
-    ptyReportsChildExitStatus.delete(id)
-    try {
-      spawn.onLocalPtyExit?.(id, incarnationId)
-    } catch {
-      // Per-session cleanup must never interfere with PTY exit publication.
-    }
-    const { onExit } = getOptions()
-    onExit?.(id, exitCode, incarnationId, cause)
-    for (const cb of exitListeners) {
-      cb({ id, code: exitCode, incarnationId, cause, runtimeFed: onExit ? true : undefined })
-    }
+    // The ingress can still be classifying the read that provoked this exit. Publish its
+    // final output before exit; never unlink a replacement registered by a listener.
+    startupIngress.drainAndClose(() => {
+      if (startupIngressByPty.get(id) === startupIngress) {
+        startupIngressByPty.delete(id)
+      }
+      // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
+      destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
+      try {
+        spawn.onLocalPtyExit?.(id, incarnationId)
+      } catch {
+        // Per-session cleanup must never interfere with PTY exit publication.
+      }
+      const { onExit } = getOptions()
+      onExit?.(id, exitCode, incarnationId, exitCause)
+      for (const cb of exitListeners) {
+        cb({
+          id,
+          code: exitCode,
+          incarnationId,
+          cause: exitCause,
+          runtimeFed: onExit ? true : undefined
+        })
+      }
+    })
   })
   if (onExitDisposable) {
-    if (exitedBeforeSpawnReply) {
+    if (exiting) {
       onExitDisposable.dispose()
     } else {
       ptyExitDisposables.set(id, onExitDisposable)
@@ -203,7 +231,7 @@ export function activateLocalPtySession(args: {
     spawn.command !== undefined &&
     plan.shellReadyLaunch?.env[POSIX_SHELL_STARTUP_COMMAND_ENV] === spawn.command
   if (
-    !exitedBeforeSpawnReply &&
+    !exiting &&
     spawn.command &&
     !plan.startupCommandDeliveredInShellArgs &&
     !startupCommandDeliveredByWrapper
@@ -249,7 +277,7 @@ export function activateLocalPtySession(args: {
     incarnationId,
     pid,
     startupCwdSource: 'request',
-    ...(exitedBeforeSpawnReply ? { exitedBeforeSpawnReply: true, exitCause } : {}),
+    ...(exiting ? { exitedBeforeSpawnReply: true, exitCause } : {}),
     ...(spawnedWslDistro !== undefined ? { wslDistro: spawnedWslDistro } : {})
   }
 }

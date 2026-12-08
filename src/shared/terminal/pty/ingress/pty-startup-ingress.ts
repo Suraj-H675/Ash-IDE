@@ -6,6 +6,8 @@ import { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
 import { deliverTerminalQueryReplyPayload } from './terminal-query-reply-delivery'
 import {
   combinePtyIngressSourceSpans,
+  drainPtyIngressOperations,
+  finishPtyIngressTeardown,
   slicePtyIngressSourceSpan,
   type PtyIngressEmission,
   type PtyIngressSourceSpan,
@@ -96,13 +98,17 @@ export class PtyStartupIngress {
       : false
   }
 
-  drainAndClose(): number {
-    this.enqueue({ kind: 'teardown' })
+  /** A teardown requested inside an emission runs after that entire source read. */
+  drainAndClose(afterClose?: () => void): number {
+    this.enqueue({ kind: 'teardown', afterClose })
     return this.rawHighWater
   }
 
   private enqueue(operation: PtyStartupIngressOperation): void {
     if (this.closed) {
+      if (operation.kind === 'teardown') {
+        operation.afterClose?.()
+      }
       return
     }
     this.operations.push(operation)
@@ -111,16 +117,13 @@ export class PtyStartupIngress {
     }
     this.processing = true
     try {
-      let next: PtyStartupIngressOperation | undefined
-      while ((next = this.operations.shift())) {
-        this.applyOperation(next)
-      }
+      drainPtyIngressOperations(this.operations, this.applyOperation)
     } finally {
       this.processing = false
     }
   }
 
-  private applyOperation(operation: PtyStartupIngressOperation): void {
+  private readonly applyOperation = (operation: PtyStartupIngressOperation): void => {
     switch (operation.kind) {
       case 'data':
         this.processEchoSpan(operation.chunk)
@@ -146,11 +149,16 @@ export class PtyStartupIngress {
         return
       case 'teardown':
         this.scope.kitty = false
-        this.releasePendingInSourceOrder(true)
-        this.delivery.close()
-        this.clearDeadline()
-        this.clearQueryHold()
-        this.closed = true
+        finishPtyIngressTeardown(
+          () => this.releasePendingInSourceOrder(true),
+          () => {
+            this.delivery.close()
+            this.clearDeadline()
+            this.clearQueryHold()
+            this.closed = true
+            operation.afterClose?.()
+          }
+        )
     }
   }
 

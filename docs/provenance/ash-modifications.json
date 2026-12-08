@@ -963,8 +963,8 @@
     },
     {
       "path": "src/main/providers/local-pty/local-pty-session-activation.ts",
-      "sha256": "8c03a0bb1be9d9099e989d723448454f0594e416ffb75c123c485780c4b2ad1c",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "4f97f43b3697a8fde8b495821b2e9a5bbbdc4195e28e1252efe198bdef1b41b5",
+      "reason": "Fence local PTY data and exit by the originating process and incarnation, and deliver final bytes before publishing physical exit."
     },
     {
       "path": "src/main/providers/local-pty/local-pty-spawn.ts",
@@ -4560,6 +4560,21 @@
       "path": "src/renderer/src/components/editor/save/queue/editor-save-writer-view.ts",
       "sha256": "485cdbf6eeb0b8c9b6ffcd7d2a62ff07e45d389a77a3bce7744866ab9ab2c4ce",
       "reason": "Capture the record’s current Keep decision alongside the save’s invocation and discard epoch."
+    },
+    {
+      "path": "src/main/providers/local-pty/local-pty-provider-spawn-session.test.ts",
+      "sha256": "51ac63d2334540aae0c20b3d81dc4cf2aba56f3ecb3b79562885293992754554",
+      "reason": "Exercise stale native callbacks, reentrant retirement, final-byte order and same-ID replacement using mocked local PTYs."
+    },
+    {
+      "path": "src/shared/terminal/pty/ingress/pty-startup-ingress.ts",
+      "sha256": "89977fca01797c86fa8005c5eab2726c5b529707a0de498449fd220f6eb807b4",
+      "reason": "Finalize the retiring local provider after serialized output flush, preserving the first delivery failure if exit notification also fails."
+    },
+    {
+      "path": "src/shared/terminal/pty/ingress/pty-startup-ingress-contract.ts",
+      "sha256": "53f40926a6be426bc5b4fbad897e7813752f69c70f6c552218c8547ed91571fa",
+      "reason": "Ensure requested teardown survives a throwing output reader while retaining the first error."
     }
   ]
 }

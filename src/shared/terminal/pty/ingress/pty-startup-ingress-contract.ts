@@ -29,10 +29,60 @@ export type PtyStartupIngressOperation =
   | { kind: 'data'; chunk: PtyIngressSourceSpan }
   | { kind: 'close-query' }
   | { kind: 'snapshot' }
-  | { kind: 'teardown' }
+  | { kind: 'teardown'; afterClose?: () => void }
   | { kind: 'expire' }
   | { kind: 'release-echo' }
   | { kind: 'release-query' }
+
+/**
+ * A subscriber can synchronously request exit and then throw from the current read.
+ * Never replay that partially delivered read. Its queued close still owns physical
+ * cleanup; parsing and reporting the first exception are otherwise unchanged.
+ */
+export function drainPtyIngressOperations(
+  queue: PtyStartupIngressOperation[],
+  apply: (operation: PtyStartupIngressOperation) => void
+): void {
+  let next: PtyStartupIngressOperation | undefined
+  try {
+    while ((next = queue.shift())) {
+      apply(next)
+    }
+  } catch (error) {
+    if (queue.some((operation) => operation.kind === 'teardown')) {
+      while ((next = queue.shift())) {
+        if (next.kind !== 'teardown') {
+          continue
+        }
+        try {
+          apply(next)
+        } catch {
+          // Propagate the original delivery failure. Do not log terminal data from a secondary exception.
+          console.warn(
+            '[pty] An ingress teardown callback also failed after output delivery failed.'
+          )
+        }
+      }
+    }
+    throw error
+  }
+}
+
+/** A held-output reader and an exit observer can both throw during the same physical close. */
+export function finishPtyIngressTeardown(flushHeldOutput: () => void, close: () => void): void {
+  try {
+    flushHeldOutput()
+  } catch (firstError) {
+    try {
+      close()
+    } catch {
+      // Do not log terminal data or replace the reader's original exception.
+      console.warn('[pty] Exit notification also failed while flushing final output.')
+    }
+    throw firstError
+  }
+  close()
+}
 
 export function slicePtyIngressSourceSpan(
   span: PtyIngressSourceSpan,
