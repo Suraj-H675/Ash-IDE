@@ -4525,6 +4525,41 @@
       "path": "src/main/startup/shell-probe-lifetime.live-shell.test.ts",
       "sha256": "2d5ba78316b1fe5248ecf88aa471eeb3a08fe47af1dcf1afba40e5db7d7bd8aa",
       "reason": "Ash regression: exercise real POSIX shell profiles writing beyond stderr pipe capacity during PATH hydration and login environment capture."
+    },
+    {
+      "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeBanner.tsx",
+      "sha256": "38ff868d2e0107ab69c353f1286eb8503a4c6ddb85b1f6cd2ae9f875a073a67a",
+      "reason": "Record Keep decisions and retire previously queued writes before Reload discards the shared draft."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-disk-precondition.ts",
+      "sha256": "7492cb5c5b8598b31b53e205f3245e7569e83b2cff862803c25f2407e7584516",
+      "reason": "Move pending Keep coordination out of write preconditions and into the buffer-scoped decision lifetime."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-rebaseline.ts",
+      "sha256": "6441af079050494451e7d615b7b719f8ef6cb87fad3f3faf1de4ea05cd6ef9a9",
+      "reason": "End a pending Keep read when a completed write establishes the new baseline."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/flush/discard-editor-file-changes.ts",
+      "sha256": "b603c3ebbd9326b9440a30132793fbb208f21fdbb6583369c466adb3ca82df47",
+      "reason": "Retire pending Keep before settling saves for a last-view discard, so a stalled disk read cannot delay closure."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-queue.ts",
+      "sha256": "d9e5a0f4882809ba79d00e04c9de75ee1831947a807d8fe5e409e5ae7e9aa0b0",
+      "reason": "At dispatch, follow current Keep, preserve guarded writes, and keep stale refusals from undoing newer disk decisions."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-slots.ts",
+      "sha256": "4c4722c63a0c944509f589387969e3b4daa8fab0f81115d03bc83da66735bfd9",
+      "reason": "Withdraw an obsolete queued Overwrite instead of promoting its stale consent over a newer Save."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-writer-view.ts",
+      "sha256": "485cdbf6eeb0b8c9b6ffcd7d2a62ff07e45d389a77a3bce7744866ab9ab2c4ce",
+      "reason": "Capture the record’s current Keep decision alongside the save’s invocation and discard epoch."
     }
   ]
 }

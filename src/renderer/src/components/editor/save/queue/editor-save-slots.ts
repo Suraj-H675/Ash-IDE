@@ -23,6 +23,8 @@ export type EditorSaveRequest = {
   recordId: string
   /** A discard since the request voids it, whatever the trigger. */
   discardEpoch: number
+  /** A later Keep withdraws an older unguarded Overwrite, but guarded Saves follow it. */
+  keepDecision?: symbol
 }
 
 type SaveSlot = {
@@ -56,8 +58,11 @@ export function createEditorSaveSlots(
     if (slot?.queued) {
       // Queued saves read live text, so subsequent requests can join the same write.
       const { request } = slot.queued
-      if (request.discardEpoch !== incoming.discardEpoch) {
-        // A discard invalidates the old request; retain the new request’s epoch and intent.
+      if (
+        request.discardEpoch !== incoming.discardEpoch ||
+        (request.trigger === 'overwrite' && request.keepDecision !== incoming.keepDecision)
+      ) {
+        // Revoked consent must not outrank the newer request.
         Object.assign(request, incoming)
         return slot.queued.promise
       }

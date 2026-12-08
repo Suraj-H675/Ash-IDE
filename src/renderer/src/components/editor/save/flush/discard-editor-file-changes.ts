@@ -3,6 +3,7 @@ import {
   editorBufferIdOfView,
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { cancelEditorBaselineRestamp } from '../queue/editor-keep-baseline'
 import { bumpEditorDiscardEpoch } from './editor-discard-epoch'
 import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
 import { flushPendingEditorBuffer } from './editor-pending-flush'
@@ -15,6 +16,7 @@ export async function discardEditorBuffer(fileId: string): Promise<() => void> {
   }
   // Fence pending edits before flushing so intentional discards stay silent.
   bumpEditorDiscardEpoch(editorBufferIdOfView(useAppStore.getState(), fileId))
+  cancelEditorBaselineRestamp(useAppStore.getState(), fileId)
   try {
     flushPendingEditorBuffer(useAppStore.getState(), fileId)
   } catch (error) {

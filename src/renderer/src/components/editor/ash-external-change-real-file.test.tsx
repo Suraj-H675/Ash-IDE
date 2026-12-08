@@ -14,8 +14,10 @@ import {
   requestEditorFileSave,
   requestEditorSaveQuiesce
 } from './autosave/editor-autosave'
+import { registerEditorFrameFlush } from './save/flush/editor-pending-flush'
+import { discardEditorFileChangesAndClose } from './save/flush/discard-editor-file-changes'
 import { ExternalFileChangeBanner } from './external-changes/ExternalFileChangeBanner'
-import { waitForEditorBaselineRestamp } from './save/queue/editor-save-disk-precondition'
+import { waitForModelBaselineRestamps } from './save/queue/editor-keep-baseline'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../../../../main/ipc/filesystem/local-disk-write-precondition'
 import type { FileWriteDiskPrecondition } from '../../../../shared/file-write-disk-precondition'
@@ -180,6 +182,29 @@ describe('external changes preserve real file and editor draft', () => {
       button!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     )
   }
+  // Capture the bytes at read time, then control when the renderer receives them.
+  function holdNextDiskRead() {
+    const captured = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    vi.spyOn(window.api.fs, 'readFile').mockImplementationOnce(async () => {
+      const content = await disk()
+      captured.resolve()
+      await release.promise
+      return { content, isBinary: false }
+    })
+    return { captured: captured.promise, release: release.resolve }
+  }
+  async function notifySecondConflict() {
+    await writeFile(path, 'second external version\n')
+    await act(async () => {
+      notifyEditorExternalFileChange({
+        worktreeId: 'wt-1',
+        worktreePath: dir,
+        relativePath: 'notes.txt'
+      })
+    })
+    expect(live().externalMutation).toBe('changed')
+  }
   it('rejects a stale save and compares without changing either version', async () => {
     await act(async () => {
       await expect(requestEditorFileSave({ fileId: id })).rejects.toThrow('changed on disk')
@@ -318,7 +343,7 @@ describe('external changes preserve real file and editor draft', () => {
   it('keep preserves both versions and rejects a later external write', async () => {
     await showConflict()
     await click('Keep My Edits')
-    await act(async () => waitForEditorBaselineRestamp(id))
+    await act(async () => waitForModelBaselineRestamps(store.getState(), id))
     await assertPreserved()
     expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(external))
     await writeFile(path, 'newer\n')
@@ -328,10 +353,290 @@ describe('external changes preserve real file and editor draft', () => {
     expect(await disk()).toBe('newer\n')
     expect(store.getState().editorDrafts[id]).toBe(draft)
   })
+  it.each(['Keep My Edits', 'Reload from Disk'] as const)(
+    'a later %s supersedes an older Keep disk snapshot',
+    async (decision) => {
+      await showConflict()
+      const first = holdNextDiskRead()
+      await click('Keep My Edits')
+      await first.captured
+      const newest = 'second external version\n'
+      await notifySecondConflict()
+      await click(decision)
+      await act(async () => waitForModelBaselineRestamps(store.getState(), id))
+      await vi.waitFor(() =>
+        expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(newest))
+      )
+      await act(async () => first.release())
+      expect(await disk()).toBe(newest)
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(newest))
+      if (decision === 'Reload from Disk') {
+        expect(live().isDirty).toBe(false)
+        expect(store.getState().editorDrafts[id]).toBeUndefined()
+        return
+      }
+      expect(store.getState().editorDrafts[id]).toBe(draft)
+      await act(async () => requestEditorFileSave({ fileId: id }))
+      expect(await disk()).toBe(draft)
+      expect(live().isDirty).toBe(false)
+    }
+  )
+  it.each([
+    ['Save', 'first'],
+    ['Save', 'second'],
+    ['autosave', 'first'],
+    ['autosave', 'second']
+  ] as const)(
+    'an already queued %s follows the latest Keep when the %s read finishes first',
+    async (trigger, firstToFinish) => {
+      await showConflict()
+      const first = holdNextDiskRead()
+      await click('Keep My Edits')
+      await first.captured
+      if (trigger === 'autosave') {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await act(async () => {
+          store.setState({
+            settings: createGlobalSettingsFixture({
+              editorAutoSave: true,
+              editorAutoSaveDelayMs: 5_000
+            })
+          })
+          await vi.advanceTimersByTimeAsync(5_000)
+        })
+        vi.useRealTimers()
+      }
+      const completion =
+        trigger === 'autosave'
+          ? requestEditorSaveQuiesce({ fileId: id })
+          : requestEditorFileSave({ fileId: id })
+      const saved = completion.then(
+        () => 'written',
+        (error: Error) => error.message
+      )
+      await notifySecondConflict()
+      const second = holdNextDiskRead()
+      await click('Keep My Edits')
+      await second.captured
+      try {
+        if (firstToFinish === 'first') {
+          await act(async () => first.release())
+          expect(writeAttempts).toBe(0)
+        }
+        await act(async () => second.release())
+        // The latest consent must let the waiting save finish even with the older read outstanding.
+        await vi.waitFor(() => expect(live().isDirty).toBe(false))
+        expect(await saved).toBe('written')
+        expect(writeAttempts).toBe(1)
+        expect(await disk()).toBe(draft)
+        expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(draft))
+      } finally {
+        await act(async () => {
+          first.release()
+          second.release()
+          await saved
+        })
+      }
+    }
+  )
+
+  it('a guarded Save follows a new Keep while its editor frame is flushing', async () => {
+    await showConflict()
+    await click('Keep My Edits')
+    await waitForModelBaselineRestamps(store.getState(), id)
+    const entered = Promise.withResolvers<void>()
+    const flush = Promise.withResolvers<boolean>()
+    const unregister = registerEditorFrameFlush(id, () => {
+      entered.resolve()
+      return flush.promise
+    })
+    const saved = requestEditorFileSave({ fileId: id }).then(
+      () => true,
+      () => false
+    )
+    await entered.promise
+    await notifySecondConflict()
+    const second = holdNextDiskRead()
+    try {
+      await click('Keep My Edits')
+      await second.captured
+      await act(async () => flush.resolve(true))
+      expect(writeAttempts).toBe(0)
+      await act(async () => second.release())
+      expect(await saved).toBe(true)
+      expect(writeAttempts).toBe(1)
+      expect(await disk()).toBe(draft)
+    } finally {
+      unregister()
+      flush.resolve(true)
+      second.release()
+      await saved
+    }
+  })
+
+  it('a late stale-write refusal cannot restore a conflict dismissed by a newer Keep', async () => {
+    await showConflict()
+    const checked = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const write = window.api.fs.writeFile
+    vi.spyOn(window.api.fs, 'writeFile').mockImplementationOnce(async (args) => {
+      const response = await write(args)
+      checked.resolve()
+      await release.promise
+      return response
+    })
+    const saved = requestEditorFileSave({ fileId: id }).then(
+      () => true,
+      () => false
+    )
+    try {
+      await checked.promise
+      await click('Keep My Edits')
+      await waitForModelBaselineRestamps(store.getState(), id)
+      await act(async () => release.resolve())
+      expect(await saved).toBe(false)
+      expect(live().externalMutation).toBeUndefined()
+      await assertPreserved()
+      await act(async () => requestEditorFileSave({ fileId: id }))
+      expect(await disk()).toBe(draft)
+    } finally {
+      release.resolve()
+      await saved
+    }
+  })
+
+  it('a superseded queued Overwrite cannot overwrite a third external version after Keep', async () => {
+    await showConflict()
+    const first = holdNextDiskRead()
+    await click('Keep My Edits')
+    await first.captured
+    await notifySecondConflict()
+    await click('Overwrite')
+    const second = holdNextDiskRead()
+    try {
+      await click('Keep My Edits')
+      await second.captured
+      await writeFile(path, 'third external version')
+      await act(async () => {
+        second.release()
+        await requestEditorSaveQuiesce({ fileId: id })
+      })
+      expect(writeAttempts).toBe(0)
+      expect(await disk()).toBe('third external version')
+      expect(store.getState().editorDrafts[id]).toBe(draft)
+      expect(live().isDirty).toBe(true)
+    } finally {
+      await act(async () => {
+        first.release()
+        second.release()
+        await requestEditorSaveQuiesce({ fileId: id })
+      })
+    }
+  })
+  it('Reload retires an earlier Overwrite still queued behind a Keep read', async () => {
+    await showConflict()
+    const first = holdNextDiskRead()
+    await click('Keep My Edits')
+    await first.captured
+    try {
+      await notifySecondConflict()
+      await click('Overwrite')
+      expect(writeAttempts).toBe(0)
+      const drained = requestEditorSaveQuiesce({ fileId: id })
+      await click('Reload from Disk')
+      await act(async () => drained)
+      expect(writeAttempts).toBe(0)
+      const reloaded = 'second external version\n'
+      expect(await disk()).toBe(reloaded)
+      await vi.waitFor(() =>
+        expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(reloaded))
+      )
+      await act(async () => first.release())
+      expect(writeAttempts).toBe(0)
+      expect(store.getState().editorDrafts[id]).toBeUndefined()
+      expect(live().isDirty).toBe(false)
+      // A new edit and Save after Reload belong to the new decision, not the discarded write.
+      await act(async () => {
+        store.getState().setEditorDraft(id, 'edited after reload')
+        store.getState().markFileDirty(id, true)
+        await requestEditorFileSave({ fileId: id })
+      })
+      expect(writeAttempts).toBe(1)
+      expect(await disk()).toBe('edited after reload')
+    } finally {
+      await act(async () => first.release())
+    }
+  })
+  it('a pending Keep cannot restamp a new tab reopened with the same ID after Don’t Save', async () => {
+    await showConflict()
+    const first = holdNextDiskRead()
+    await click('Keep My Edits')
+    await first.captured
+    try {
+      await act(async () => root.render(null))
+      await discardEditorFileChangesAndClose(id)
+      expect(live()).toBeUndefined()
+      const newest = 'disk when reopened\n'
+      await writeFile(path, newest)
+      expect(
+        store.getState().openFile(
+          {
+            filePath: path,
+            worktreeId: 'wt-1',
+            language: 'plaintext',
+            relativePath: 'notes.txt',
+            mode: 'edit'
+          },
+          { reopenId: id }
+        )
+      ).toBe(id)
+      await act(async () => root.render(<Panel />))
+      await vi.waitFor(() =>
+        expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(newest))
+      )
+      await act(async () => first.release())
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(newest))
+      expect(await disk()).toBe(newest)
+      expect(writeAttempts).toBe(0)
+    } finally {
+      await act(async () => first.release())
+    }
+  })
+  it('a pending Keep still belongs to a surviving view of the same buffer', async () => {
+    await showConflict()
+    const peerId = 'second-view'
+    await act(async () => {
+      store.setState({
+        openFiles: [...store.getState().openFiles, { ...live(), id: peerId, isDirty: false }]
+      })
+      store.getState().setEditorDraft(peerId, draft)
+    })
+    expect(store.getState().editorBufferIdOf[peerId]).toBe(store.getState().editorBufferIdOf[id])
+    const first = holdNextDiskRead()
+    await click('Keep My Edits')
+    await first.captured
+    try {
+      await act(async () => root.render(null))
+      store.getState().closeFile(id)
+      expect(live()).toBeUndefined()
+      const peer = () => store.getState().openFiles.find((file) => file.id === peerId)
+      expect(peer()?.isDirty).toBe(true)
+      await act(async () => {
+        first.release()
+        await waitForModelBaselineRestamps(store.getState(), peerId)
+      })
+      expect(peer()?.lastKnownDiskSignature).toBe(getDiskBaselineSignature(external))
+      await requestEditorFileSave({ fileId: peerId })
+      expect(await disk()).toBe(draft)
+      expect(peer()?.isDirty).toBe(false)
+    } finally {
+      await act(async () => first.release())
+    }
+  })
   it('keep authorizes a subsequent guarded save of the retained draft', async () => {
     await showConflict()
     await click('Keep My Edits')
-    await act(async () => waitForEditorBaselineRestamp(id))
+    await act(async () => waitForModelBaselineRestamps(store.getState(), id))
     await assertPreserved()
     await act(async () => requestEditorFileSave({ fileId: id }))
     expect(await disk()).toBe(draft)
@@ -365,7 +670,7 @@ describe('external changes preserve real file and editor draft', () => {
     expect(writeAttempts).toBe(0)
     await assertPreserved()
     await click('Keep My Edits')
-    await act(async () => waitForEditorBaselineRestamp(id))
+    await act(async () => waitForModelBaselineRestamps(store.getState(), id))
     await assertPreserved()
     expect(writeAttempts).toBe(0)
     expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(external))

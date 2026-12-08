@@ -12,6 +12,7 @@ import {
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { isCodeViewTab, type EditorSaveTrigger } from './editor-save-disk-precondition'
 import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
+import { editorKeepDecision, waitForModelBaselineRestamps } from './editor-keep-baseline'
 import { editorDiscardEpoch } from '../flush/editor-discard-epoch'
 
 export function sameEditorSaveResource(state: AppState, source: OpenFile, view: OpenFile): boolean {
@@ -93,6 +94,21 @@ export function liveEditorRecordView(state: AppState, viewIds: readonly string[]
   return open.find(isEditorWritableView) ?? open[0] ?? null
 }
 
+/** A queued save can outlive its asking view while siblings still retain the shared text. */
+export async function readyEditorSaveWriter(
+  store: AppStoreApi,
+  request: EditorSaveRequest,
+  source: OpenFile
+): Promise<OpenFile | null> {
+  const current = (): OpenFile | null =>
+    liveEditorSaveWriter(store.getState(), request.fileId, request.viewIds, request.trigger, source)
+  const writer = current()
+  if (writer) {
+    await waitForModelBaselineRestamps(store.getState(), writer.id)
+  }
+  return current()
+}
+
 export function captureEditorSave(
   store: AppStoreApi,
   file: OpenFile,
@@ -129,6 +145,7 @@ export function captureEditorSaveRequest(
     requestedDirty: state.openFiles.some((tab) => tab.id === captured.id && tab.isDirty),
     requestedFromCodeView: isCodeViewTab(state, captured),
     recordId,
-    discardEpoch: editorDiscardEpoch(recordId)
+    discardEpoch: editorDiscardEpoch(recordId),
+    keepDecision: editorKeepDecision(state, captured.id)
   }
 }

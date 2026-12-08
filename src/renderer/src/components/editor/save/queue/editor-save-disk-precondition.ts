@@ -209,35 +209,3 @@ export function writeEditorSave(
   }
   return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
 }
-
-// Release both markers when the pending Keep My Edits read settles.
-const pendingBaselineRestamps = new Map<string, Promise<void>>()
-const supersededBaselineRestamps = new Set<string>()
-
-/** Prevent an older Keep My Edits read from restamping a newer write’s baseline. */
-export function noteEditorBaselineWrite(fileId: string): void {
-  if (pendingBaselineRestamps.has(fileId)) {
-    supersededBaselineRestamps.add(fileId)
-  }
-}
-
-export function isEditorBaselineRestampSuperseded(fileId: string): boolean {
-  return supersededBaselineRestamps.has(fileId)
-}
-
-/** Registers Keep My Edits' disk read so saves of that tab wait for its new baseline. */
-export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
-  const tracked = restamp.catch(() => undefined)
-  pendingBaselineRestamps.set(fileId, tracked)
-  supersededBaselineRestamps.delete(fileId)
-  void tracked.then(() => {
-    if (pendingBaselineRestamps.get(fileId) === tracked) {
-      pendingBaselineRestamps.delete(fileId)
-      supersededBaselineRestamps.delete(fileId)
-    }
-  })
-}
-
-export function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
-  return pendingBaselineRestamps.get(fileId) ?? Promise.resolve()
-}

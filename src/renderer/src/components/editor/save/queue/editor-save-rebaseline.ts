@@ -14,11 +14,8 @@ import {
   pauseAutosaveForNonUtf8File,
   resumeAutosaveForNonUtf8File
 } from '../../autosave/editor-non-utf8-autosave-pause'
-import {
-  editorModelSiblingTabs,
-  noteEditorBaselineWrite,
-  waitForEditorBaselineRestamp
-} from './editor-save-disk-precondition'
+import { editorModelSiblingTabs } from './editor-save-disk-precondition'
+import { cancelEditorBaselineRestamp, editorKeepDecision } from './editor-keep-baseline'
 
 export function setModelExternalMutation(
   state: AppState,
@@ -41,11 +38,20 @@ export function markEditorSaveRefusal(
   setModelExternalMutation(state, file.id, diskConflict === 'missing' ? 'deleted' : 'changed')
 }
 
-/** A Keep in any tab of this text restamps the baseline the save uses, so wait for all of them. */
-export function waitForModelBaselineRestamps(state: AppState, file: OpenFile): Promise<unknown> {
-  const tab = state.openFiles.find((openFile) => openFile.id === file.id)
-  const tabs = tab ? editorModelSiblingTabs(state, tab) : [file]
-  return Promise.all(tabs.map((sibling) => waitForEditorBaselineRestamp(sibling.id)))
+/** A late refusal belongs to the original caller, not a conflict the user has since resolved. */
+export function markCurrentEditorSaveRefusal(
+  state: AppState,
+  viewIds: readonly string[],
+  source: OpenFile,
+  conflict: FileWriteDiskConflict,
+  keepAtDispatch: symbol | undefined
+): void {
+  const entitled = state.openFiles.find(
+    (file) => viewIds.includes(file.id) && sameEditorSaveResource(state, source, file)
+  )
+  if (entitled && editorKeepDecision(state, entitled.id) === keepAtDispatch) {
+    markEditorSaveRefusal(state, entitled, conflict)
+  }
 }
 
 /** Publish baseline, dirty state and drafts together; a completed write never changes another host's record. */
@@ -134,7 +140,7 @@ export function settleEditorRecordAfterWrite(
     if (!file) {
       continue
     }
-    noteEditorBaselineWrite(file.id)
+    cancelEditorBaselineRestamp(store.getState(), file.id)
     resumeAutosaveForNonUtf8File(file)
     if (file.externalMutation === 'changed' && !discarded) {
       trackExternalChangeConflictAction(file, 'save_overwrite')

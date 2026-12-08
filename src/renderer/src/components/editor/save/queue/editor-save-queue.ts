@@ -26,11 +26,11 @@ import {
 } from '../../external-changes/editor-self-write-registry'
 import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline-signature'
 import {
-  markEditorSaveRefusal,
+  markCurrentEditorSaveRefusal,
   settleEditorRecordAfterWrite,
-  setModelExternalMutation,
-  waitForModelBaselineRestamps
+  setModelExternalMutation
 } from './editor-save-rebaseline'
+import { editorKeepDecision, waitForModelBaselineRestamps } from './editor-keep-baseline'
 import type { FileWriteResult } from '../../../../../../shared/file-write-disk-precondition'
 import {
   editorSavePrecondition,
@@ -43,7 +43,7 @@ import { editorSaveTransform } from '../transforms/editor-save-transform-pipelin
 import { withEditorFileWriteLock } from './editor-file-write-lock'
 import {
   liveEditorSaveWriter,
-  sameEditorSaveResource,
+  readyEditorSaveWriter,
   captureEditorSaveRequest
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
@@ -143,6 +143,22 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       }
       return current
     }
+    // A new decision can arrive during a file-lock wait, a frame flush or formatting.
+    if (discarded()) {
+      return nothingToWrite
+    }
+    await waitForModelBaselineRestamps(store.getState(), assertWriterCurrent().id)
+    if (discarded()) {
+      return nothingToWrite
+    }
+    const atWrite = assertWriterCurrent()
+    const keepAtDispatch = editorKeepDecision(store.getState(), atWrite.id)
+    if (trigger === 'overwrite' && request.keepDecision !== keepAtDispatch) {
+      return 'failed'
+    }
+    if (trigger === 'autosave' && isAutosaveSuspendedForFile(atWrite)) {
+      return 'failed'
+    }
     if (hasEditorBytesDraft(fileId)) {
       return saveEditorBytesDraft(
         store.getState,
@@ -153,7 +169,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         assertWriterCurrent
       )
     }
-    const precondition = editorSavePrecondition(liveFile, trigger)
+    const precondition = editorSavePrecondition(atWrite, trigger)
     if (precondition.kind === 'blocked') {
       setModelExternalMutation(store.getState(), fileId, 'changed')
       return 'blocked-stale'
@@ -187,8 +203,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         precondition,
         // Remote host checks await; a discard during them must still prevent the write.
         () => {
-          assertWriterCurrent()
-          if (discarded()) {
+          const current = assertWriterCurrent()
+          if (discarded() || editorKeepDecision(store.getState(), current.id) !== keepAtDispatch) {
             throw new EditorSaveDiscardedError()
           }
         },
@@ -198,7 +214,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       // Clear failed-write stamps so they cannot suppress real external changes.
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       if (error instanceof EditorSaveDiscardedError) {
-        return nothingToWrite
+        return discarded() ? nothingToWrite : 'failed'
       }
       throw error
     }
@@ -208,13 +224,14 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       if (writeResult.diskConflict === 'not-utf8' && trigger === 'user') {
         return 'not-utf8'
       }
-      const current = store.getState()
-      const entitled = current.openFiles.find(
-        (file) =>
-          recordViewIds.includes(file.id) && sameEditorSaveResource(current, operation.file, file)
-      )
-      if (entitled) {
-        markEditorSaveRefusal(current, entitled, writeResult.diskConflict)
+      if (!discarded()) {
+        markCurrentEditorSaveRefusal(
+          store.getState(),
+          recordViewIds,
+          operation.file,
+          writeResult.diskConflict,
+          keepAtDispatch
+        )
       }
       return writeResult.diskConflict === 'not-utf8' ? 'failed' : 'blocked-stale'
     }
@@ -252,20 +269,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       throw request.invocation.error
     }
     const { operation } = request.invocation
-    // A queued save outlives its asking view while sibling views retain the record.
-    const askedView = (): OpenFile | null =>
-      liveEditorSaveWriter(
-        store.getState(),
-        request.fileId,
-        request.viewIds,
-        request.trigger,
-        operation.file
-      )
-    const asked = askedView()
-    if (asked) {
-      await waitForModelBaselineRestamps(store.getState(), asked)
-    }
-    const view = askedView()
+    const view = await readyEditorSaveWriter(store, request, operation.file)
     if (!view) {
       return 'failed'
     }
