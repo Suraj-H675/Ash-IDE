@@ -38,6 +38,7 @@ vi.mock('./orcad-browser-provider', () => ({
 }))
 
 vi.mock('../runtime/browser/installation/runtime-browser-commands-factory', () => ({
+  beginRuntimeBrowserProviderResolution: () => vi.fn(),
   setRuntimeBrowserCommandsFactory: vi.fn(),
   browserUnavailableError: () => new Error('no-browser')
 }))

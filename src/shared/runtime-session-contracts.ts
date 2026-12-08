@@ -51,6 +51,8 @@ const BROWSER_UNAVAILABLE_MESSAGES: Record<RuntimeBrowserUnavailableReason, stri
   electron_start_failed: 'The installed Electron browser provider failed to start.',
   chromium_start_failed:
     'The Chromium browser provider named by ORCA_BROWSER_EXECUTABLE failed to start.',
+  cleanup_unconfirmed:
+    'Browser startup failed and cleanup of its previous process remains unconfirmed. This startup attempt did not switch to a fallback browser.',
   provider_unhealthy: 'The browser provider started but is no longer answering health checks.',
   desktop_window_unavailable:
     'Browser automation on this host needs a desktop window, and none is available.',

@@ -26,12 +26,14 @@ function readPositive(registration: ProbeRegistration): boolean {
  * evidence owned by a newer one. Replacement retains a prior positive signal
  * until that exact registration confirms cleanup and retires.
  */
-export function registerHostedBrowserBackendProbe(probe: BrowserBackendProbe): () => void {
+export function registerHostedBrowserBackendOwner(probe: BrowserBackendProbe): {
+  observeResolution: () => void
+  retire: () => void
+} {
   if (activeRegistration) {
     const previousWasPositive = readPositive(activeRegistration)
     if (previousWasPositive || activeRegistration.observedPositive) {
-      activeRegistration.retainedPositive = true
-      retainedPositiveRegistrations += 1
+      retainPositive(activeRegistration)
     }
   }
 
@@ -43,7 +45,7 @@ export function registerHostedBrowserBackendProbe(probe: BrowserBackendProbe): (
   }
   activeRegistration = registration
 
-  return () => {
+  const retire = (): void => {
     if (registration.retired) {
       return
     }
@@ -55,6 +57,30 @@ export function registerHostedBrowserBackendProbe(probe: BrowserBackendProbe): (
       activeRegistration = null
     }
   }
+  return {
+    retire,
+    // A replacement may have observed no process while discovery was still pending.
+    observeResolution: () => {
+      if (
+        !registration.retired &&
+        registration !== activeRegistration &&
+        readPositive(registration)
+      ) {
+        retainPositive(registration)
+      }
+    }
+  }
+}
+
+function retainPositive(registration: ProbeRegistration): void {
+  if (!registration.retainedPositive) {
+    registration.retainedPositive = true
+    retainedPositiveRegistrations += 1
+  }
+}
+
+export function registerHostedBrowserBackendProbe(probe: BrowserBackendProbe): () => void {
+  return registerHostedBrowserBackendOwner(probe).retire
 }
 
 /**

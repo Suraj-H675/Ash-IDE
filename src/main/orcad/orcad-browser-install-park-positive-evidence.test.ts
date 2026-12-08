@@ -67,6 +67,7 @@ vi.mock('./orcad-browser-install-park', () => ({
 
 vi.mock('../runtime/browser/installation/runtime-browser-commands-factory', () => ({
   setRuntimeBrowserUnavailableCause: vi.fn(),
+  beginRuntimeBrowserProviderResolution: () => vi.fn(),
   setRuntimeBrowserCommandsFactory: vi.fn(),
   browserUnavailableError: () => new Error('browser-unavailable')
 }))

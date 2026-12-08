@@ -4027,14 +4027,29 @@
       "reason": "Ash RT-15: release pending workspace lookup waits when the owning browser generation stops, without navigating from a stale result."
     },
     {
+      "path": "src/main/runtime/browser/installation/runtime-browser-commands-factory.ts",
+      "sha256": "48473ed2e956e20904bf78aa5d3c5e913374833c0cd88ce31cdbfaf44977d256",
+      "reason": "Scope asynchronous browser discovery status to its current factory and resolver."
+    },
+    {
+      "path": "src/shared/runtime-capability-degradation.ts",
+      "sha256": "aba1d80d182b99eac9be7582a14cc3ecc6e5df568fec7e7c4e9f44cfa66a28ba",
+      "reason": "Distinguish unconfirmed startup cleanup from ordinary startup failure."
+    },
+    {
+      "path": "src/shared/runtime-session-contracts.ts",
+      "sha256": "6018f5835f5875162743bfa1d8d8bdddc98ea9bc5c323cb39357a38f804a0ba4",
+      "reason": "Describe unconfirmed startup cleanup without promising global host retry."
+    },
+    {
       "path": "src/main/orcad/orcad-browser-provider.ts",
-      "sha256": "7fe7d327f04045ba8c1e3be910ab4e01c99afb173488d776036951eb79112081",
-      "reason": "Ash RT-15: retain Electron helper evidence until the actual ChildProcess cleanup is confirmed, including install-park retries."
+      "sha256": "250e0a849b21511cc30893b8015f969aef848a392e10a1c9c923f1d7fc94e0b0",
+      "reason": "Ash RT-15: retain Electron helper evidence until the actual ChildProcess cleanup is confirmed, including install-park retries. Surface a failed startup’s original cleanup owner and suppress fallback while cleanup remains uncertain."
     },
     {
       "path": "src/main/orcad/orcad-browser-startup.ts",
-      "sha256": "e3e05ab7c7b3fa8ee51ec11de3cbe88bdd01022f7a89aa3939109e93dc84fde2",
-      "reason": "Ash RT-15: retain positive predecessor evidence and allow bounded stop retries until each provider owner confirms cleanup."
+      "sha256": "1768240bf81f534f7467ba0d25541f97ebffc1c6d9a1e55da6775adba345c3d7",
+      "reason": "Ash RT-15: retain positive predecessor evidence and allow bounded stop retries until each provider owner confirms cleanup. Scope late process evidence and failure status to the original startup; retry its handle on explicit stop."
     },
     {
       "path": "src/main/orcad/__fixtures__/fake-orcad-electron-sidecar.cjs",

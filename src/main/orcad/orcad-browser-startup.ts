@@ -2,16 +2,18 @@ import { BrowserError } from '../browser/browser-error'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../shared/runtime-types'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
 import {
+  beginRuntimeBrowserProviderResolution,
   browserUnavailableError,
   setRuntimeBrowserCommandsFactory
 } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   resolveOrcadBrowserProvider,
   type OrcadBrowserProvider,
-  type OrcadBrowserProviderOptions
+  type OrcadBrowserProviderOptions,
+  type OrcadBrowserStartupCleanupOwner
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
-import { registerHostedBrowserBackendProbe } from './orcad-browser-backend-positive-evidence'
+import { registerHostedBrowserBackendOwner } from './orcad-browser-backend-positive-evidence'
 
 /** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
 export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
@@ -23,13 +25,14 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   let startupError: unknown
   let stopping: Promise<void> | undefined
   let startupCleanupUncertain = false
+  let startupCleanupOwner: OrcadBrowserStartupCleanupOwner | undefined
   const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
   let stoppingBackendWasAvailable = false
   // Read-only updater diagnostics observe the provider that this process
   // actually created, including while stop is still waiting on its cleanup.
   // Do not use engineAvailable: aborting command admission does not prove that
   // its process has stopped.
-  const unregisterBrowserObservation = registerHostedBrowserBackendProbe(
+  const observation = registerHostedBrowserBackendOwner(
     () =>
       stoppingBackendWasAvailable ||
       startupCleanupUncertain ||
@@ -66,20 +69,27 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       isAvailable: engineAvailable
     }
   )
+  const reportCause = beginRuntimeBrowserProviderResolution()
   const ready = Promise.resolve()
     .then(() =>
-      resolveOrcadBrowserProvider({
-        ...options,
-        signal: controller.signal,
-        onUnresolvedStartupCleanup: () => {
-          startupCleanupUncertain = true
-        }
-      })
+      resolveOrcadBrowserProvider(
+        {
+          ...options,
+          signal: controller.signal,
+          onUnresolvedStartupCleanup: (owner) => {
+            startupCleanupOwner = owner
+            startupCleanupUncertain = true
+            observation.observeResolution()
+          }
+        },
+        reportCause
+      )
     )
     .then(
       // The factory still serves desktop-hosted pages when no engine provider resolves.
       (resolved) => {
         provider = resolved
+        observation.observeResolution()
       },
       (error: unknown) => {
         startupError = error
@@ -103,8 +113,20 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
               // A failed status read cannot establish absence of a helper.
             }
             await provider?.stop()
+            if (startupCleanupOwner) {
+              // Only the original failed provider can confirm cleanup. Do not release
+              // its registration or start another backend on a merely resolved stop.
+              await startupCleanupOwner.stop()
+              if (startupCleanupOwner.hasHostOwnedCleanup()) {
+                throw new Error('orcad_browser_cleanup_unconfirmed')
+              }
+              startupCleanupOwner = undefined
+              startupCleanupUncertain = false
+              startupError = undefined
+              reportCause(null)
+            }
             if (provider?.hasHostOwnedCleanup?.() !== true && !startupCleanupUncertain) {
-              unregisterBrowserObservation()
+              observation.retire()
               stoppingBackendWasAvailable = false
             } else {
               // A bounded stop attempt may resolve while cleanup remains uncertain.

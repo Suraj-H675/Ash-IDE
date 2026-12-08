@@ -32,6 +32,8 @@ export function setRuntimeBrowserCommandsFactory(
   factory: RuntimeBrowserCommandsFactory | null,
   options: RuntimeBrowserCommandsFactoryOptions = {}
 ): void {
+  activeCauseScope = undefined
+  unavailableCause = null
   currentFactory = factory
   currentOptions = factory ? options : {}
 }
@@ -70,11 +72,27 @@ export type RuntimeBrowserUnavailableCause = {
 }
 
 let unavailableCause: RuntimeBrowserUnavailableCause | null = null
+let activeCauseScope: symbol | undefined
+
+/** Only the newest resolver for the installed factory may publish or clear its status. */
+export function beginRuntimeBrowserProviderResolution(): (
+  cause: RuntimeBrowserUnavailableCause | null
+) => void {
+  const scope = Symbol()
+  activeCauseScope = scope
+  unavailableCause = null
+  return (cause) => {
+    if (activeCauseScope === scope) {
+      unavailableCause = cause
+    }
+  }
+}
 
 /** Only provider resolution can distinguish missing driver/config/launch failure; clear the note once a provider resolves. */
 export function setRuntimeBrowserUnavailableCause(
   cause: RuntimeBrowserUnavailableCause | null
 ): void {
+  activeCauseScope = undefined
   unavailableCause = cause
 }
 

@@ -97,6 +97,7 @@ jobs:
             src/main/updater/update-runtime-connected-pty-evidence.test.ts \
             src/main/orcad/orcad-sidecar-runtime-request-budget.test.ts \
             src/main/orcad/orcad-browser-backend-positive-evidence.test.ts \
+            src/main/orcad/orcad-browser-failed-startup-cleanup.test.ts \
             src/main/orcad/orcad-browser-startup-positive-evidence.test.ts \
             src/main/orcad/orcad-browser-install-park-positive-evidence.test.ts \
             src/main/orcad/external-chromium-browser-process-positive-evidence.test.ts \

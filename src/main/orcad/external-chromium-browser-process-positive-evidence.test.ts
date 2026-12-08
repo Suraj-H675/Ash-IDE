@@ -93,7 +93,7 @@ describe('external Chromium cleanup evidence', () => {
           resolveAgentBrowserBinary: () => process.execPath,
           onUnresolvedStartupCleanup: reportUnresolvedCleanup
         })
-      ).resolves.toBeNull()
+      ).rejects.toThrow('orcad_browser_cleanup_failed')
       expect(reportUnresolvedCleanup).toHaveBeenCalledOnce()
     } finally {
       warning.mockRestore()
