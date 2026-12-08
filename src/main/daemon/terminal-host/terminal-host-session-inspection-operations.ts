@@ -35,14 +35,37 @@ export function getTerminalHostSnapshot(
 }
 
 export async function getSettledTerminalHostSnapshot(
-  session: Session | undefined,
-  opts: { scrollbackRows?: number }
-): Promise<TerminalSnapshot | null> {
-  if (!session || !session.isAlive) {
+  currentSession: () => Session | undefined,
+  opts: { scrollbackRows?: number },
+  fence?: { expectedIncarnationId: string }
+): Promise<{ incarnationId: string; snapshot: TerminalSnapshot } | null> {
+  const source = currentSession()
+  if (!source || !source.incarnationId) {
     return null
   }
-  await session.settleShellOwnershipConfirmation()
-  return session.getSnapshot(opts)
+  const incarnationId = source.incarnationId
+  // Even a failed history seed can leave a partial import in the live emulator.
+  if (
+    fence &&
+    (fence.expectedIncarnationId !== incarnationId || source.historySeeded !== undefined)
+  ) {
+    return null
+  }
+  const stillCurrent = () =>
+    source.isAlive &&
+    (!fence || !source.isTerminating) &&
+    currentSession() === source &&
+    source.incarnationId === incarnationId
+  if (!stillCurrent()) {
+    return null
+  }
+  await source.settleShellOwnershipConfirmation()
+  if (!stillCurrent()) {
+    return null
+  }
+  // The serializer's ingress barrier can synchronously release output to user callbacks.
+  const snapshot = source.getSnapshot(opts)
+  return snapshot && stillCurrent() ? { incarnationId, snapshot } : null
 }
 
 export function getTerminalHostPartialEscapeTail(session: Session | undefined): string {

@@ -4575,6 +4575,16 @@
       "path": "src/shared/terminal/pty/ingress/pty-startup-ingress-contract.ts",
       "sha256": "53f40926a6be426bc5b4fbad897e7813752f69c70f6c552218c8547ed91571fa",
       "reason": "Ensure requested teardown survives a throwing output reader while retaining the first error."
+    },
+    {
+      "path": "src/main/daemon/terminal-host/terminal-host.ts",
+      "sha256": "ee859066744dc2283c97225b59a3b0e698b55609554333f9a90450bd0d2fd911",
+      "reason": "Use a live session lookup to fence deferred terminal snapshots and expose exact-incarnation observation inside the daemon only."
+    },
+    {
+      "path": "src/main/daemon/terminal-host/terminal-host-session-inspection-operations.ts",
+      "sha256": "f3cdcb843321951062f404c178e390644d908676018248c7a26b85949a80e4b0",
+      "reason": "Reject replaced snapshot sources across ownership settling and serialization, and keep imported history outside exact-incarnation reads."
     }
   ]
 }

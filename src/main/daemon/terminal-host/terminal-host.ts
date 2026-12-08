@@ -273,7 +273,19 @@ export class TerminalHost {
     sessionId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<TerminalSnapshot | null> {
-    return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
+    const current = () => this.sessions.get(sessionId)
+    return (await getSettledTerminalHostSnapshot(current, opts))?.snapshot ?? null
+  }
+
+  /** Daemon-local observation, not a viewer grant or a durable-history snapshot. */
+  observeBoundSettledSnapshot(
+    sessionId: string,
+    expectedIncarnationId: string,
+    opts: { scrollbackRows?: number } = {}
+  ) {
+    return getSettledTerminalHostSnapshot(() => this.sessions.get(sessionId), opts, {
+      expectedIncarnationId
+    })
   }
 
   // Seed scan-authority handoff with the incomplete escape at the current stream position.
