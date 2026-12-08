@@ -718,7 +718,7 @@
     },
     {
       "path": "src/main/ipc/runtime.test.ts",
-      "sha256": "f2249c42dc46d12ceef28650c125585a6852c4302d39874342140506a05531c8",
+      "sha256": "0157523159375def4ee0e18cd89208bcc96fa6a5d50f6fa0212441d05cbc0d66",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4475,6 +4475,11 @@
       "path": "src/main/persistence/loading-store/session-snapshot-operations.ts",
       "sha256": "e2832dc5f26c51dc63f7469212ab1f3f7da28ca257a2d56f1825a79496680a38",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/main/runtime/terminal/surface/terminal-surface-replies-window.test.ts",
+      "sha256": "05712d5122980f27f868628dd09d724f8e750ec90f0a8d2b600027e85a439604",
+      "reason": "Cover restored terminal graph membership, tab order and renderer epoch fencing in Ash regression tests."
     },
     {
       "path": "src/main/runtime/terminal/surface/workspace-session-terminal-membership-authority.ts",
