@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
 import {
@@ -8,6 +9,26 @@ import {
 } from './check-test-file-runners.mjs'
 
 describe('test runner audit', () => {
+  it('ignores only the generated root lint-plugin copy, not tracked lint sources', () => {
+    const cwd = new URL('../../../../', import.meta.url)
+    const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' })
+    const generated = git('check-ignore', '--no-index', '-v', '.anti-slop-plugin/index.ts')
+    expect(generated.status).toBe(0)
+    expect(generated.stdout).toMatch(/^\.gitignore:\d+:\/\.anti-slop-plugin\/\t/)
+
+    const tracked = git('ls-files', '--', '.anti-slop-plugin')
+    expect(tracked.status).toBe(0)
+    expect(tracked.stdout).toBe('')
+
+    for (const file of [
+      'config/.anti-slop-plugin/index.ts',
+      'config/oxlint-plugins/anti-slop-prefilter.mjs',
+      'config/scripts/static-analysis/oxlint-contracts/sync-anti-slop-plugin.mjs'
+    ]) {
+      expect(git('check-ignore', '--no-index', file).status).toBe(1)
+    }
+  })
+
   it('follows a runtime re-export and flags fixtures without a collected caller', () => {
     const registrar = `import { it } from 'vitest'
 export function register() {

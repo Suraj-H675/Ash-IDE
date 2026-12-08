@@ -24,3 +24,6 @@ test-results/
 .aws/
 .codex/
 .audit/
+
+# Generated pinned lint-plugin copy; its tracked wrapper and patches remain linted.
+/.anti-slop-plugin/
