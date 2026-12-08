@@ -86,7 +86,9 @@ function externalWrite(file, before, after) {
 async function waitFor(check, description, timeout = 12_000) {
   const deadline = Date.now() + timeout
   do {
-    if (await check()) return
+    if (await check()) {
+      return
+    }
     await delay(100)
   } while (Date.now() < deadline)
   throw new Error(`Timed out: ${description}`)
@@ -105,6 +107,96 @@ async function assertProtected(file, diskVersion, assertDraft, duration = AUTOSA
   await assertDraft()
 }
 
+// The public lifecycle runner registers this exact folder before invoking the editor
+// fixture. A self-consistent activation response from another repo is not sufficient.
+function requireRegisteredRepoId(registration, projectPath) {
+  assert.equal(registration?.ok, true, 'disposable folder registration did not succeed')
+  const repo = registration.result?.repo
+  assert.equal(repo?.kind, 'folder', 'unexpected disposable repository kind')
+  assert.equal(repo.path, projectPath, 'registered repository is not the disposable project')
+  assert.ok(
+    typeof repo.id === 'string' && repo.id.length > 0,
+    'missing registered repository identity'
+  )
+  return repo.id
+}
+
+function requireActivatedWorktreeId(response, registeredRepoId) {
+  assert.equal(response?.ok, true, 'could not activate the disposable workspace')
+  const { activated, repoId, worktreeId } = response.result ?? {}
+  assert.equal(activated, true, 'disposable workspace activation not confirmed')
+  assert.ok(
+    typeof repoId === 'string' && repoId.length > 0,
+    'missing disposable repository identity'
+  )
+  assert.equal(repoId, registeredRepoId, 'activation did not resolve to the registered repository')
+  assert.ok(
+    typeof worktreeId === 'string' &&
+      worktreeId.startsWith(`${repoId}::`) &&
+      worktreeId.length > repoId.length + 2,
+    'mismatched disposable worktree identity'
+  )
+  return worktreeId
+}
+
+async function selectDisposableWorktreeCard(page, worktreeId, timeout = 12_000) {
+  assert.ok(
+    typeof worktreeId === 'string' &&
+      worktreeId.length > 0 &&
+      Array.from(worktreeId).every((character) => character.codePointAt(0) >= 32),
+    'missing or invalid disposable worktree identity'
+  )
+  const sidebarCards = page.locator(
+    '[data-worktree-sidebar] [data-worktree-card-surface="true"]:visible'
+  )
+  const row = page.locator(
+    `[data-worktree-sidebar] [role="option"][data-worktree-id=${JSON.stringify(worktreeId)}]`
+  )
+  const card = row.locator('[data-worktree-card-surface="true"]:visible')
+  if (!(await sidebarCards.count())) {
+    const sidebar = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
+    if (await sidebar.isVisible()) {
+      await sidebar.click()
+    }
+  }
+  const uniqueCard = async () => {
+    const rows = await row.count()
+    assert.ok(rows <= 1, 'ambiguous disposable worktree identity')
+    if (rows === 0 || !(await row.isVisible())) {
+      return false
+    }
+    const cards = await card.count()
+    assert.ok(cards <= 1, 'ambiguous disposable worktree card')
+    if (cards === 0) {
+      return false
+    }
+    return card.evaluate(
+      (element, id) =>
+        element.closest('[data-worktree-id]')?.getAttribute('data-worktree-id') === id,
+      worktreeId
+    )
+  }
+  await waitFor(uniqueCard, 'missing disposable worktree card', timeout)
+  // The row's aria-current distinguishes a genuinely active workspace from a
+  // lineage parent whose card only looks active.
+  if ((await row.getAttribute('aria-current')) !== 'page') {
+    await card.click()
+  }
+  await waitFor(
+    async () => {
+      if (!(await uniqueCard())) {
+        return false
+      }
+      return (
+        (await row.getAttribute('aria-current')) === 'page' &&
+        ['primary', 'secondary'].includes(await card.getAttribute('data-worktree-card-active'))
+      )
+    },
+    'disposable worktree card did not become active',
+    timeout
+  )
+}
+
 async function run(root, clientModule) {
   const file = requireFixture(root)
   const expected = process.env.ASH_TEST_EXPECTED_NETNS
@@ -120,8 +212,11 @@ async function run(root, clientModule) {
 
   const { RuntimeClient } = require(clientModule)
   const client = new RuntimeClient(process.env.ASH_USER_DATA_PATH)
-  const result = await client.call('worktree.activate', { worktree: path.join(root, 'project') })
-  assert.equal(result.ok, true, 'could not activate the disposable workspace')
+  const projectPath = path.join(root, 'project')
+  const registration = JSON.parse(readDisk(path.join(root, 'repo-add.json')))
+  const registeredRepoId = requireRegisteredRepoId(registration, projectPath)
+  const result = await client.call('worktree.activate', { worktree: projectPath })
+  const worktreeId = requireActivatedWorktreeId(result, registeredRepoId)
   const { chromium } = require('playwright-core')
   let endpoint
   await waitFor(() => {
@@ -159,8 +254,6 @@ async function run(root, clientModule) {
     assert.deepEqual(setting, { enabled: true, delay: AUTOSAVE_MS })
     // Follow UI ownership: select the disposable worktree, then open its file
     // through the real Explorer rather than relying on a desktop hotkey or upstream CLI.
-    const cards = page.locator('[data-worktree-card-surface="true"]:visible')
-    const project = cards.filter({ has: page.getByText('project', { exact: true }) })
     const name = page.getByText(FILE, { exact: true })
     const row = page.locator('[data-file-explorer-row]:visible').filter({ has: name })
     let phase = 'select registered disposable project'
@@ -174,15 +267,7 @@ async function run(root, clientModule) {
         await onboarding.waitFor({ state: 'hidden' })
         phase = 'select registered disposable project'
       }
-      if (!(await project.isVisible())) {
-        const sidebar = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
-        if (!(await cards.count()) && (await sidebar.isVisible())) await sidebar.click()
-      }
-      await project.waitFor({ state: 'visible' })
-      if (!(await project.getAttribute('data-worktree-card-active'))) await project.click()
-      await project
-        .locator('xpath=self::*[@data-worktree-card-active]')
-        .waitFor({ state: 'attached' })
+      await selectDisposableWorktreeCard(page, worktreeId)
       phase = 'open file explorer'
       if (!(await row.isVisible())) {
         const explorer = page.getByRole('button', { name: /^Explorer(?:$| \()/ })
@@ -190,7 +275,9 @@ async function run(root, clientModule) {
           const sidebar = page.getByRole('button', { name: 'Toggle right sidebar', exact: true })
           await sidebar.click()
         }
-        if (!(await row.isVisible())) await explorer.click()
+        if (!(await row.isVisible())) {
+          await explorer.click()
+        }
       }
       phase = 'open disposable file in Explorer'
       await row.waitFor({ state: 'visible' })
@@ -206,7 +293,7 @@ async function run(root, clientModule) {
           .map((el) => el.getAttribute('aria-label')),
         explorerRows: document.querySelectorAll('[data-file-explorer-row]').length
       }))
-      throw new Error(phase + ': ' + error.message + '; isolated UI: ' + JSON.stringify(summary))
+      throw new Error(`${phase}: ${error.message}; isolated UI: ${JSON.stringify(summary)}`)
     }
     const editor = page.locator('.monaco-editor:visible')
     const lines = (scope) => scope.locator('.view-lines .view-line')
@@ -233,13 +320,7 @@ async function run(root, clientModule) {
           }))
         )
         throw new Error(
-          error.message +
-            '; rendered=' +
-            JSON.stringify(observed) +
-            '; disk=' +
-            JSON.stringify(readDisk(file)) +
-            '; dialogs=' +
-            JSON.stringify(detail)
+          `${error.message}; rendered=${JSON.stringify(observed)}; disk=${JSON.stringify(readDisk(file))}; dialogs=${JSON.stringify(detail)}`
         )
       }
     }
@@ -327,13 +408,25 @@ async function run(root, clientModule) {
 
 if (require.main === module) {
   const [mode, root, modulePath] = process.argv.slice(2)
-  if (mode === 'seed') seed(root, modulePath)
-  else if (mode === 'run')
+  if (mode === 'seed') {
+    seed(root, modulePath)
+  } else if (mode === 'run') {
     run(root, modulePath).catch((error) => {
       console.error(error.message)
       process.exitCode = 1
     })
-  else throw new Error('Expected seed or run')
+  } else {
+    throw new Error('Expected seed or run')
+  }
 }
 
-module.exports = { requireFixture, externalWrite, assertProtected, seed, versions }
+module.exports = {
+  requireFixture,
+  externalWrite,
+  assertProtected,
+  seed,
+  versions,
+  requireRegisteredRepoId,
+  requireActivatedWorktreeId,
+  selectDisposableWorktreeCard
+}
