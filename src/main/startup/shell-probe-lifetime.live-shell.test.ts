@@ -8,6 +8,7 @@ import {
   captureLoginShellEnvironment,
   resetLoginShellEnvironmentCacheForTests
 } from './login-shell-environment'
+import { _resetHydrateShellPathCache, hydrateShellPath } from './hydrate-shell-path'
 
 // A detached probe is out of reach of terminal signals, so nothing its rc starts may outlive the probe's owner.
 describe.skipIf(process.platform === 'win32')('a login shell probe left running', () => {
@@ -34,9 +35,11 @@ describe.skipIf(process.platform === 'win32')('a login shell probe left running'
     home = mkdtempSync(join(tmpdir(), 'orca-shell-probe-lifetime-'))
     pidFile = join(home, 'rc-child.pid')
     resetLoginShellEnvironmentCacheForTests()
+    _resetHydrateShellPathCache()
   })
 
   afterEach(() => {
+    _resetHydrateShellPathCache()
     try {
       // Only the rc child this test recorded; a passing run already killed it.
       process.kill(rcChildPid(), 'SIGKILL')
@@ -44,6 +47,48 @@ describe.skipIf(process.platform === 'win32')('a login shell probe left running'
       // Gone, or never started.
     }
     rmSync(home, { recursive: true, force: true })
+  })
+
+  it('hydrates PATH when the login profile writes past stderr pipe capacity', async () => {
+    const originalHome = process.env.HOME
+    const profilePath = join(home, 'profile-bin')
+    writeFileSync(
+      join(home, '.bash_profile'),
+      `printf '%2000000s' '' >&2; export PATH=${JSON.stringify(profilePath)}:"$PATH"\n`
+    )
+    process.env.HOME = home
+
+    try {
+      const result = await hydrateShellPath({ shellOverride: '/bin/bash', force: true })
+
+      expect(result).toEqual({
+        segments: expect.arrayContaining([profilePath]),
+        ok: true,
+        failureReason: 'none'
+      })
+    } finally {
+      if (originalHome === undefined) {
+        delete process.env.HOME
+      } else {
+        process.env.HOME = originalHome
+      }
+    }
+  })
+
+  it('captures the login environment while draining its default stderr pipe', async () => {
+    writeFileSync(
+      join(home, '.bash_profile'),
+      "printf '%2000000s' '' >&2; export ASH_LOGIN_PROFILE_MARKER=loaded\n"
+    )
+
+    const capture = await captureLoginShellEnvironment({
+      shellOverride: '/bin/bash',
+      env: { HOME: home, PATH: process.env.PATH ?? '' },
+      timeoutMs: 3_000
+    })
+
+    expect(capture.status).toBe('captured')
+    expect(capture.env.ASH_LOGIN_PROFILE_MARKER).toBe('loaded')
   })
 
   it.each([

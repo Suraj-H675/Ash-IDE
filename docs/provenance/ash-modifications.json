@@ -4485,6 +4485,11 @@
       "path": "src/main/runtime/terminal/surface/workspace-session-terminal-membership-authority.ts",
       "sha256": "15ffce1d5210c2c2e30eae68303178a9e395d0619c0f7870b9e0582ed923af37",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/main/startup/shell-probe-lifetime.live-shell.test.ts",
+      "sha256": "2d5ba78316b1fe5248ecf88aa471eeb3a08fe47af1dcf1afba40e5db7d7bd8aa",
+      "reason": "Ash regression: exercise real POSIX shell profiles writing beyond stderr pipe capacity during PATH hydration and login environment capture."
     }
   ]
 }
