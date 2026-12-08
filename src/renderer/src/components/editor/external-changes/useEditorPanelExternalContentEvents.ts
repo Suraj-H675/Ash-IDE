@@ -44,6 +44,7 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
+  reconcilePendingSavedViewReads: (file: OpenFile, publishesFileText: boolean) => void
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
@@ -71,7 +72,8 @@ export function useEditorPanelExternalContentEvents({
   openFilesRef,
   editorViewModeRef,
   setFileContents,
-  setDiffContents
+  setDiffContents,
+  reconcilePendingSavedViewReads
 }: UseEditorPanelExternalContentEventsParams): void {
   useEffect(() => {
     const reloads = createEditorWatcherReloadCoalescer()
@@ -182,21 +184,40 @@ export function useEditorPanelExternalContentEvents({
       }
       const file = openFilesRef.current.find((openFile) => openFile.id === detail.fileId)
       const recordViewIds = detail.recordViewIds ?? [detail.fileId]
-      updateSavedPreviewTabs(openFilesRef.current, detail, setFileContents)
-      if (!file) {
-        // Saved text still reaches record siblings after the saving view closes.
-        setFileContents((prev) =>
-          withRecordDiskText(prev, recordViewIds, detail.fileId, detail.content)
-        )
-        return
+      const savedIds = new Set<string | undefined>([detail.fileId, ...recordViewIds])
+      const publishesText = file?.mode === 'edit' || file?.mode === 'markdown-preview'
+      const textViewIds = new Set(
+        openFilesRef.current
+          .filter(
+            (tab) =>
+              (publishesText && tab.id === detail.fileId) ||
+              (tab.mode === 'markdown-preview' && savedIds.has(tab.markdownPreviewSourceFileId))
+          )
+          .map((tab) => tab.id)
+      )
+      for (const tab of openFilesRef.current) {
+        if (savedIds.has(tab.id) || textViewIds.has(tab.id)) {
+          reconcilePendingSavedViewReads(tab, textViewIds.has(tab.id))
+        }
       }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
-        setFileContents((prev) => ({
-          ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
-          [file.id]: { content: detail.content, isBinary: false }
-        }))
+      if (!file || textViewIds.size > 0) {
+        setFileContents((prev) => {
+          // A saving view can close while its record siblings or previews remain.
+          const base =
+            !file || publishesText
+              ? withRecordDiskText(prev, recordViewIds, detail.fileId, detail.content)
+              : prev
+          if (!textViewIds.size) {
+            return base
+          }
+          const next = { ...base }
+          for (const id of textViewIds) {
+            next[id] = { content: detail.content, isBinary: false }
+          }
+          return next
+        })
       }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
+      if (!file || publishesText) {
         return
       }
       setDiffContents((prev) => {
@@ -236,35 +257,13 @@ export function useEditorPanelExternalContentEvents({
     }
   }, [
     activeContentFileIdRef,
+    reconcilePendingSavedViewReads,
     isVisibleRef,
     loadFileContent,
     openFilesRef,
     setDiffContents,
     setFileContents
   ])
-}
-
-function updateSavedPreviewTabs(
-  openFiles: OpenFile[],
-  detail: EditorFileSavedDetail,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
-): void {
-  // Why the record's views: the saving view may have closed while its siblings' previews remain.
-  const sources = new Set<string | undefined>([detail.fileId, ...(detail.recordViewIds ?? [])])
-  const previewTabs = openFiles.filter(
-    (openFile) =>
-      openFile.mode === 'markdown-preview' && sources.has(openFile.markdownPreviewSourceFileId)
-  )
-  if (previewTabs.length === 0) {
-    return
-  }
-  setFileContents((prev) => {
-    const next = { ...prev }
-    for (const previewTab of previewTabs) {
-      next[previewTab.id] = { content: detail.content, isBinary: false }
-    }
-    return next
-  })
 }
 
 export function usePruneClosedEditorContent(

@@ -50,19 +50,23 @@ describe('external changes preserve real file and editor draft', () => {
   const external = 'external\n'
   const live = () => store.getState().openFiles.find((file) => file.id === id)!
   const disk = () => readFile(path, 'utf8')
-  function Panel() {
+  function Panel({ changes = false }: { changes?: boolean }) {
     const files = store((state) => state.openFiles)
     const file = files.find((tab) => tab.id === id)!
-    const { fileContents, reloadContent } = useEditorPanelContentState({
+    const { fileContents, diffContents, reloadContent } = useEditorPanelContentState({
       activeFile: file,
       openFiles: files,
-      isChangesMode: false,
+      isChangesMode: changes,
       gitStatusEntries: undefined,
-      editorViewMode: {}
+      editorViewMode: changes ? { [id]: 'changes' } : {}
     })
+    const diff = diffContents[id]
     return (
       <>
         <output data-testid="loaded">{fileContents[id]?.content}</output>
+        <output data-testid="diff">
+          {diff?.kind === 'text' ? diff.modifiedContent : undefined}
+        </output>
         <ExternalFileChangeBanner
           file={file}
           currentContent={draft}
@@ -218,6 +222,99 @@ describe('external changes preserve real file and editor draft', () => {
     expect(live().isDirty).toBe(false)
     expect(await disk()).toBe(latest)
   })
+  it.each(['mounted', 'unmounted'] as const)(
+    'a slow watcher read cannot undo a save (%s panel)',
+    async (panel) => {
+      await showConflict()
+      await act(async () => {
+        await click('Reload from Disk')
+        await vi.waitFor(() =>
+          expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(external))
+        )
+      })
+      // Hold just the watcher's disk snapshot; subsequent save/precondition reads must run normally.
+      const snapshot = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      vi.spyOn(window.api.fs, 'readFile').mockImplementationOnce(async () => {
+        const content = await disk()
+        snapshot.resolve()
+        await release.promise
+        return { content, isBinary: false }
+      })
+      await act(async () => {
+        notifyEditorExternalFileChange({
+          worktreeId: 'wt-1',
+          worktreePath: dir,
+          relativePath: 'notes.txt'
+        })
+        await snapshot.promise
+      })
+      if (panel === 'unmounted') {
+        await act(async () => root.render(null))
+      }
+      await act(async () => {
+        store.getState().setEditorDraft(id, draft)
+        store.getState().markFileDirty(id, true)
+        await requestEditorFileSave({ fileId: id })
+      })
+      expect(await disk()).toBe(draft)
+      expect(live().isDirty).toBe(false)
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(draft))
+      await act(async () => release.resolve())
+      if (panel === 'mounted') {
+        expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(draft)
+      }
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(draft))
+      await act(async () => {
+        store.getState().setEditorDraft(id, 'second edit')
+        store.getState().markFileDirty(id, true)
+        await requestEditorFileSave({ fileId: id })
+      })
+      expect(await disk()).toBe('second edit')
+    }
+  )
+  it.each(['changes', 'unmounted unstaged'] as const)(
+    'preserves the saved version when the first %s diff read finishes late',
+    async (view) => {
+      const snapshot = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const readDiff = async () => ({
+        kind: 'text' as const,
+        originalContent: baseline,
+        modifiedContent: await disk(),
+        originalIsBinary: false,
+        modifiedIsBinary: false
+      })
+      const diff = vi.fn(readDiff).mockImplementationOnce(async () => {
+        const initial = await readDiff()
+        snapshot.resolve()
+        await release.promise
+        return initial
+      })
+      Object.defineProperty(window.api, 'git', { configurable: true, value: { diff } })
+      if (view === 'unmounted unstaged') {
+        store.setState({ openFiles: [{ ...live(), mode: 'diff', diffSource: 'unstaged' }] })
+      }
+      await act(async () => root.render(<Panel changes={view === 'changes'} />))
+      await snapshot.promise
+      // Keep the file open in the store when the editor panel is replaced by another surface.
+      if (view === 'unmounted unstaged') {
+        await act(async () => root.render(null))
+      }
+      await act(async () => {
+        await requestEditorFileSave({ fileId: id, overwrite: true })
+      })
+      expect(await disk()).toBe(draft)
+      await act(async () => release.resolve())
+      if (view === 'changes') {
+        await vi.waitFor(() =>
+          expect(host.querySelector('[data-testid="diff"]')?.textContent).toBe(draft)
+        )
+      }
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(draft))
+      expect(live().isDirty).toBe(false)
+    }
+  )
   it('keep preserves both versions and rejects a later external write', async () => {
     await showConflict()
     await click('Keep My Edits')

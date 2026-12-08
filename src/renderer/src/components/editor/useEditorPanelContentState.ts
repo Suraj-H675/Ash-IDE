@@ -69,6 +69,15 @@ export function useEditorPanelContentState({
     activeContentFileIdRef.current = activeContentFileId
   }, [activeContentFileId, diffContents, editorViewMode, isVisible, openFiles])
 
+  useLayoutEffect(() => {
+    return () => {
+      // Closing the panel need not close its tabs. Retired reads must never restamp the shared store.
+      fileReadGenerationRef.current = {}
+      diffReadGenerationRef.current = {}
+      openFilesRef.current = []
+    }
+  }, [])
+
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
     const uniqueIds = new Set(fileIds)
     for (const fileId of uniqueIds) {
@@ -133,6 +142,40 @@ export function useEditorPanelContentState({
     outstandingDiffReadsRef,
     setDiffContents
   })
+
+  const reconcilePendingSavedViewReads = useCallback(
+    (file: OpenFile, publishesFileText: boolean): void => {
+      const { id } = file
+      const visible = isVisibleRef.current && activeContentFileIdRef.current === id
+      const pendingFile = outstandingFileReadsRef.current[id]
+      if (pendingFile !== undefined && fileReadGenerationRef.current[id] === pendingFile) {
+        if (publishesFileText) {
+          // The save handler supplies the complete text for this view.
+          delete fileReadGenerationRef.current[id]
+        } else if (visible) {
+          void loadFileContent(file.filePath, id, file.worktreeId, file.relativePath, {
+            force: true
+          })
+        } else {
+          invalidateFileContent([id])
+        }
+      }
+      const pendingDiff = outstandingDiffReadsRef.current[id]
+      if (
+        pendingDiff !== undefined &&
+        diffReadGenerationRef.current[id] === pendingDiff &&
+        (file.mode === 'edit' || (file.mode === 'diff' && file.diffSource === 'unstaged'))
+      ) {
+        // A save supplies text, not a HEAD comparison. Replace the first visible diff instead of cancelling it.
+        if (visible && (file.mode === 'diff' || isChangesMode)) {
+          void loadDiffContent(file, { force: true })
+        } else {
+          invalidateDiffContent([id])
+        }
+      }
+    },
+    [invalidateDiffContent, invalidateFileContent, isChangesMode, loadDiffContent, loadFileContent]
+  )
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
   const reloadContent = useCallback(
@@ -217,6 +260,7 @@ export function useEditorPanelContentState({
     loadDiffContent,
     loadFileContent,
     openFilesRef,
+    reconcilePendingSavedViewReads,
     editorViewModeRef,
     setFileContents,
     setDiffContents

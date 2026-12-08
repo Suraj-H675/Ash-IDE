@@ -1847,6 +1847,16 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
+      "sha256": "6c0d35a7432bb593879cb23810ee1571d7929ff6cbed77b20b1bb5e7e74b391b",
+      "reason": "Retire reads with their editor panel; replace affected pending comparisons without applying bytes from before a save."
+    },
+    {
+      "path": "src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts",
+      "sha256": "411f7b36210af4fc4b2a5e729e3471e0a919737d19e352c0c723489ced15dabd",
+      "reason": "Reconcile completed saves with file, preview and diff reads belonging to the saved record."
+    },
+    {
       "path": "src/renderer/src/components/editor/EditorContent.tsx",
       "sha256": "a54f9e81ddc17c66ba26573ad8f89bce710a3d105716d79bfddfa9fb24505712",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
