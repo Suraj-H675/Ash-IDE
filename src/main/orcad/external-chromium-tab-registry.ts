@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { BrowserError } from '../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
@@ -16,7 +17,10 @@ export class ExternalChromiumTabRegistry {
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
 
-  constructor(private readonly session: ExternalChromiumBrowserSession) {}
+  constructor(
+    private readonly session: ExternalChromiumBrowserSession,
+    private readonly generation: AbortSignal
+  ) {}
 
   initialize(agentPageId: string): void {
     this.initialAgentPageId = agentPageId
@@ -40,6 +44,7 @@ export class ExternalChromiumTabRegistry {
       )
     }
     const worktreeId = await this.resolveWorktreeId(host, params.worktree)
+    this.generation.throwIfAborted()
     const requestedPageId =
       typeof params.page === 'string' && params.page.length > 0 ? params.page : undefined
     const existing = requestedPageId ? this.pagesByPublicId.get(requestedPageId) : undefined
@@ -90,6 +95,7 @@ export class ExternalChromiumTabRegistry {
     params: Record<string, unknown>
   ): Promise<unknown> {
     const requestedWorktreeId = await this.resolveWorktreeId(host, params.worktree)
+    this.generation.throwIfAborted()
     const tabs = await this.session.readTabs()
     const liveAgentPageIds = new Set(tabs.map((tab) => tab.tabId))
     for (const page of this.pagesByPublicId.values()) {
@@ -116,7 +122,9 @@ export class ExternalChromiumTabRegistry {
     host: RuntimeBrowserCommandHost,
     params: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    return this.describePage(await this.resolveTargetPage(host, params))
+    const page = await this.resolveTargetPage(host, params)
+    this.generation.throwIfAborted()
+    return this.describePage(page)
   }
 
   async currentTab(
@@ -124,6 +132,7 @@ export class ExternalChromiumTabRegistry {
     params: Record<string, unknown>
   ): Promise<unknown> {
     const worktreeId = await this.resolveWorktreeId(host, params.worktree)
+    this.generation.throwIfAborted()
     const page = this.findActivePage(worktreeId)
     if (!page) {
       throw new BrowserError('browser_no_tab', 'No browser tab is active in this worktree.')
@@ -136,6 +145,7 @@ export class ExternalChromiumTabRegistry {
     params: Record<string, unknown>
   ): Promise<unknown> {
     const worktreeId = await this.resolveWorktreeId(host, params.worktree)
+    this.generation.throwIfAborted()
     const pages = [...this.pagesByPublicId.values()].filter(
       (page) => !worktreeId || page.worktreeId === worktreeId
     )
@@ -158,6 +168,7 @@ export class ExternalChromiumTabRegistry {
     params: Record<string, unknown>
   ): Promise<unknown> {
     const worktreeId = await this.resolveWorktreeId(host, params.worktree)
+    this.generation.throwIfAborted()
     const pages = [...this.pagesByPublicId.values()].filter(
       (page) => !worktreeId || page.worktreeId === worktreeId
     )
@@ -241,8 +252,15 @@ export class ExternalChromiumTabRegistry {
     host: RuntimeBrowserCommandHost,
     worktree: unknown
   ): Promise<string | undefined> {
-    return typeof worktree === 'string' && worktree
-      ? (await host.resolveBrowserWorkspace(worktree)).id
-      : undefined
+    this.generation.throwIfAborted()
+    if (typeof worktree !== 'string' || !worktree) {
+      return undefined
+    }
+    const workspace = await waitForPromiseWithSignal(
+      host.resolveBrowserWorkspace(worktree),
+      this.generation
+    )
+    this.generation.throwIfAborted()
+    return workspace.id
   }
 }

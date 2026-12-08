@@ -37,22 +37,32 @@ const AgentBrowserSnapshot = z.object({
 
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
-  private readonly tabs: ExternalChromiumTabRegistry
+  private generation = new AbortController()
+  private tabs: ExternalChromiumTabRegistry
   private queue: Promise<void> = Promise.resolve()
   private available = false
   private cleanupUncertain = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
-    this.tabs = new ExternalChromiumTabRegistry(this.session)
+    this.tabs = new ExternalChromiumTabRegistry(this.session, this.generation.signal)
   }
 
   async start(signal?: AbortSignal): Promise<void> {
-    const activeTabId = await this.session.start(signal)
-    signal?.throwIfAborted()
-    this.tabs.initialize(activeTabId)
-    this.cleanupUncertain = false
-    this.available = true
+    const generation = this.generation.signal
+    const startSignal = signal ? AbortSignal.any([signal, generation]) : generation
+    await this.enqueue(async () => {
+      startSignal.throwIfAborted()
+      if (this.available) {
+        return
+      }
+      const activeTabId = await this.session.start(startSignal)
+      startSignal.throwIfAborted()
+      this.tabs = new ExternalChromiumTabRegistry(this.session, generation)
+      this.tabs.initialize(activeTabId)
+      this.cleanupUncertain = false
+      this.available = true
+    })
   }
 
   createCommands(host: RuntimeBrowserCommandHost): RuntimeBrowserCommands {
@@ -66,7 +76,16 @@ export class ExternalChromiumBrowserProcess {
         if (typeof property !== 'string') {
           return undefined
         }
-        return (...args: unknown[]) => this.enqueue(() => this.invoke(host, property, args))
+        return (...args: unknown[]) => {
+          if (!this.available) {
+            return Promise.reject(this.unavailable())
+          }
+          const generation = this.generation.signal
+          return this.enqueue(() => {
+            generation.throwIfAborted()
+            return this.invoke(host, property, args, generation)
+          })
+        }
       }
     })
   }
@@ -78,8 +97,15 @@ export class ExternalChromiumBrowserProcess {
     return this.cleanupUncertain
   }
 
+  private unavailable(): BrowserError {
+    return new BrowserError('browser_unavailable', 'The Chromium browser provider is unavailable.')
+  }
+
   async stop(): Promise<void> {
     this.available = false
+    // Release only pending discovery and queued requests. Drain dispatched edits before close.
+    this.generation.abort(this.unavailable())
+    this.generation = new AbortController()
     await this.enqueue(async () => {
       this.cleanupUncertain = true
       try {
@@ -103,7 +129,8 @@ export class ExternalChromiumBrowserProcess {
   private async invoke(
     host: RuntimeBrowserCommandHost,
     method: string,
-    args: unknown[]
+    args: unknown[],
+    generation: AbortSignal
   ): Promise<unknown> {
     const params = (args[0] ?? {}) as Record<string, unknown>
     if (method === 'browserTabCreate') {
@@ -157,6 +184,7 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
+    generation.throwIfAborted()
     await this.session.selectPage(page.agentPageId)
     if (typeof params.expectUrl !== 'string') {
       return this.runOnPage(this.session, page, method, params)

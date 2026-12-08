@@ -4013,13 +4013,18 @@
     },
     {
       "path": "src/main/orcad/external-chromium-browser-process.ts",
-      "sha256": "6483ba784b22cc2bd3a7a3e65fb1f04cf43a478111e95b5726b9a1819061091e",
-      "reason": "Ash RT-15: keep hosted Chromium cleanup uncertainty separate from command availability and report it through the positive-only updater observation."
+      "sha256": "2955f18500ea3ebff7cd48dc88ade16a0f3cf02d654cf483aa25078e554ebb07",
+      "reason": "Ash RT-15: keep hosted Chromium cleanup uncertainty separate from command availability and report it through the positive-only updater observation. Fence requests on stop while allowing dispatched commands to finish."
     },
     {
       "path": "src/main/orcad/external-chromium-browser-session.ts",
       "sha256": "c332cbd1a635e7ca36b678185b14d611d69c24e365529b3c39522f44e0204e19",
       "reason": "Ash RT-15: distinguish confirmed Chromium helper close from unresolved close so failed cleanup cannot be reported as idle."
+    },
+    {
+      "path": "src/main/orcad/external-chromium-tab-registry.ts",
+      "sha256": "b963d9f1ce9a89a8d5f808217c5b10344a9c72e1bb37c0f9ec779faa492ed2aa",
+      "reason": "Ash RT-15: release pending workspace lookup waits when the owning browser generation stops, without navigating from a stale result."
     },
     {
       "path": "src/main/orcad/orcad-browser-provider.ts",
