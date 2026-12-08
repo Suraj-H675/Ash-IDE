@@ -4517,6 +4517,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/main/runtime/terminal/view/runtime-terminal-view-subscribers.ts",
+      "sha256": "8d94e9cfe9d817b2f3e72290b0ceb02eb5b6da570ac0d6d2121813652ecf96e6",
+      "reason": "Tie raw terminal preview releases to their original subscriber bucket so a late release cannot clear a replacement PTY."
+    },
+    {
       "path": "src/main/startup/shell-probe-lifetime.live-shell.test.ts",
       "sha256": "2d5ba78316b1fe5248ecf88aa471eeb3a08fe47af1dcf1afba40e5db7d7bd8aa",
       "reason": "Ash regression: exercise real POSIX shell profiles writing beyond stderr pipe capacity during PATH hydration and login environment capture."

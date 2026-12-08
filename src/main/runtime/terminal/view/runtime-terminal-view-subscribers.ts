@@ -11,7 +11,7 @@ type PaneReportingRemoteView = { isHidden: () => boolean }
 export class RuntimeTerminalViewSubscribers {
   private readonly remoteCounts = new Map<string, number>()
   private readonly silenceableRemoteViews = new Map<string, Set<SilenceableRemoteView>>()
-  private readonly rawCounts = new Map<string, number>()
+  private readonly rawSubscribers = new Map<string, { count: number }>()
   private readonly paneReportingRemoteViews = new Map<string, Set<PaneReportingRemoteView>>()
 
   constructor(private readonly deps: RuntimeTerminalViewSubscriberDependencies) {}
@@ -19,7 +19,7 @@ export class RuntimeTerminalViewSubscribers {
   clearSubscribers(ptyId: string): void {
     this.remoteCounts.delete(ptyId)
     this.silenceableRemoteViews.delete(ptyId)
-    this.rawCounts.delete(ptyId)
+    this.rawSubscribers.delete(ptyId)
     this.paneReportingRemoteViews.delete(ptyId)
   }
 
@@ -64,16 +64,25 @@ export class RuntimeTerminalViewSubscribers {
   }
 
   registerRaw(ptyId: string): () => void {
-    this.rawCounts.set(ptyId, (this.rawCounts.get(ptyId) ?? 0) + 1)
+    const bucket = this.rawSubscribers.get(ptyId) ?? { count: 0 }
+    bucket.count += 1
+    this.rawSubscribers.set(ptyId, bucket)
     this.deps.notifyPresenceChanged(ptyId)
     return this.releaseOnce(() => {
-      this.decrement(this.rawCounts, ptyId)
+      // Exit clears the bucket. A delayed preview release must not touch a replacement PTY.
+      if (this.rawSubscribers.get(ptyId) !== bucket) {
+        return
+      }
+      bucket.count -= 1
+      if (bucket.count === 0) {
+        this.rawSubscribers.delete(ptyId)
+      }
       this.deps.notifyPresenceChanged(ptyId)
     })
   }
 
   hasRaw(ptyId: string): boolean {
-    return (this.rawCounts.get(ptyId) ?? 0) > 0 || this.hasRemote(ptyId)
+    return this.rawSubscribers.has(ptyId) || this.hasRemote(ptyId)
   }
 
   hasRemote(ptyId: string): boolean {
