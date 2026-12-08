@@ -70,13 +70,18 @@ describe('registerRuntimeHandlers', () => {
     const handler = handleMock.mock.calls.find(
       ([channel]) => channel === 'runtime:syncWindowGraph'
     )![1]
-    const sender = { mainFrame: { generation: 2 } }
+    const oldFrame = { generation: 1 }
+    const currentFrame = { generation: 2 }
+    const sender = { mainFrame: currentFrame }
+    const graph = { rendererGeneration: 'replacement-document', tabs: [], leaves: [] }
     fromWebContentsMock.mockReturnValue({ id: 17 })
 
-    expect(() =>
-      handler({ sender, senderFrame: { generation: 1 } }, { tabs: [], leaves: [] })
-    ).toThrow('Runtime graph sync must originate from the current main frame')
+    expect(() => handler({ sender, senderFrame: oldFrame }, graph)).toThrow(
+      'Runtime graph sync must originate from the current main frame'
+    )
     expect(runtime.syncWindowGraph).not.toHaveBeenCalled()
+    handler({ sender, senderFrame: currentFrame }, graph)
+    expect(runtime.syncWindowGraph).toHaveBeenCalledExactlyOnceWith(17, graph)
   })
 
   it('dispatches desktop renderer RPC through the Ash-only method registry', async () => {
