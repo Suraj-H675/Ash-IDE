@@ -2668,7 +2668,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "62aa12f39dc6e10d9a4b185928aab2903717373bb748d2662f6a03f9b30e1d05",
+      "sha256": "52cf731fa0df2c2c463e8a6c408eb7360bb9015ceab22f3236697acfd18284ab",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {

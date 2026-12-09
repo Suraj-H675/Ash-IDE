@@ -505,7 +505,8 @@
     },
     "fileLoad": {
       "hostUnresolved": "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip.",
-      "remoteTooLarge": "This file is too large to open from its host."
+      "remoteTooLarge": "This file is too large to open from its host.",
+      "missingDraft": "Unsaved draft (select to copy)"
     },
     "diffTooLarge": {
       "title": "File too large to diff",
