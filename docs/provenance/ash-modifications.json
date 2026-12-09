@@ -1847,6 +1847,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/components/editor/EditorFileLoadErrorView.tsx",
+      "sha256": "586f2975102ef025adbef87533d50ff2c3ae7931d55ed9c79883a24343f826df",
+      "reason": "Offer the retained draft as selectable, read-only text when its original file is missing."
+    },
+    {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
       "sha256": "6c0d35a7432bb593879cb23810ee1571d7929ff6cbed77b20b1bb5e7e74b391b",
       "reason": "Retire reads with their editor panel; replace affected pending comparisons without applying bytes from before a save."
@@ -1863,7 +1868,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorEditFileSurface.tsx",
-      "sha256": "da6de3d0647537dd5238be34ce32b3ab7ff8b514565a9d38def95ff853c42e64",
+      "sha256": "ad2303df6cb6fe70ed4da57667ef3ae45714c42041061b567568df87efc23cf4",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {

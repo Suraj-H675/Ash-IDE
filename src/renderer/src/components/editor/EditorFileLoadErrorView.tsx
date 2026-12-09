@@ -30,12 +30,14 @@ function localizeFileLoadError(message: string, code: string | undefined): strin
 export function EditorFileLoadErrorView({
   message,
   code,
+  missingFileDraft,
   worktreeId,
   onRetry,
   onHostStarted
 }: {
   message: string
   code?: string
+  missingFileDraft?: string
   /** The file's workspace; a stopped WSL host there gets Start instead of this error. */
   worktreeId?: string
   onRetry: () => void
@@ -57,13 +59,27 @@ export function EditorFileLoadErrorView({
   }
   return (
     <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm text-muted-foreground">
-      <div className="flex max-w-xl items-start gap-3 rounded-md border border-border bg-background p-4">
+      <div
+        className={`flex max-w-xl items-start gap-3 rounded-md border border-border bg-background p-4${missingFileDraft === undefined ? '' : ' w-full'}`}
+      >
         <AlertCircle className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="font-medium text-foreground">
             {translate('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
           <div className="mt-1 break-words">{localizeFileLoadError(message, code)}</div>
+          {missingFileDraft !== undefined && (
+            <label className="mt-3 block text-foreground">
+              {translate('editor.fileLoad.missingDraft', 'Unsaved draft (select to copy)')}
+              <textarea
+                className="mt-1 block w-full rounded-md border border-border bg-editor-surface p-2 font-mono text-sm"
+                rows={6}
+                readOnly
+                spellCheck={false}
+                value={missingFileDraft}
+              />
+            </label>
+          )}
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
             <RefreshCw className="size-3.5" />
             {translate('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}

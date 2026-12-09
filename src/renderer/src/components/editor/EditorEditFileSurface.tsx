@@ -26,6 +26,40 @@ import type { MarkdownRenderState } from './markdown/render-mode/markdown-render
 // Retry is a user act: it may start a stopped WSL distro.
 const USER_RETRY = { wakeWslDistro: true }
 
+const WINDOWS_DRIVE = /^[A-Za-z]:[\\/]/
+
+// Electron drops the Node error fields on local IPC. Only the whole error from
+// our file read is evidence; unrelated failures can quote a prior ENOENT.
+const MISSING_DRAFT_READ =
+  /^(?:Error: )?(?:(?:Error invoking remote method|Error occurred in handler for) 'fs:readFile': (?:Error: )?)?ENOENT: no such file or directory, (?:open|lstat|stat|realpath) '/
+
+function isMissingDraftSource(
+  { loadError, loadErrorCode }: FileContent,
+  filePath: string
+): boolean {
+  if (!loadError || !filePath || (loadErrorCode !== undefined && loadErrorCode !== 'ENOENT')) {
+    return false
+  }
+  const prefix = MISSING_DRAFT_READ.exec(loadError)
+  if (!prefix || !loadError.endsWith("'")) {
+    return false
+  }
+  // Slice, don't parse a quoted line: POSIX filenames may contain literal
+  // quotes, backslashes and newlines, and NFC-equivalent names can coexist.
+  const missing = loadError.slice(prefix[0].length, -1)
+  if (missing === filePath) {
+    return true
+  }
+  // A drive path permits either separator and drive-letter case. Keep the
+  // rest exact (Windows directories can be case-sensitive); don't guess UNC aliases.
+  return (
+    WINDOWS_DRIVE.test(filePath) &&
+    WINDOWS_DRIVE.test(missing) &&
+    filePath.charAt(0).toUpperCase() === missing.charAt(0).toUpperCase() &&
+    filePath.slice(1).replaceAll('\\', '/') === missing.slice(1).replaceAll('\\', '/')
+  )
+}
+
 const noopEditorContentChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
 
@@ -128,6 +162,13 @@ export function EditorEditFileSurface({
       <EditorFileLoadErrorView
         message={fileContent.loadError}
         code={fileContent.loadErrorCode}
+        missingFileDraft={
+          activeFile.isDirty &&
+          !activeFile.readOnly &&
+          isMissingDraftSource(fileContent, activeFile.filePath)
+            ? editBuffer
+            : undefined
+        }
         worktreeId={activeFile.worktreeId}
         onRetry={() => reloadContent(activeFile, USER_RETRY)}
         onHostStarted={() => reloadContent(activeFile)}

@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { buildEditorSessionData } from '@/lib/workspace-session'
+import { buildHydratedEditorSessionState } from '@/store/slices/editor/actions/hydrated-editor-session-state'
+import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { EditorEditFileSurface } from './EditorEditFileSurface'
 
 vi.mock('./editor-lazy-views', () => ({
@@ -112,6 +117,178 @@ describe('Ash external file changes always use the built-in recovery warning', (
       await view.unmount()
     }
   })
+
+  it.each([
+    { leaf: "owner's notes.ts", draft: 'unsaved notes\n<em>literal</em> 🐾' },
+    { leaf: 'empty draft.ts', draft: '' },
+    { leaf: 'two\nlines.ts', draft: 'newline in filename' }
+  ])(
+    'recovers the exact stored draft when $leaf disappeared during restart',
+    async ({ leaf, draft }) => {
+      const dir = mkdtempSync(join(tmpdir(), 'ash-missing-draft-'))
+      try {
+        const path = join(dir, leaf)
+        const storedSession = join(dir, 'session.json')
+        const initial = 'on disk before exit'
+        writeFileSync(path, initial)
+        const dirty = {
+          ...file,
+          id: path,
+          filePath: path,
+          relativePath: leaf,
+          lastKnownDiskSignature: getDiskBaselineSignature(readFileSync(path, 'utf8')),
+          externalMutation: undefined
+        }
+        writeFileSync(
+          storedSession,
+          JSON.stringify(
+            buildEditorSessionData(
+              [dirty],
+              { [path]: draft },
+              {},
+              { [dirty.worktreeId]: path },
+              { [dirty.worktreeId]: 'editor' }
+            )
+          )
+        )
+        unlinkSync(path)
+        const { state } = buildHydratedEditorSessionState(
+          JSON.parse(readFileSync(storedSession, 'utf8')) as WorkspaceSessionState,
+          new Set([dirty.worktreeId]),
+          dirty.worktreeId
+        )
+        const restored = state.openFiles[0]!
+        const failedRead = (() => {
+          try {
+            readFileSync(path)
+          } catch (error) {
+            return String(error)
+          }
+          throw new Error('Fixture file should be absent')
+        })()
+        const handleSave = vi.fn(async () => true)
+        const handleContentChange = vi.fn()
+        const reloadContent = vi.fn()
+        const view = await renderSurface({
+          activeFile: restored,
+          fileContent: { content: '', isBinary: false, loadError: failedRead },
+          editBuffer: state.editorDrafts[restored.id],
+          handleSave,
+          handleContentChange,
+          reloadContent
+        })
+        try {
+          const text = view.host.querySelector('textarea')
+          expect(text).not.toBeNull()
+          expect(text!.value).toBe(draft)
+          expect(text!.closest('label')?.textContent).toContain('Unsaved draft (select to copy)')
+          expect(text!.readOnly).toBe(true)
+          expect(text!.disabled).toBe(false)
+          expect(view.host.querySelector('button')?.textContent).toContain('Retry')
+          expect(handleSave).not.toHaveBeenCalled()
+          expect(handleContentChange).not.toHaveBeenCalled()
+          expect(reloadContent).not.toHaveBeenCalled()
+          expect(existsSync(path)).toBe(false)
+        } finally {
+          await view.unmount()
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each([
+    [
+      'distinct POSIX spelling',
+      { ...file, filePath: '/work/caf\u00e9.txt' },
+      "ENOENT: no such file or directory, open '/work/cafe\u0301.txt'"
+    ],
+    [
+      'denial quoting another error',
+      file,
+      `Access denied: ENOENT: no such file or directory, open '${file.filePath}'`
+    ],
+    [
+      'trailing diagnostic',
+      file,
+      `ENOENT: no such file or directory, open '${file.filePath}'\nNot the requested file`
+    ],
+    [
+      'other IPC method',
+      file,
+      `Error invoking remote method 'fs:remove': Error: ENOENT: no such file or directory, open '${file.filePath}'`
+    ],
+    ['unconfirmed permission error', file, 'EACCES: permission denied'],
+    ['missing different file', file, "ENOENT: no such file or directory, open '/other'"],
+    [
+      'no dirty draft',
+      { ...file, isDirty: false },
+      `ENOENT: no such file or directory, open '${file.filePath}'`
+    ],
+    [
+      'read-only source',
+      { ...file, readOnly: true },
+      `ENOENT: no such file or directory, open '${file.filePath}'`
+    ]
+  ] as const)('keeps ordinary errors unchanged: %s', async (_case, activeFile, loadError) => {
+    const view = await renderSurface({
+      activeFile,
+      fileContent: { content: '', isBinary: false, loadError }
+    })
+    try {
+      expect(view.host.querySelector('textarea')).toBeNull()
+      expect(view.host.textContent).toContain('Unable to load file')
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it.each([
+    ['forbidden', false],
+    ['EACCES', false],
+    ['ENOENT', true],
+    [undefined, true]
+  ] as const)(
+    'respects structured read error %s before interpreting the wrapped IPC message',
+    async (code, expected) => {
+      const view = await renderSurface({
+        fileContent: {
+          content: '',
+          isBinary: false,
+          loadErrorCode: code,
+          loadError: `Error invoking remote method 'fs:readFile': Error: ENOENT: no such file or directory, open '${file.filePath}'`
+        }
+      })
+      try {
+        expect(Boolean(view.host.querySelector('textarea'))).toBe(expected)
+      } finally {
+        await view.unmount()
+      }
+    }
+  )
+
+  it.each([
+    ['c:/Work/Draft.ts', true],
+    ['C:/work/draft.ts', false]
+  ] as const)(
+    'recognizes only unambiguous Windows drive spellings: %s',
+    async (reported, expected) => {
+      const view = await renderSurface({
+        activeFile: { ...file, filePath: 'C:\\Work\\Draft.ts' },
+        fileContent: {
+          content: '',
+          isBinary: false,
+          loadError: `ENOENT: no such file or directory, open '${reported}'`
+        }
+      })
+      try {
+        expect(Boolean(view.host.querySelector('textarea'))).toBe(expected)
+      } finally {
+        await view.unmount()
+      }
+    }
+  )
 
   it('no longer delegates warning suppression or file rendering to plugin frame hosts', () => {
     const renderer = 'src/renderer/src/components/editor/'
