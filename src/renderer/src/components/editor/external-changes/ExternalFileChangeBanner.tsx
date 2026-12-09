@@ -23,7 +23,7 @@ import {
   cancelEditorBaselineRestamp,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-keep-baseline'
-import { bumpEditorDiscardEpoch } from '../save/flush/editor-discard-epoch'
+import { bumpEditorDiscardEpoch, editorDiscardEpoch } from '../save/flush/editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
@@ -45,7 +45,9 @@ export function reloadTabContentFromDisk(
   // Clear every model sibling’s draft before reload because drafts shadow loaded content.
   const siblings = liveTab ? editorModelSiblingTabs(state, liveTab) : [file]
   // A queued Overwrite must not resurrect the draft this Reload explicitly discards.
-  bumpEditorDiscardEpoch(editorBufferIdOfView(state, file.id))
+  const recordId = editorBufferIdOfView(state, file.id)
+  bumpEditorDiscardEpoch(recordId)
+  const reloadEpoch = editorDiscardEpoch(recordId)
   cancelEditorBaselineRestamp(state, file.id)
   for (const tab of siblings) {
     state.clearEditorDraft(tab.id)
@@ -56,20 +58,47 @@ export function reloadTabContentFromDisk(
   if (discardedDraft === undefined) {
     return
   }
+  // The Undo belongs to one uninterrupted clean buffer, not a reusable tab ID.
+  const toastId = `editor-reload:${recordId}:${reloadEpoch}`
+  let available = true
+  const retire = (): void => {
+    available = false
+    unsubscribe()
+  }
+  const cleanModelTabs = (current: typeof state): OpenFile[] => {
+    const tab = current.openFiles.find((candidate) => candidate.id === file.id)
+    if (
+      !tab ||
+      editorBufferIdOfView(current, file.id) !== recordId ||
+      editorDiscardEpoch(recordId) !== reloadEpoch
+    ) {
+      return []
+    }
+    const tabs = editorModelSiblingTabs(current, tab)
+    return tabs.some((candidate) => candidate.isDirty) ? [] : tabs
+  }
+  const unsubscribe = useAppStore.subscribe((current, previous) => {
+    if (current.openFiles !== previous.openFiles && !cleanModelTabs(current).length) {
+      retire()
+      toast.dismiss(toastId)
+    }
+  })
   // Diff reloads destroy model undo history; retain recovery in this toast.
   toast(
     translate('auto.components.editor.ExternalFileChangeBanner.5c02de9b31', 'Reloaded from disk'),
     {
+      id: toastId,
+      onDismiss: retire,
+      onAutoClose: retire,
       description: file.relativePath,
       duration: RELOAD_UNDO_TOAST_DURATION_MS,
       action: {
         label: translate('auto.components.editor.ExternalFileChangeBanner.d1e830fa22', 'Undo'),
         onClick: () => {
           const current = useAppStore.getState()
-          const liveFile = current.openFiles.find((openFile) => openFile.id === file.id)
-          // Undo only for live, clean model siblings, including tabs added since reload. isDirty proves newer work; content sync also populates drafts for clean tabs.
-          const modelTabs = liveFile ? editorModelSiblingTabs(current, liveFile) : []
-          if (!liveFile || modelTabs.some((tab) => tab.isDirty)) {
+          const modelTabs = available ? cleanModelTabs(current) : []
+          retire()
+          if (!modelTabs.length) {
             return
           }
           // Tabs that left the model now own independent text and must remain untouched.

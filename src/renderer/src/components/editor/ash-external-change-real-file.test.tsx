@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { act } from 'react'
+import { Toaster } from 'sonner'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
 import { useAppStore } from '@/store/index'
@@ -227,6 +228,76 @@ describe('external changes preserve real file and editor draft', () => {
     })
     await assertPreserved()
   })
+  function PanelWithToasts({ showPanel = true }: { showPanel?: boolean }) {
+    return (
+      <>
+        <Toaster />
+        {showPanel && <Panel />}
+      </>
+    )
+  }
+  async function showConflictWithToasts() {
+    await showConflict()
+    await act(async () => root.render(<PanelWithToasts />))
+  }
+  const undoButtons = () =>
+    [...host.querySelectorAll('button')].filter((button) => button.textContent?.trim() === 'Undo')
+
+  it('offers only the latest discarded draft when the same document is reloaded twice', async () => {
+    await showConflictWithToasts()
+    await click('Reload from Disk')
+    await vi.waitFor(() => expect(undoButtons()).toHaveLength(1))
+    const latestDraft = 'my newer edits'
+    await act(async () => {
+      store.getState().setEditorDraft(id, latestDraft)
+      store.getState().markFileDirty(id, true)
+      await notifySecondConflict()
+    })
+    await click('Reload from Disk')
+    await vi.waitFor(() => expect(undoButtons()).toHaveLength(1))
+    await act(async () => undoButtons()[0].click())
+    expect(store.getState().editorDrafts[id]).toBe(latestDraft)
+    expect(live().externalMutation).toBe('changed')
+    expect(await disk()).toBe('second external version\n')
+    expect(writeAttempts).toBe(0)
+  })
+  it.each(['close', 'discard'] as const)(
+    'Reload Undo does not restore edits to a reopened tab after %s',
+    async (how) => {
+      await showConflictWithToasts()
+      await click('Reload from Disk')
+      await vi.waitFor(() => expect(undoButtons()).toHaveLength(1))
+      const oldUndo = undoButtons()[0]
+      await act(async () => root.render(<PanelWithToasts showPanel={false} />))
+      await act(async () => {
+        if (how === 'discard') {
+          store.getState().setEditorDraft(id, 'later edit')
+          store.getState().markFileDirty(id, true)
+          await discardEditorFileChangesAndClose(id)
+        } else {
+          store.getState().closeFile(id)
+        }
+      })
+      expect(live()).toBeUndefined()
+      expect(
+        store.getState().openFile(
+          {
+            filePath: path,
+            relativePath: 'notes.txt',
+            worktreeId: 'wt-1',
+            language: 'plaintext',
+            mode: 'edit'
+          },
+          { reopenId: id }
+        )
+      ).toBe(id)
+      await act(async () => oldUndo.click())
+      expect(store.getState().editorDrafts[id]).toBeUndefined()
+      expect(live().isDirty).toBe(false)
+      expect(await disk()).toBe(external)
+      expect(writeAttempts).toBe(0)
+    }
+  )
   it('reload clears the discarded draft without writing disk', async () => {
     await showConflict()
     const latest = 'latest disk\n'

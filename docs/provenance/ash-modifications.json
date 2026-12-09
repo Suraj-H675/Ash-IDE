@@ -4528,8 +4528,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeBanner.tsx",
-      "sha256": "38ff868d2e0107ab69c353f1286eb8503a4c6ddb85b1f6cd2ae9f875a073a67a",
-      "reason": "Record Keep decisions and retire previously queued writes before Reload discards the shared draft."
+      "sha256": "bc7887aa2ad3d686981692d871ecaf42bddcb59fa6aa4801657d6255e4be1c7a",
+      "reason": "Keep and Reload preserve shared drafts; Reload Undo expires with its original clean buffer or a subsequent editing decision."
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-disk-precondition.ts",
