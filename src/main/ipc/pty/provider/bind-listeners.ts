@@ -76,6 +76,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
   setLocalDataUnsub(
     localProvider.onData((payload) => {
       const rawLength = payload.sequenceChars ?? payload.data.length
+      // Use only the closed-window delivery branch, not headless mode, a visibility hint or a missing ACK.
+      const primaryClosed = session.mainWindow?.isDestroyed() === true
       const outputSeq = payload.runtimeFed
         ? session.runtime?.getPtyOutputSequence(payload.id)
         : session.runtime?.onPtyData(
@@ -83,7 +85,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             payload.data,
             Date.now(),
             rawLength,
-            payload.transformed
+            payload.transformed,
+            primaryClosed ? { primaryClosed: true } : undefined
           )
       session.acceptPtyDataForRenderer(payload, outputSeq)
     })

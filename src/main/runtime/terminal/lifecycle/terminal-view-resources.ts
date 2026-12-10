@@ -112,6 +112,14 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     Set<TerminalKittyKeyboardModeTracker>
   >()
 
+  /** Arrival-order mode scan: the settled tracker plus any in-flight snapshot capture's. */
+  protected scanProviderModeTrackers(ptyId: string, data: string): void {
+    this.providerModeTrackersByPtyId.get(ptyId)?.scan(data)
+    for (const tracker of this.providerModeSnapshotScansByPtyId.get(ptyId) ?? []) {
+      tracker.scan(data)
+    }
+  }
+
   protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisition>()
 
   protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()

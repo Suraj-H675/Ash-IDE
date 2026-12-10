@@ -164,6 +164,8 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  /** Exact mirror/incarnation witness for this pending live parser write, not a new responder. */
+  forwardBoundQueryReply?: (reply: string) => void
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror

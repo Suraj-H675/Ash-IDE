@@ -3,21 +3,51 @@ import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/pro
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../sessions/daemon-session-scrollback-window'
-import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  BoundCursorPositionReport,
+  GetSnapshotResult
+} from '../../protocol/daemon-rpc-contract'
+import type {
+  PtyAttachedLiveScreen,
+  PtyProviderBufferSnapshot
+} from '../../../providers/pty-provider-contract'
 import type { BoundTerminalMirrorScreen } from '../../../../shared/terminal/replay/terminal-mirror'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
 export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
-  async getAttachedLiveScreen(id: string, incarnationId: string, attachmentId?: string) {
+  async getAttachedLiveScreen(
+    id: string,
+    incarnationId: string,
+    attachmentId?: string
+  ): Promise<PtyAttachedLiveScreen | null> {
     try {
-      const result = await this.client.request<{ frame?: BoundTerminalMirrorScreen | null }>(
-        'getAttachedLiveScreen',
-        { sessionId: id, incarnationId, attachmentId },
-        2_000
-      )
-      return result.frame ?? null
+      const result = await this.client.request<{
+        frame?: BoundTerminalMirrorScreen | null
+        supportsCursorPositionReport?: true
+      }>('getAttachedLiveScreen', { sessionId: id, incarnationId, attachmentId }, 2_000)
+      const frame = result.frame
+      if (!frame) {
+        return null
+      }
+      if (attachmentId !== undefined || result.supportsCursorPositionReport !== true) {
+        return frame
+      }
+      const grant = frame.attachmentId
+      return {
+        ...frame,
+        reportCursorPosition: (row, col) => {
+          const report: BoundCursorPositionReport = {
+            sessionId: id,
+            incarnationId,
+            attachmentId: grant,
+            row,
+            col
+          }
+          // A disconnect or older owner must never recover or replay this one parser reply.
+          this.client.notify('reportAttachedCursorPosition', report)
+        }
+      }
     } catch {
       // A preserved daemon without this exact read path cannot be used as a mirror source.
       return null

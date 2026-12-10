@@ -193,10 +193,23 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     if (!route || this.getRouteIncarnation(id) !== incarnationId) {
       return null
     }
+    const isCurrent = () =>
+      this.getVerifiedRoute(id) === route && this.getRouteIncarnation(id) === incarnationId
     const frame = (await route.getAttachedLiveScreen?.(id, incarnationId, attachmentId)) ?? null
-    return this.getVerifiedRoute(id) === route && this.getRouteIncarnation(id) === incarnationId
-      ? frame
-      : null
+    if (!frame || !isCurrent()) {
+      return null
+    }
+    const report = frame.reportCursorPosition
+    return report
+      ? {
+          ...frame,
+          reportCursorPosition: (row: number, col: number) => {
+            if (isCurrent()) {
+              report(row, col)
+            }
+          }
+        }
+      : frame
   }
 
   private setRoute(sessionId: string, provider: T, incarnationId?: string): void {

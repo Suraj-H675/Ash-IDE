@@ -1,6 +1,7 @@
 import type { Session } from '../sessions/session'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import { writeSessionInput } from '../sessions/session-input-path'
 
 export async function confirmTerminalHostForegroundProcess(
   session: Session | undefined,
@@ -72,6 +73,30 @@ export function captureAttachedTerminalHostSnapshot(
     read: async (opts: { scrollbackRows?: number } = {}) => {
       const result = await getSettledTerminalHostSnapshot(currentSession, opts, isCurrent)
       return isCurrent() ? result : null
+    },
+    reportCursorPosition: (row: number, col: number): boolean => {
+      const session = source.deref()
+      const size = session?.getAppliedSize()
+      if (
+        !session ||
+        !size ||
+        !Number.isSafeInteger(size.rows) ||
+        !Number.isSafeInteger(size.cols) ||
+        size.cols < 1 ||
+        !Number.isSafeInteger(row) ||
+        !Number.isSafeInteger(col) ||
+        row < 1 ||
+        row > size.rows ||
+        col < 1 ||
+        // xterm's pending wrap is exactly one column past the right margin.
+        col - 1 > size.cols ||
+        !isCurrent()
+      ) {
+        return false
+      }
+      // No await or session-ID lookup between the original grant check and this physical Session write.
+      writeSessionInput(session, `\x1b[${row};${col}R`)
+      return true
     }
   }
 }

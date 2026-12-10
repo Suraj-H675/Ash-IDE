@@ -9,6 +9,7 @@ import { observeAcceptedLocalPtyResize } from './pty/delivery/local-pty-resize-o
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import { TerminalMirrorFeed } from './terminal-mirror-feed'
 import { isRegisteredWorkbenchMainFrameEvent } from './ui'
+import type { PtyAttachedLiveScreen } from '../providers/pty-provider-contract'
 
 export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): void {
   let active: { window: BrowserWindow; ptyId: string; incarnationId: string } | undefined
@@ -61,9 +62,9 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       const opener = event.senderFrame
       const openerLifetime = abortWhenRendererGone(event.sender)
       opening = true
-      let grant: string | undefined
+      let grant: PtyAttachedLiveScreen | null
       try {
-        grant = (await readScreen(source.ptyId, source.incarnationId))?.attachmentId
+        grant = await readScreen(source.ptyId, source.incarnationId)
       } catch {
         return false
       } finally {
@@ -71,7 +72,7 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
         opening = false
       }
       if (
-        !grant ||
+        !grant?.attachmentId ||
         openerLifetime.signal.aborted ||
         event.senderFrame !== opener ||
         !isRegisteredWorkbenchMainFrameEvent(event) ||
@@ -79,7 +80,7 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       ) {
         return false
       }
-      const attachmentId = grant
+      const { attachmentId, reportCursorPosition } = grant
 
       const localPath = join(__dirname, '../renderer/terminal-mirror.html')
       const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
@@ -134,6 +135,13 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           // Initial navigation has already committed. Its successor cannot inherit this feed.
           const lifetime = abortWhenRendererGone(contents)
           const cleanups: (() => void)[] = [lifetime.dispose]
+          const isDocumentCurrent = () =>
+            !lifetime.signal.aborted &&
+            !contents.isDestroyed() &&
+            !frame.detached &&
+            frame === contents.mainFrame &&
+            frame.url === url
+          let publishedBoundScreen = false
           const feed = new TerminalMirrorFeed(
             {
               isCurrent,
@@ -141,15 +149,12 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
             },
             attachmentId,
             (update) => {
-              if (
-                !lifetime.signal.aborted &&
-                !contents.isDestroyed() &&
-                !frame.detached &&
-                frame === contents.mainFrame &&
-                frame.url === url
-              ) {
+              if (isDocumentCurrent()) {
                 try {
                   frame.send('terminalMirror:update', update)
+                  if (update.type === 'screen') {
+                    publishedBoundScreen = true
+                  }
                 } catch {
                   feed.close()
                 }
@@ -174,7 +179,12 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           cleanups.push(
             () => lifetime.signal.removeEventListener('abort', gone),
             () => source.signal.removeEventListener('abort', unavailable),
-            runtime.registerRawTerminalViewSubscriber(source.ptyId),
+            reportCursorPosition
+              ? runtime.registerPassiveTerminalMirror(source.ptyId, {
+                  isCurrent: () => publishedBoundScreen && isDocumentCurrent() && isCurrent(),
+                  reportCursorPosition
+                })
+              : runtime.registerRawTerminalViewSubscriber(source.ptyId),
             runtime.subscribeToTerminalData(source.ptyId, changed),
             runtime.subscribeToTerminalResize(source.ptyId, changed),
             observeAcceptedLocalPtyResize(source.ptyId, changed)

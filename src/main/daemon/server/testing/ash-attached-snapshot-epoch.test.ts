@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockSubprocess } from '../../providers/adapter/testing/daemon-pty-adapter-test-harness'
+import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import { Session } from '../../sessions/session'
 import type { DaemonClientConnections } from '../daemon-client-connections'
 import type { DaemonSessionAttachments } from '../daemon-session-attachments'
@@ -10,6 +11,8 @@ import { DaemonServer } from '../daemon-server'
 import { DaemonEndpointLifecycle } from '../../endpoint/publication/daemon-endpoint-lifecycle'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { attemptStablePaneAttach } from '../../../ipc/pty/pane/stable-pane-attach'
+import type { BoundCursorPositionReport } from '../../protocol/daemon-rpc-contract'
+import { parseStandardCursorPositionReply } from '../../../runtime/terminal-model-query-authority'
 
 const fixtureToken = 'synthetic-not-an-endpoint'
 vi.mock('../daemon-client-connections', async (original) => {
@@ -141,6 +144,145 @@ function stableAttach(control: Wire, incarnationId: string) {
     stableRestoreIncarnationId: incarnationId
   })
 }
+
+it('admits only bounded coordinates from the exact original attachment and control/stream pair', async () => {
+  const f = fixture()
+  try {
+    const a = f.hello('A', 'control')
+    const stream = f.hello('A', 'stream')
+    const b = f.hello('B', 'control')
+    f.hello('B', 'stream')
+    const incarnationId = await f.attach(a)
+    const bound = f.attachments.boundSnapshotReader('pane', incarnationId, a.socket)!
+    const report = {
+      sessionId: 'pane',
+      incarnationId,
+      attachmentId: bound.attachmentId,
+      row: 2,
+      col: 9
+    }
+    for (const refused of [
+      { ...report, attachmentId: undefined },
+      { ...report, row: 0 },
+      { ...report, row: 25 },
+      { ...report, col: 82 },
+      { ...report, col: 1.5 },
+      { ...report, col: '9' },
+      { ...report, row: undefined, data: 'not a cursor report' }
+    ]) {
+      expect(await a.request('reportAttachedCursorPosition', refused)).toEqual({ accepted: false })
+    }
+    expect(await b.request('reportAttachedCursorPosition', report)).toEqual({ accepted: false })
+    expect(await a.request('reportAttachedCursorPosition', report)).toEqual({ accepted: true })
+    expect(f.child.write).toHaveBeenCalledExactlyOnceWith('\x1b[2;9R')
+
+    stream.destroy()
+    f.hello('A', 'stream')
+    expect(await a.request('reportAttachedCursorPosition', report)).toEqual({ accepted: false })
+    expect(await f.attach(a, true)).toBe(incarnationId)
+    const replacement = f.attachments.boundSnapshotReader('pane', incarnationId, a.socket)!
+    expect(replacement.attachmentId).not.toBe(bound.attachmentId)
+    expect(await a.request('reportAttachedCursorPosition', report)).toEqual({ accepted: false })
+    expect(f.child.write).toHaveBeenCalledTimes(1)
+    expect(
+      await a.request('reportAttachedCursorPosition', {
+        ...report,
+        attachmentId: replacement.attachmentId
+      })
+    ).toEqual({ accepted: true })
+    expect(f.child.write).toHaveBeenCalledTimes(2)
+  } finally {
+    await f.close()
+  }
+})
+
+it('round-trips the real xterm one-past-right-edge CPR against the bound live geometry', async () => {
+  const f = fixture()
+  const replies: string[] = []
+  const parser = new HeadlessEmulator({
+    cols: 80,
+    rows: 24,
+    onQueryReply: (reply) => replies.push(reply)
+  })
+  try {
+    const a = f.hello('A', 'control')
+    f.hello('A', 'stream')
+    const incarnationId = await f.attach(a)
+    const bound = f.attachments.boundSnapshotReader('pane', incarnationId, a.socket)!
+    await parser.write(`${'A'.repeat(80)}\x1b[6n`, { forwardQueryReplies: true })
+    expect(replies).toEqual(['\x1b[1;81R'])
+    const coordinates = parseStandardCursorPositionReply(replies[0])!
+    const report = {
+      sessionId: 'pane',
+      incarnationId,
+      attachmentId: bound.attachmentId,
+      ...coordinates
+    }
+    expect(await a.request('reportAttachedCursorPosition', report)).toEqual({ accepted: true })
+    expect(f.child.write).toHaveBeenCalledExactlyOnceWith(replies[0])
+    expect(await a.request('reportAttachedCursorPosition', { ...report, col: 82 })).toEqual({
+      accepted: false
+    })
+    vi.spyOn(Session.prototype, 'getAppliedSize').mockReturnValueOnce(null)
+    expect(await a.request('reportAttachedCursorPosition', report)).toEqual({ accepted: false })
+    expect(f.child.write).toHaveBeenCalledTimes(1)
+  } finally {
+    parser.dispose()
+    await f.close()
+  }
+})
+
+it('drops a queued adapter cursor report when the same ID now names a successor physical session', async () => {
+  const f = fixture()
+  try {
+    const a = f.hello('A', 'control')
+    f.hello('A', 'stream')
+    const incarnationId = await f.attach(a)
+    const bound = f.attachments.boundSnapshotReader('pane', incarnationId, a.socket)!
+    const report = {
+      sessionId: 'pane',
+      incarnationId,
+      attachmentId: bound.attachmentId,
+      row: 3,
+      col: 2
+    }
+    const adapter = new DaemonPtyAdapter({
+      socketPath: 'unused',
+      tokenPath: 'unused',
+      protocolVersion: 55
+    })
+    const { client } = adapter as unknown as {
+      client: {
+        request(type: string, payload: unknown): Promise<unknown>
+        notify(type: string, payload: BoundCursorPositionReport): boolean
+      }
+    }
+    const request = vi
+      .spyOn(client, 'request')
+      .mockImplementation((type, payload) => a.request(type, payload))
+    const notify = vi.spyOn(client, 'notify').mockReturnValue(true)
+    const frame = await adapter.getAttachedLiveScreen('pane', incarnationId)
+    expect(frame?.reportCursorPosition).toBeTypeOf('function')
+    frame?.reportCursorPosition?.(report.row, report.col)
+    expect(notify).toHaveBeenCalledExactlyOnceWith('reportAttachedCursorPosition', report)
+    request.mockResolvedValueOnce({ frame: { attachmentId: bound.attachmentId, screen: {} } })
+    expect(
+      (await adapter.getAttachedLiveScreen('pane', incarnationId))?.reportCursorPosition
+    ).toBeUndefined()
+
+    f.child._simulateExit(0)
+    const successor = createMockSubprocess()
+    f.spawn.mockResolvedValueOnce(successor)
+    const successorId = await f.attach(a)
+    expect(successorId).not.toBe(incarnationId)
+    const [type, payload] = notify.mock.calls[0]
+    expect(await a.request(type, payload)).toEqual({ accepted: false })
+    expect(f.child.write).not.toHaveBeenCalled()
+    expect(successor.write).not.toHaveBeenCalled()
+  } finally {
+    await f.close()
+  }
+})
 
 describe('daemon-local attached snapshot eligibility', () => {
   it('keeps one attachment and restores the primary snapshot via the real stable-pane remount path', async () => {

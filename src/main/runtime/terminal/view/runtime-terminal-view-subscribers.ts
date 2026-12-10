@@ -7,11 +7,18 @@ type RuntimeTerminalViewSubscriberDependencies = {
 type SilenceableRemoteView = { isSilent: () => boolean }
 /** Only views that report when their pane is hidden can claim to be on screen. */
 type PaneReportingRemoteView = { isHidden: () => boolean }
+export type PassiveTerminalMirror = {
+  isCurrent: () => boolean
+  reportCursorPosition: (row: number, col: number) => void
+}
 
 export class RuntimeTerminalViewSubscribers {
   private readonly remoteCounts = new Map<string, number>()
   private readonly silenceableRemoteViews = new Map<string, Set<SilenceableRemoteView>>()
-  private readonly rawSubscribers = new Map<string, { count: number }>()
+  private readonly rawSubscribers = new Map<
+    string,
+    { count: number; passiveMirrors: Set<PassiveTerminalMirror> }
+  >()
   private readonly paneReportingRemoteViews = new Map<string, Set<PaneReportingRemoteView>>()
 
   constructor(private readonly deps: RuntimeTerminalViewSubscriberDependencies) {}
@@ -63,9 +70,12 @@ export class RuntimeTerminalViewSubscribers {
     return false
   }
 
-  registerRaw(ptyId: string): () => void {
-    const bucket = this.rawSubscribers.get(ptyId) ?? { count: 0 }
+  registerRaw(ptyId: string, mirror?: PassiveTerminalMirror): () => void {
+    const bucket = this.rawSubscribers.get(ptyId) ?? { count: 0, passiveMirrors: new Set() }
     bucket.count += 1
+    if (mirror) {
+      bucket.passiveMirrors.add(mirror)
+    }
     this.rawSubscribers.set(ptyId, bucket)
     this.deps.notifyPresenceChanged(ptyId)
     return this.releaseOnce(() => {
@@ -74,11 +84,37 @@ export class RuntimeTerminalViewSubscribers {
         return
       }
       bucket.count -= 1
+      if (mirror) {
+        bucket.passiveMirrors.delete(mirror)
+      }
       if (bucket.count === 0) {
         this.rawSubscribers.delete(ptyId)
       }
       this.deps.notifyPresenceChanged(ptyId)
     })
+  }
+
+  /** Capture Main's bound report action. The snapshot-only renderer and ordinary previews have no reply API. */
+  capturePassiveMirrorReport(ptyId: string): PassiveTerminalMirror['reportCursorPosition'] | null {
+    const bucket = this.rawSubscribers.get(ptyId)
+    if (!bucket) {
+      return null
+    }
+    for (const mirror of bucket.passiveMirrors) {
+      if (mirror.isCurrent()) {
+        // A later renderer or same-ID replacement cannot authorize this already-admitted output.
+        return (row, col) => {
+          if (
+            this.rawSubscribers.get(ptyId) === bucket &&
+            bucket.passiveMirrors.has(mirror) &&
+            mirror.isCurrent()
+          ) {
+            mirror.reportCursorPosition(row, col)
+          }
+        }
+      }
+    }
+    return null
   }
 
   hasRaw(ptyId: string): boolean {

@@ -13,7 +13,7 @@ export async function getAttachedLiveScreen(
   attachments: Pick<DaemonSessionAttachments, 'boundSnapshotReader'>,
   payload: { sessionId: string; incarnationId: string; attachmentId?: string },
   socket?: Socket
-): Promise<{ frame: BoundTerminalMirrorScreen | null }> {
+): Promise<{ frame: BoundTerminalMirrorScreen | null; supportsCursorPositionReport?: true }> {
   if (
     !socket ||
     typeof payload?.sessionId !== 'string' ||
@@ -44,7 +44,10 @@ export async function getAttachedLiveScreen(
   ) {
     return { frame: null }
   }
-  return { frame: { attachmentId: reader.attachmentId, screen: { data, cols, rows } } }
+  return {
+    frame: { attachmentId: reader.attachmentId, screen: { data, cols, rows } },
+    ...(payload.attachmentId === undefined ? { supportsCursorPositionReport: true } : {})
+  }
 }
 
 export async function getSettledScreenSnapshot(

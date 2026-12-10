@@ -588,7 +588,7 @@
     },
     {
       "path": "src/main/daemon/protocol/daemon-rpc-contract.ts",
-      "sha256": "90a97c6e0a9932f11991275cb4fa3547afc91c3ed0ef138365fce9f22b7ad3ee",
+      "sha256": "3125c2a8c96cec126d5d77d5cd2479512e2e2ee36f9760278a694b4f2fe3ac82",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -598,7 +598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
-      "sha256": "e1eeec985e097f8cce44fe54e2657566a619308e73726f002e27467818a8e83d",
+      "sha256": "588ea6eecef81e6bd65da0bc37ae79a915f48b444ecf7ded0a471e1eb9382c6a",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -973,7 +973,7 @@
     },
     {
       "path": "src/main/providers/pty-provider-contract.ts",
-      "sha256": "612324e6e8dae8ee570a3fea406bb233c03814602a5a4d3a56d7ca8e44aed1c2",
+      "sha256": "da3c5ad5bd4fe5f6db598247539e6a6db6c3a9dddba916b36b46cf3c9c93b9cc",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4523,7 +4523,7 @@
     },
     {
       "path": "src/main/runtime/terminal/view/runtime-terminal-view-subscribers.ts",
-      "sha256": "8d94e9cfe9d817b2f3e72290b0ceb02eb5b6da570ac0d6d2121813652ecf96e6",
+      "sha256": "06658bf5d6e6d8b3005bac1ff610cdf4d1efa9934ac26af50bfada1dcc309059",
       "reason": "Tie raw terminal preview releases to their original subscriber bucket so a late release cannot clear a replacement PTY."
     },
     {
@@ -4588,7 +4588,7 @@
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-session-inspection-operations.ts",
-      "sha256": "3f12b3e0162305b3283d845e79325051cf8f9ba0de6e11559187d6c6d2affb13",
+      "sha256": "56ae545ae7ecfd6ac1bef6686ba1e2a363f0e5d01aa3ba624e99eb5359cc9990",
       "reason": "Reject replaced snapshot sources across ownership settling and serialization, and keep imported history outside exact-incarnation reads."
     },
     {
@@ -4598,7 +4598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-session-attachments.ts",
-      "sha256": "3bafc336000a94b998fe22bed4fddd4a302edc720bc3255ddbaf8715e04eb28e",
+      "sha256": "0be34bb5d00a1e82791fe3f63f00374b7d8347e83e6a23095265fad97733904f",
       "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
     },
     {
@@ -4668,7 +4668,7 @@
     },
     {
       "path": "src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts",
-      "sha256": "804e2e578fec72f2a94e411a6b4716e4be53a74bd66a8bc9eb118a5f956a1ba4",
+      "sha256": "b7b4ac62c46d6c820b2d17d743427d496716897d43cef45432c5b3eeb8877e06",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
@@ -4678,7 +4678,7 @@
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-session-owner-resolution.ts",
-      "sha256": "011c862d80547fefe298c08487d8e0f24aa13771f5d7e8eb3f01bccbf9ae6220",
+      "sha256": "4295a4bd670e2dd7f48718431a78db836da2f10835a6ad9a2686136b14bd23fa",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
@@ -4715,6 +4715,46 @@
       "path": "src/main/daemon/terminal-host/terminal-host-session-create.ts",
       "sha256": "989844ed93fcc072762d0b20c35749f6e4d394f8ba71505ba1cc3a1f7b277888",
       "reason": "Ash M3: retain the exact authenticated viewer during an authoritative stable-pane restore."
+    },
+    {
+      "path": "src/main/ipc/pty/provider/bind-listeners.ts",
+      "sha256": "3accb07570d6d8eeec855883ea2fc4cc9f06843e187aeabdb39ee2a1984bffff",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal-model-query-authority.ts",
+      "sha256": "2a35a204b21d4c3a2f5f43aa0ca196943068ac3bdd18eebfe594db641bfba987",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/layout/terminal-view-presence.ts",
+      "sha256": "b0723335570806e0a201099fa0c001eadcd9112798de711c7986db54b25673a0",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/lifecycle/terminal-view-resources.ts",
+      "sha256": "1cfcc7e708566eb8a1a1e0ab776fd1bda46e02e67d5bdee99b764905f3fc0de6",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/output/headless-terminal-hydration.ts",
+      "sha256": "ead32d28c379cafa0b627705c0b1673b17d1cf9326fd6d59be3758b579e11cea",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/output/headless-terminal-state.ts",
+      "sha256": "0816407ccc09868a4d12697e1b8d0e6dfc5ee89126072eab0616108c8ba4125b",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/output/pty-output-ingestion.ts",
+      "sha256": "9aec8ee5b95bb00af91efa9c67ed7c15bb269c4424e92a9a653dba1a2e12481f",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/runtime/terminal/records/runtime-terminal-state-records.ts",
+      "sha256": "b409688b142de9442f6df009914ca92372ec1f11e663319bcce5da77a7dda98a",
+      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
     }
   ]
 }

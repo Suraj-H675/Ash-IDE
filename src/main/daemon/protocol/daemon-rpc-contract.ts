@@ -28,6 +28,15 @@ import type { TerminalSnapshot } from './terminal-snapshot'
 
 export type SessionState = 'created' | 'spawning' | 'running' | 'exiting' | 'exited'
 
+/** Main-to-daemon only: coordinates from a standard cursor-position query reply, not input bytes. */
+export type BoundCursorPositionReport = {
+  sessionId: string
+  incarnationId: string
+  attachmentId: string
+  row: number
+  col: number
+}
+
 export type ShellReadyState = 'pending' | 'ready' | 'timed_out' | 'unsupported'
 
 export type CreateOrAttachRequest = {
@@ -264,6 +273,7 @@ export type DaemonRequest =
       type: 'getAttachedLiveScreen'
       payload: { sessionId: string; incarnationId: string; attachmentId?: string }
     }
+  | { id: string; type: 'reportAttachedCursorPosition'; payload: BoundCursorPositionReport }
   | GetSizeRequest
   | TakePendingOutputRequest
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest

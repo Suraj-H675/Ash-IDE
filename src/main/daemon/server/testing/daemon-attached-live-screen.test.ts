@@ -17,6 +17,7 @@ function fixture() {
   const reader = {
     attachmentId: 'view-1',
     isCurrent: vi.fn(() => true),
+    reportCursorPosition: vi.fn(() => true),
     read: vi.fn(async (_options) => ({ incarnationId: identity.incarnationId, snapshot }))
   }
   const attachments = {
@@ -32,9 +33,11 @@ function fixture() {
 it('returns only the current screen from the already-bound reader', async () => {
   const { attachments, reader } = fixture()
   expect(await getAttachedLiveScreen(attachments, identity, socket)).toEqual({
-    frame: { attachmentId: 'view-1', screen: { cols: 80, rows: 24, data: 'modes:visible' } }
+    frame: { attachmentId: 'view-1', screen: { cols: 80, rows: 24, data: 'modes:visible' } },
+    supportsCursorPositionReport: true
   })
   expect(reader.read).toHaveBeenCalledExactlyOnceWith({ scrollbackRows: 0 })
+  expect(reader.reportCursorPosition).not.toHaveBeenCalled()
 })
 
 it('does not read a different socket, incarnation or attachment', async () => {

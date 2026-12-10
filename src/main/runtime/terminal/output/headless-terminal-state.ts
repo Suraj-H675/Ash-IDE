@@ -61,6 +61,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
           if (!this.shouldForwardTerminalQueryReply(ptyId, reply)) {
             return
           }
+          if (state.forwardBoundQueryReply) {
+            state.forwardBoundQueryReply(reply)
+            return
+          }
           // Query replies reach the current PTY reader while automatic startup commands wait for readiness.
           this.ptyController?.write(ptyId, reply, 'query-reply')
         }

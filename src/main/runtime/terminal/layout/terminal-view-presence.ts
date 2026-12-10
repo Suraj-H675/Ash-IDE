@@ -12,6 +12,7 @@ import type { RuntimeTerminalAttention } from '../../../../shared/runtime-termin
 import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../../terminal-send-payload'
+import type { PassiveTerminalMirror } from '../view/runtime-terminal-view-subscribers'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
 const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
@@ -147,6 +148,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   /** Mark a raw-output viewer without transferring terminal query authority. */
   registerRawTerminalViewSubscriber(ptyId: string): () => void {
     return this.terminalViewSubscribers.registerRaw(ptyId)
+  }
+
+  registerPassiveTerminalMirror(ptyId: string, mirror: PassiveTerminalMirror): () => void {
+    return this.terminalViewSubscribers.registerRaw(ptyId, mirror)
   }
 
   /** Raw stream presence prevents provider thinning without changing reply ownership. */

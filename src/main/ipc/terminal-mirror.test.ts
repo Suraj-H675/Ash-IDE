@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { PassiveTerminalMirror } from '../runtime/terminal/view/runtime-terminal-view-subscribers'
 import { registerTerminalMirrorHandlers } from './terminal-mirror'
 
 type Invoke = (event: unknown, ...args: unknown[]) => unknown
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   windows: [] as unknown[],
   trusted: {} as unknown,
   read: vi.fn(),
+  report: vi.fn(),
   endpointLoss: undefined as ((event: { id: string }) => void) | undefined
 }))
 
@@ -72,6 +74,7 @@ beforeEach(() => {
   mocks.handlers.clear()
   mocks.listeners.clear()
   mocks.read.mockReset()
+  mocks.report.mockReset()
 })
 afterEach(() => vi.useRealTimers())
 
@@ -90,6 +93,9 @@ function fixture() {
     captureLocalTerminalMirrorSource: vi.fn((key, id) =>
       key === paneKey && id === source.ptyId ? source : null
     ),
+    registerPassiveTerminalMirror: vi.fn(
+      (_id: string, _mirror: PassiveTerminalMirror) => releaseRaw
+    ),
     registerRawTerminalViewSubscriber: vi.fn(() => releaseRaw),
     subscribeToTerminalData: vi.fn((_id, listener: () => void) => {
       notifyData = listener
@@ -105,7 +111,8 @@ function fixture() {
   async function openMirror() {
     mocks.read.mockResolvedValueOnce({
       attachmentId: 'attachment-a',
-      screen: { data: 'preflight only', cols: 80, rows: 24 }
+      screen: { data: 'preflight only', cols: 80, rows: 24 },
+      reportCursorPosition: mocks.report
     })
     expect(await open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
     return mocks.windows[0] as EventEmitter & {
@@ -141,6 +148,8 @@ it('grants only the registered workbench and the exact mirror frame access to it
   const event = { sender: webContents, senderFrame: webContents.mainFrame }
   expect(f.start({ ...event, senderFrame: { ...event.senderFrame } })).toBe(false)
   expect(f.start(event)).toBe(true)
+  const passiveMirror = f.runtime.registerPassiveTerminalMirror.mock.calls[0]?.[1]
+  expect(passiveMirror?.isCurrent()).toBe(false)
   const screen = { cols: 80, rows: 24, data: 'current live frame' }
   mocks.read.mockResolvedValue({ attachmentId: 'attachment-a', screen })
   await vi.runAllTimersAsync()
@@ -153,6 +162,9 @@ it('grants only the registered workbench and the exact mirror frame access to it
     id: 1,
     screen
   })
+  expect(passiveMirror?.isCurrent()).toBe(true)
+  passiveMirror?.reportCursorPosition(3, 4)
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(3, 4)
   f.data()
   f.painted({ ...event, sender: {} }, 1)
   await vi.runAllTimersAsync()
@@ -165,6 +177,7 @@ it('grants only the registered workbench and the exact mirror frame access to it
   expect([...mocks.handlers.keys()].sort()).toEqual(['terminalMirror:open', 'terminalMirror:start'])
   expect([...mocks.listeners.keys()]).toEqual(['terminalMirror:painted'])
   webContents.emit('render-process-gone')
+  expect(passiveMirror?.isCurrent()).toBe(false)
   expect(f.releaseRaw).toHaveBeenCalledTimes(1)
   expect(f.releaseOutput).toHaveBeenCalledTimes(1)
   expect(f.start(event)).toBe(false)

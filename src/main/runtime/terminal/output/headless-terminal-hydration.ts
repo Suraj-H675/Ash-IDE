@@ -17,7 +17,12 @@ import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
-import { shouldModelAnswerHiddenPtyQueries } from '../../terminal-model-query-authority'
+import {
+  parseStandardCursorPositionReply,
+  isTerminalModelQueryAuthorityEnabled,
+  shouldModelAnswerHiddenPtyQueries,
+  type QueryReplyPermit
+} from '../../terminal-model-query-authority'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
@@ -173,13 +178,33 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     this.markPaneLiveTitlesDirty()
   }
 
-  /** Capture reply ownership synchronously at ingestion; never re-read it when the queued write runs. */
-  protected shouldAnswerQueriesForLiveChunk(ptyId: string): boolean {
-    return shouldModelAnswerHiddenPtyQueries({
+  /** Capture ownership at ingestion. The queued write may lose its captured mirror, never gain one. */
+  protected queryReplyPermit(ptyId: string, primaryClosed: boolean): QueryReplyPermit {
+    const policy = {
       ptyId,
       settings: this.store?.getSettings(),
       hasRemoteViewSubscriber: this.hasRemoteTerminalViewSubscriber(ptyId)
-    })
+    }
+    if (shouldModelAnswerHiddenPtyQueries(policy)) {
+      return true
+    }
+    if (
+      !primaryClosed ||
+      policy.hasRemoteViewSubscriber ||
+      !isTerminalModelQueryAuthorityEnabled(policy.settings)
+    ) {
+      return false
+    }
+    const report = this.terminalViewSubscribers.capturePassiveMirrorReport(ptyId)
+    if (!report) {
+      return false
+    }
+    return (reply) => {
+      const coordinates = parseStandardCursorPositionReply(reply)
+      if (coordinates) {
+        report(coordinates.row, coordinates.col)
+      }
+    }
   }
 
   /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
@@ -214,7 +239,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     ptyId: string,
     data: string,
     outputSequence: number,
-    forwardQueryReplies = false
+    forwardQueryReplies: QueryReplyPermit = false
   ): void {
     const state = this.getOrCreateHeadlessTerminal(ptyId)
     const outputObservedAt = Date.now()
@@ -238,7 +263,13 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         }
       }
       for (const chunk of splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)) {
-        await state.emulator.write(chunk, { forwardQueryReplies })
+        state.forwardBoundQueryReply =
+          typeof forwardQueryReplies === 'function' ? forwardQueryReplies : undefined
+        try {
+          await state.emulator.write(chunk, { forwardQueryReplies: forwardQueryReplies !== false })
+        } finally {
+          state.forwardBoundQueryReply = undefined
+        }
         const pty = this.ptysById.get(ptyId)
         if (!pty || this.headlessTerminals.get(ptyId) !== state) {
           continue

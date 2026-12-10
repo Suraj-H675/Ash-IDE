@@ -160,6 +160,8 @@ export class DaemonRequestRouter {
         return getSettledScreenSnapshot(this.options.host, request.payload)
       case 'getAttachedLiveScreen':
         return getAttachedLiveScreen(this.options.attachments, request.payload, requestSocket)
+      case 'reportAttachedCursorPosition':
+        return this.options.attachments.reportCursorPosition(request.payload, requestSocket)
       case 'getSize':
         return { size: this.options.host.getAppliedSize(request.payload.sessionId) }
       case 'takePendingOutput':

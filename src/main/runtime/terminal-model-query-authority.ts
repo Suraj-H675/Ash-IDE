@@ -1,4 +1,4 @@
-/** Main answers only queries in chunks hidden delivery dropped; capture ownership at ingestion. Record native Windows ConPTY at spawn to install DA1 override before bytes arrive. */
+/** Main answers only queries in chunks not delivered to another responder. Record native Windows ConPTY at spawn to install DA1 override before bytes arrive. */
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { isWslUncPath } from '../../shared/wsl-paths'
 import {
@@ -10,6 +10,22 @@ export type TerminalModelQueryAuthoritySettings = Pick<
   GlobalSettings,
   'terminalMainSideEffectAuthority' | 'terminalHiddenDeliveryGate' | 'terminalModelQueryAuthority'
 >
+
+/** Existing model routes use a boolean; a closed-primary mirror has its own narrow reply path. */
+export type QueryReplyPermit = boolean | ((reply: string) => void)
+
+/** Apply only to the headless output parser's replies, never to renderer input or raw PTY output. */
+export function parseStandardCursorPositionReply(
+  reply: string
+): { row: number; col: number } | null {
+  const match = reply.startsWith('\x1b[') && /^([1-9][0-9]*);([1-9][0-9]*)R$/.exec(reply.slice(2))
+  if (!match) {
+    return null
+  }
+  const row = Number(match[1])
+  const col = Number(match[2])
+  return Number.isSafeInteger(row) && Number.isSafeInteger(col) ? { row, col } : null
+}
 
 /** Require both hidden-delivery switches plus the independent responder switch; otherwise no authoritative drop marks exist. */
 export function isTerminalModelQueryAuthorityEnabled(

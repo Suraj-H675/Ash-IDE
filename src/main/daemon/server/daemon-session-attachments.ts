@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { SnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
+import type { BoundCursorPositionReport } from '../protocol/daemon-rpc-contract'
+import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 export class DaemonSessionAttachments {
   private readonly clientIdBySessionId = new Map<string, string>()
@@ -60,6 +62,24 @@ export class DaemonSessionAttachments {
       owner.reader.isCurrent()
       ? { ...owner.reader, attachmentId: owner.attachmentId }
       : null
+  }
+
+  reportCursorPosition(report: BoundCursorPositionReport, requestSocket?: Socket) {
+    if (
+      !requestSocket ||
+      typeof report?.sessionId !== 'string' ||
+      !isPtyIncarnationId(report.incarnationId) ||
+      typeof report.attachmentId !== 'string'
+    ) {
+      return { accepted: false }
+    }
+    const bound = this.boundSnapshotReader(report.sessionId, report.incarnationId, requestSocket)
+    return {
+      accepted:
+        !!bound &&
+        bound.attachmentId === report.attachmentId &&
+        bound.reportCursorPosition(report.row, report.col)
+    }
   }
 
   /** Only a verified original viewer may be reused; this neither installs nor transfers one. */

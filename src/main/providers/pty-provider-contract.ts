@@ -28,6 +28,11 @@ export type {
   PtyTransientFact
 } from './pty-provider-events'
 
+/** Main-only local transport. The optional responder closes over the original bound read grant. */
+export type PtyAttachedLiveScreen = BoundTerminalMirrorScreen & {
+  reportCursorPosition?: (row: number, col: number) => void
+}
+
 export type PtyProviderBufferSnapshot = {
   data: string
   /** Live state that can be restored without an alternate-screen frame. */
@@ -184,7 +189,7 @@ export type IPtyProvider = {
     id: string,
     incarnationId: PtyIncarnationId,
     attachmentId?: string
-  ) => Promise<BoundTerminalMirrorScreen | null>
+  ) => Promise<PtyAttachedLiveScreen | null>
   /** Applied size readback detects dropped/clamped remote resize requests.
    * Null means unconfirmed: callers re-forward once; providers without an authoritative source may omit this. */
   getAppliedSize?: (id: string) => Promise<{ cols: number; rows: number } | null>
