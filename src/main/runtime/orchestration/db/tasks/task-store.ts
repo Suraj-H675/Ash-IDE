@@ -5,6 +5,7 @@ import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { completedPrerequisitesSql } from './task-prerequisites'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
 
 export function createTask(
@@ -135,7 +136,7 @@ export function listTasks(
   if (filter?.ready) {
     return this.db
       .prepare(
-        `SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE ${runWhere}status = 'ready' ORDER BY created_at`
+        `SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE ${runWhere}status = 'ready' AND ${completedPrerequisitesSql('tasks')} ORDER BY created_at`
       )
       .all(...runParams) as TaskRow[]
   }
@@ -175,7 +176,7 @@ export function listTasksWithDispatch(
     params.push(filter.runId)
   }
   if (filter?.ready) {
-    whereClauses.push("t.status = 'ready'")
+    whereClauses.push(`t.status = 'ready' AND ${completedPrerequisitesSql('t')}`)
   } else if (filter?.status) {
     whereClauses.push('t.status = ?')
     params.push(filter.status)

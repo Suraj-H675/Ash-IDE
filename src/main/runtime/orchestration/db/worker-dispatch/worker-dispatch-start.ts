@@ -2,6 +2,7 @@ import type { DispatchContextRow, TaskRow, WorkerDispatchRow } from '../../types
 import { OrchestrationError } from '../../orchestration-error'
 import { ensureMutationReceiptCapacity } from '../../mutation-receipt-capacity'
 import { CURRENT_CONTRACT_VERSION } from '../contract-constants'
+import { hasCompletedPrerequisites } from '../tasks/task-prerequisites'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { insertStartingDispatchContextRow } from '../dispatch-row-writer'
@@ -145,6 +146,15 @@ export function createStartingWorkerDispatch(
         this,
         `Task ${task.id} is ${task.status}; only a ready Task can start.`,
         task
+      )
+    }
+
+    if (!hasCompletedPrerequisites(this.db, task.id)) {
+      throw taskNotStartableError(
+        this,
+        `Task ${task.id} cannot start before its dependencies finish.`,
+        task,
+        params.retryOf
       )
     }
 

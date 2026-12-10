@@ -1,3 +1,4 @@
+import { workerReportObservation } from '../../worker-report-observation'
 import type {
   MessageType,
   MessagePriority,
@@ -95,7 +96,8 @@ export function importFederatedRelayItem(
         taskId: params.lifecycle.taskId,
         dispatchId: params.dispatchId,
         outcome: params.lifecycle.outcome,
-        result: params.lifecycle.result
+        result: params.lifecycle.result,
+        observation: workerReportObservation(message)
       })
       if (lifecycle.action === 'rejected' && !duplicate) {
         message = this.convertLifecycleMessageToRejection(

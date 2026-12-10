@@ -4,6 +4,7 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { CURRENT_CONTRACT_VERSION } from '../contract-constants'
 import { generateId } from '../generated-id'
 import { paneKeyMatchSuffix } from '../pane-key-match'
+import { hasCompletedPrerequisites } from '../tasks/task-prerequisites'
 import { claimDispatchContextRow } from '../dispatch-row-writer'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -76,6 +77,13 @@ export function createDispatchContext(
     })
     if (inserted.changes !== 1) {
       const current = this.getTask(taskId)
+      if (current?.status === 'ready' && !hasCompletedPrerequisites(this.db, current.id)) {
+        throw taskNotStartableError(
+          this,
+          `Task ${current.id} cannot start before its dependencies finish.`,
+          current
+        )
+      }
       const occupied = this.findActiveDispatchForAssignee(assigneeHandle, assigneePaneKey)
       if (current?.status === 'ready' && occupied) {
         throw new Error(

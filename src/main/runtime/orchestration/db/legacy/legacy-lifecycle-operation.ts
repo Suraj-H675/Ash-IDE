@@ -1,3 +1,4 @@
+import { workerReportObservation } from '../../worker-report-observation'
 import type {
   MessageType,
   MessagePriority,
@@ -156,7 +157,8 @@ export function commitLegacyLifecycleOperation(
             taskId: params.lifecycle.taskId,
             dispatchId,
             outcome: params.lifecycle.outcome,
-            result: params.lifecycle.result
+            result: params.lifecycle.result,
+            observation: workerReportObservation(message)
           })
       if (settlement.action === 'rejected') {
         throw new OrchestrationError(settlement.code, settlement.reason)

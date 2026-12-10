@@ -4610,6 +4610,61 @@
       "path": "src/main/daemon/sessions/session.ts",
       "sha256": "decbc449e6c1ed730974257bd7644f1f91fd4d7b4e4048bce14cf9af8c58a6df",
       "reason": "Ash: validate the live viewer on both sides of a settled terminal snapshot."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts",
+      "sha256": "c4ffefced4dd7982926627b51aabea485edd94a8d0a17c609024f704bf01d8a3",
+      "reason": "Return failed attempts to the ready queue only when their task prerequisites still hold."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts",
+      "sha256": "c2a80a11e9f58cf12b9854665e51281ff2c02877813cb88e2678aaf3b957ef5c",
+      "reason": "Explain a refused manual claim when its persisted ready state has stale prerequisites."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/dispatch-row-writer.ts",
+      "sha256": "5e95ffeda41e542cc301b8101d36cb2c09e4aa5f80c13e4a5cf36be6d6f25446",
+      "reason": "Revalidate same-Run task prerequisites in the serialized Dispatch claim."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/federation/federation-relay-import.ts",
+      "sha256": "cd621380451d18c84ac2fa864b98ef600917753519737570be7db4b6cee187d6",
+      "reason": "Bind a settled remote worker report to its immutable home Dispatch observation."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/legacy/legacy-lifecycle-operation.ts",
+      "sha256": "0701cbb9d2d5ceed34d67d1092f5eae95f45120ea5d589a9a19ae4f5f463564d",
+      "reason": "Bind accepted legacy worker mail to its original Dispatch when recording settlement."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/schema/create-graph-tables-sql.ts",
+      "sha256": "2c3472d537e68ac26d25229e3a9ef5860fb13430ac8ee7b5a8324c74fd74d728",
+      "reason": "Preserve a retired terminal task note across reopen and retry without assigning it to a later attempt."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/tasks/task-status-transition.ts",
+      "sha256": "3bf943e2834110dfb0a661e8370aff069d21c1528d41f4f9ab585faf498fbcb7",
+      "reason": "Ash: withdraw unstarted dependent tasks from the ready queue and clear the finish timestamp when a coordinator reopens a Run task."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/tasks/task-store.ts",
+      "sha256": "b5cfde61d004c6af015c43302f60c87176cdb15a505f88db52d52008df6c015a",
+      "reason": "Do not advertise stale ready tasks whose same-Run prerequisites remain unfinished."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts",
+      "sha256": "dcb4ea2ffe0ba6f144c24d1b1265265103a9608aa494612e241b2175dc1c0a25",
+      "reason": "Revalidate prerequisites atomically before a fresh supervised start or explicit failed-attempt retry."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts",
+      "sha256": "0fe389d728c73a14ec83e231710856b9056954a3af56672143dacd2eff63279e",
+      "reason": "Requeue a disconnected worker task only after its prerequisites are complete."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/worker-earlier-work.ts",
+      "sha256": "dfe569ddd218423a6994893a5d921a6fc78836baed2eb39179ab602f881c837d",
+      "reason": "Bind current reports to the settled attempt. Recover older federated mail as labeled historical context only when the exact original or archived report matches."
     }
   ]
 }

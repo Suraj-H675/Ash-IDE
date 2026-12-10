@@ -1,4 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
+import { taskNotStartableError } from '../../task-dispatch-refusal'
+import { hasCompletedPrerequisites } from './task-prerequisites'
 import type { TaskRow, TaskStatus } from '../../types'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -71,10 +73,18 @@ export function updateTaskStatus(
         { taskId: id, dispatchId: active.id }
       )
     }
+    if (status === 'ready' && !hasCompletedPrerequisites(this.db, id)) {
+      throw taskNotStartableError(
+        this,
+        `Task ${id} cannot be ready before its dependencies finish.`,
+        task
+      )
+    }
     if (task.status === status && result === undefined) {
       commitLifecycleWriteTransaction(this.db, transaction)
       return task
     }
+    const reopening = (task.status === 'completed' || task.status === 'failed') && !terminalStatus
     try {
       transitionLifecycleWithDb(this.db, {
         entity: 'task',
@@ -82,8 +92,8 @@ export function updateTaskStatus(
         from: task.status,
         to: status,
         projection: {
-          result: result ?? task.result,
-          completed_at: terminalStatus ? new Date().toISOString() : task.completed_at
+          result: result ?? (reopening ? null : task.result),
+          completed_at: terminalStatus ? new Date().toISOString() : null
         }
       })
     } catch (error) {
@@ -103,6 +113,24 @@ export function updateTaskStatus(
     }
     if (status === 'completed') {
       this.promoteReadyTasks(id)
+    } else if (task.status === 'completed') {
+      // Reopening withdraws readiness, not work that a successor has already started or finished.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query projects the tasks schema's TEXT primary key.
+      const successors = this.db
+        .prepare(
+          `SELECT id FROM tasks
+           WHERE run_id = ? AND status = 'ready'
+             AND EXISTS (SELECT 1 FROM json_each(tasks.deps) WHERE value = ?)`
+        )
+        .all(task.run_id, id) as Pick<TaskRow, 'id'>[]
+      for (const successor of successors) {
+        transitionLifecycleWithDb(this.db, {
+          entity: 'task',
+          id: successor.id,
+          from: 'ready',
+          to: 'pending'
+        })
+      }
     }
     const updatedTask = this.getTask(id)
     commitLifecycleWriteTransaction(this.db, transaction)

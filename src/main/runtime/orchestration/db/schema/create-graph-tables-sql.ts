@@ -141,6 +141,28 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_id);
 
+-- Manual Task results can exist without any worker or Dispatch. Preserve a superseded
+-- terminal result separately from the next attempt's current result, without generating mail.
+CREATE TABLE IF NOT EXISTS reopened_task_results (
+  id           INTEGER PRIMARY KEY,
+  task_id      TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK(status IN ('completed', 'failed')),
+  result       TEXT NOT NULL,
+  completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reopened_task_results_task ON reopened_task_results(task_id);
+-- The transition and preservation must be atomic for both manual reopen and worker retry.
+CREATE TRIGGER IF NOT EXISTS trg_tasks_remember_reopened_result AFTER UPDATE OF status ON tasks
+WHEN OLD.status IN ('completed', 'failed') AND NEW.status NOT IN ('completed', 'failed') AND OLD.result IS NOT NULL
+BEGIN
+  INSERT INTO reopened_task_results(task_id, status, result, completed_at)
+  VALUES (OLD.id, OLD.status, OLD.result, OLD.completed_at);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_tasks_delete_reopened_results AFTER DELETE ON tasks
+BEGIN
+  DELETE FROM reopened_task_results WHERE task_id = OLD.id;
+END;
+
 -- Deletes are recorded in removed_orchestration_work (removed-orchestration-work-store.ts).
 CREATE TABLE IF NOT EXISTS dispatch_contexts (
   id                  TEXT PRIMARY KEY,

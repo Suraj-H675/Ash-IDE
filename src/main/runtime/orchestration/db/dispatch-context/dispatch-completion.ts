@@ -1,3 +1,4 @@
+import { hasCompletedPrerequisites } from '../tasks/task-prerequisites'
 import type { TaskStatus, DispatchContextRow } from '../../types'
 import { OrchestrationError } from '../../orchestration-error'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './dispatch-circuit-breaker'
@@ -185,7 +186,12 @@ export function failDispatch(
     }
 
     // Retry as ready: pending tasks are promoted only when a dependency completes.
-    const taskStatus: TaskStatus = ctx.status === 'circuit_broken' ? 'failed' : 'ready'
+    const taskStatus: TaskStatus =
+      ctx.status === 'circuit_broken'
+        ? 'failed'
+        : hasCompletedPrerequisites(this.db, ctx.task_id)
+          ? 'ready'
+          : 'pending'
     // A late failure must not reopen a completed or independently retried task.
     const task = this.getTask(ctx.task_id)
     if (

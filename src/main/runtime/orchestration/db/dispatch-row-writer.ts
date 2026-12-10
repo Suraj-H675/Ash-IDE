@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { completedPrerequisitesSql } from './tasks/task-prerequisites'
 import { DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
 import type { OrcaSessionId } from '../../../../shared/orca-session-address'
 
@@ -12,7 +13,7 @@ export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
 )
 SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now')
 FROM tasks
-WHERE id = ? AND status = 'ready'
+WHERE id = ? AND status = 'ready' AND ${completedPrerequisitesSql('tasks')}
   AND NOT EXISTS (
     SELECT 1 FROM dispatch_contexts active
     WHERE active.assignee_handle = ?

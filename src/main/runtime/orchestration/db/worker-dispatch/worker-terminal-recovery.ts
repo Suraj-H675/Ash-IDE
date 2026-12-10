@@ -1,3 +1,4 @@
+import { hasCompletedPrerequisites } from '../tasks/task-prerequisites'
 import type {
   TaskStatus,
   DispatchStatus,
@@ -70,7 +71,12 @@ export function reconcileMissingWorkerTerminal(
         }
       })
       if (!stopWasPending) {
-        const taskStatus: TaskStatus = dispatchStatus === 'circuit_broken' ? 'failed' : 'ready'
+        const taskStatus: TaskStatus =
+          dispatchStatus === 'circuit_broken'
+            ? 'failed'
+            : hasCompletedPrerequisites(this.db, dispatch.task_id)
+              ? 'ready'
+              : 'pending'
         reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
         const task = this.getTask(dispatch.task_id)
         if (
