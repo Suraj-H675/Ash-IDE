@@ -110,4 +110,5 @@ export function historicalFederatedReport(
       return prior
     }
   }
+  return undefined
 }
