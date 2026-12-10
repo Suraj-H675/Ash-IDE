@@ -4813,7 +4813,7 @@
     },
     {
       "path": "src/main/ipc/terminal-preview.ts",
-      "sha256": "abb09b995b84213ca11b34cd0ddfa75e46894088b787c1d9e62f5d0ff7b60f24",
+      "sha256": "450225a3a7e2d85d03c71d73692dc92ef9070f07f7357f92d0dbf963e14bfbac",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
@@ -4870,6 +4870,41 @@
       "path": "src/main/daemon/providers/routing/degraded-daemon-pty-provider.ts",
       "sha256": "e325b3100205854e0871e7c9949e846204f4037dd9df8437b282db9a1b916bd2",
       "reason": "Ash: preserve exact local desktop input routing and admission in degraded daemon and fallback modes."
+    },
+    {
+      "path": "src/main/ipc/terminal-preview-output-stream.ts",
+      "sha256": "482a1b2c8bd60e7a26dbd430b654dd3862cf8735c9df6f0ccfe66c7281cf6223",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/preload/api/dashboard-api.ts",
+      "sha256": "ef5ce1e5094d952ca84562b52a5898d0e134c985bd48e0ffb61825e106c4dd2c",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/preload/api/terminal-preview-bridge.ts",
+      "sha256": "03fbf6681288018e4fe4e0cd6559df2ed9d73bc5a37a2d96a4dd33bbcf93aaef",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/renderer/src/components/dashboard-popout/AgentTerminalPreview.tsx",
+      "sha256": "8f3b79fee9564a575d8bead6fecb4cddd12296e4141beea7ec56c4d8f472a478",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/renderer/src/components/dashboard-popout/preview-terminal-paste.ts",
+      "sha256": "20ac6060f4baeca94b790ef405522532e6d2a0012142f7ab9925dfb532a4be64",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/renderer/src/components/standalone-terminal/open-standalone-terminal.ts",
+      "sha256": "058666263b59eeb3d2d18f5fb8ef295eafc4167758cc67be5163b03ea41346d7",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/shared/terminal/replay/terminal-preview.ts",
+      "sha256": "e979c883acf15169ad4873d0cd71d2f34044c0d021d951552b41e34c60c0db35",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
     }
   ]
 }

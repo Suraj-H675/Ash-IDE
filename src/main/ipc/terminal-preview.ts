@@ -1,13 +1,21 @@
 import { ipcMain, type WebContents } from 'electron'
 import type {
   TerminalPreviewConnectResult,
+  TerminalPreviewPaintResult,
   TerminalPreviewSnapshot
 } from '../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isDashboardPopoutRenderer } from '../window/dashboard-popout-window'
 import { isTrustedUIRenderer } from './ui'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
-import { dispatchDesktopHumanInput } from './pty/ipc/desktop-human-input'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { resolvePtyExecutionHost } from './pty/provider/registry'
+import {
+  bindLocalPreviewInput,
+  dispatchTerminalPreviewInput
+} from './terminal-preview-input-readiness'
+import { observeAcceptedLocalPtyResize } from './pty/delivery/local-pty-resize-observer'
+import { ptySizes } from './pty/delivery/visibility-state'
 import {
   TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES,
   TerminalPreviewOutputStream
@@ -28,10 +36,13 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
   ipcMain.removeHandler('terminalPreview:connect')
   ipcMain.removeHandler('terminalPreview:unsubscribe')
   ipcMain.removeHandler('terminalPreview:input')
+  ipcMain.removeHandler('terminalPreview:painted')
   ipcMain.removeHandler('terminalPreview:ack')
   ipcMain.removeHandler('terminalPreview:fit')
 
   const subscriptionsByContents = new Map<number, Map<string, TerminalPreviewOutputStream>>()
+  const inputFor = (contentsId: number, ptyId: string) =>
+    subscriptionsByContents.get(contentsId)?.get(ptyId)?.inputReadiness
   // Unsubscribe or renderer document retirement releases the host pane's grid claim.
   const fitClaimsByContents = new Map<number, Map<string, symbol>>()
   const rendererLifetimes = new Map<number, ReturnType<typeof abortWhenRendererGone>>()
@@ -90,36 +101,57 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
     'terminalPreview:connect',
     async (
       event,
-      args: { ptyId?: unknown; opts?: { scrollbackRows?: unknown } }
+      args: { ptyId?: unknown; opts?: { scrollbackRows?: unknown; previousGeneration?: unknown } }
     ): Promise<TerminalPreviewConnectResult> => {
       if (!isTerminalPreviewRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
         return { snapshot: null, replay: [] }
       }
       const ptyId = args.ptyId
+      const local = resolvePtyExecutionHost(ptyId) === LOCAL_EXECUTION_HOST_ID
       const perPty = subscriptionsFor(event.sender)
-      perPty.get(ptyId)?.dispose()
+      const prior = perPty.get(ptyId)
+      const continuation =
+        prior?.requiresReconnect || prior?.inputReadiness?.needsFreshCapture
+          ? prior.inputReadiness?.resumeRendering(event.senderFrame, args.opts?.previousGeneration)
+          : undefined
+      const inputReadiness = local ? bindLocalPreviewInput(event, ptyId, continuation) : undefined
+      if (local && !inputReadiness) {
+        return { snapshot: null, replay: [] }
+      }
+      prior?.dispose()
 
       const subscription = new TerminalPreviewOutputStream(
         event.sender,
         ptyId,
         runtime.registerRawTerminalViewSubscriber(ptyId),
-        removeSubscription
+        removeSubscription,
+        inputReadiness
       )
       const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
       let previewSize = runtime.getTerminalSize(ptyId)
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
-      const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
-        if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
+      const resized = (size: { cols: number; rows: number }): void => {
+        if (previewSize?.cols === size.cols && previewSize.rows === size.rows) {
           return
         }
-        previewSize = { cols: event.cols, rows: event.rows }
+        previewSize = size
         subscription.requestResync()
-      })
+      }
+      const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, resized)
+      const unsubscribeLocalResize = local
+        ? observeAcceptedLocalPtyResize(ptyId, () => {
+            const size = ptySizes.get(ptyId)
+            if (size) {
+              resized(size)
+            }
+          })
+        : undefined
       subscription.setDataSubscription(() => {
         unsubscribeData()
         unsubscribeResize()
+        unsubscribeLocalResize?.()
       })
       perPty.set(ptyId, subscription)
 
@@ -152,19 +184,26 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
         return { snapshot: null, replay: [] }
       }
       previewSize = { cols: snapshot.cols, rows: snapshot.rows }
+      resyncRequired ||= subscription.requiresReconnect
 
-      const replay = subscription.completeSnapshot(snapshot.seq)
       if (resyncRequired) {
         // Retired streams must not acknowledge bytes belonging to their replacement.
         subscription.pauseForReconnect()
       }
-      return { snapshot, replay, ...(resyncRequired ? { resyncRequired: true } : {}) }
+      return {
+        snapshot,
+        ...subscription.completeSnapshot(
+          snapshot.seq,
+          local ? runtime.getPtyOutputSequence(ptyId) : undefined
+        ),
+        ...(resyncRequired ? { resyncRequired: true } : {})
+      }
     }
   )
 
   ipcMain.handle(
     'terminalPreview:input',
-    (event, args: { ptyId?: unknown; data?: unknown }): Promise<boolean> => {
+    (event, args: { ptyId?: unknown; data?: unknown; generation?: unknown }): Promise<boolean> => {
       if (
         !isTerminalPreviewRenderer(event.sender) ||
         !isValidPtyId(args?.ptyId) ||
@@ -173,26 +212,31 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
         return Promise.resolve(false)
       }
       const { ptyId, data } = args
-      const subscription = subscriptionsByContents.get(event.sender.id)?.get(ptyId)
-      const isCurrent = () =>
-        !!subscription &&
-        !subscription.disposed &&
-        subscriptionsByContents.get(event.sender.id)?.get(ptyId) === subscription
-      return Promise.resolve(
-        dispatchDesktopHumanInput(
-          event,
-          ptyId,
-          data,
-          (endpoint) => runtime.writeTerminalPreviewInput(ptyId, data, endpoint),
-          isCurrent
-        )
+      return dispatchTerminalPreviewInput(runtime, event, ptyId, data, args.generation, () =>
+        inputFor(event.sender.id, ptyId)
+      )
+    }
+  )
+
+  ipcMain.handle(
+    'terminalPreview:painted',
+    (event, args: { ptyId?: unknown; generation?: unknown }): TerminalPreviewPaintResult => {
+      if (!isTerminalPreviewRenderer(event.sender) || !isValidPtyId(args?.ptyId)) {
+        return false
+      }
+      return (
+        inputFor(event.sender.id, args.ptyId)?.acknowledge(
+          event.senderFrame,
+          args.generation,
+          runtime.getPtyOutputSequence(args.ptyId)
+        ) ?? false
       )
     }
   )
 
   ipcMain.handle(
     'terminalPreview:ack',
-    (event, args: { ptyId?: unknown; bytes?: unknown }): void => {
+    (event, args: { ptyId?: unknown; bytes?: unknown; generation?: unknown }): void => {
       if (
         !isTerminalPreviewRenderer(event.sender) ||
         !isValidPtyId(args?.ptyId) ||
@@ -203,7 +247,14 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
       ) {
         return
       }
-      subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)?.acknowledge(args.bytes)
+      const subscription = subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)
+      if (
+        subscription &&
+        (!subscription.inputReadiness ||
+          subscription.inputReadiness.matches(event.senderFrame, args.generation))
+      ) {
+        subscription.acknowledge(args.bytes)
+      }
     }
   )
 

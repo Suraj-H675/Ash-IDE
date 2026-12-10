@@ -124,6 +124,7 @@ jobs:
             src/main/ipc/pty/pty-desktop-human-input.test.ts \
             src/main/daemon/transport/client/testing/daemon-client-desktop-write-hello.test.ts \
             src/renderer/src/terminal-mirror-terminal.test.ts \
+            src/renderer/src/components/dashboard-popout/preview-input-readiness.test.tsx \
             src/main/daemon/terminal-host/testing/ash-bound-settled-snapshot.test.ts \
             src/main/providers/local-pty/local-pty-provider-spawn-session.test.ts \
             src/main/runtime/rpc/methods/terminal-daemon-stop.test.ts \

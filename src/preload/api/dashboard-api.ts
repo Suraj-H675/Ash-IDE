@@ -1,7 +1,8 @@
 import type { DashboardRevealAgentArgs, DashboardSnapshot } from '../../shared/dashboard-snapshot'
 import type {
   TerminalPreviewConnectResult,
-  TerminalPreviewDataPayload
+  TerminalPreviewDataPayload,
+  TerminalPreviewPaintResult
 } from '../../shared/terminal/replay/terminal-preview'
 
 export type DashboardApi = {
@@ -22,12 +23,14 @@ export type DashboardApi = {
 export type TerminalPreviewApi = {
   connect: (
     ptyId: string,
-    opts?: { scrollbackRows?: number }
+    opts?: { scrollbackRows?: number; previousGeneration?: string }
   ) => Promise<TerminalPreviewConnectResult>
-  input: (ptyId: string, data: string) => Promise<boolean>
+  input: (ptyId: string, data: string, generation?: string) => Promise<boolean>
+  /** Local IPC only; used after xterm completes the exact generation's snapshot and replay. */
+  painted?: (ptyId: string, generation: string) => Promise<TerminalPreviewPaintResult>
   /** Claims the PTY grid; returns the size actually in effect. */
   fit: (ptyId: string, cols: number, rows: number) => Promise<{ cols: number; rows: number } | null>
-  ack: (ptyId: string, bytes: number) => Promise<void>
+  ack: (ptyId: string, bytes: number, generation?: string) => Promise<void>
   unsubscribe: (ptyId: string) => Promise<void>
   onData: (callback: (payload: TerminalPreviewDataPayload) => void) => () => void
 }

@@ -25,7 +25,13 @@ import {
   type StandaloneTerminal
 } from '../standalone-terminal/open-standalone-terminal'
 import type { TerminalPreviewDataPayload } from '../../../../shared/terminal/replay/terminal-preview'
+import type { PreviewPasteNotice } from './preview-terminal-paste'
 import { terminalPreviewApiFor } from './terminal-preview-api'
+import {
+  createPreviewInputReadiness,
+  PreviewInputStatus,
+  type PreviewInputState
+} from './preview-input-readiness'
 
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import {
@@ -90,6 +96,8 @@ export function AgentTerminalPreview({
   const terminalMinimumContrastRatio = settings?.terminalMinimumContrastRatio
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
   const [ptyGone, setPtyGone] = useState(false)
+  const [inputState, setInputState] = useState<PreviewInputState>(null)
+  const [pasteNotice, setPasteNotice] = useState<PreviewPasteNotice>(null)
 
   // Refresh committed refs in layout before xterm’s next native keydown; passive effects can miss a newly relayed input profile.
   useLayoutEffect(() => {
@@ -104,6 +112,8 @@ export function AgentTerminalPreview({
   // Font changes retain the replay-driven fit, grid claim and input-owner reset.
   useEffect(() => {
     setPtyGone(false)
+    setInputState(null)
+    setPasteNotice(null)
     const container = containerRef.current
     if (!container) {
       return
@@ -115,7 +125,8 @@ export function AgentTerminalPreview({
     const previewApi = terminalPreviewApiFor(ptyId)
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
+    const input = createPreviewInputReadiness(previewApi, ptyId, setInputState, setPasteNotice)
+    const sendInput = input.send
     const installLinks = (): void => {
       if (!terminal || !linkSourceRef.current) {
         return
@@ -179,15 +190,18 @@ export function AgentTerminalPreview({
     }
 
     const writeLive = (payload: Extract<TerminalPreviewDataPayload, { type: 'data' }>): void => {
-      if (!terminal) {
+      if (!terminal || (payload.generation !== undefined && refreshInFlight)) {
         pendingLivePayloads.push(payload)
+        return
+      }
+      if (payload.generation !== input.generation) {
         return
       }
       writeReplayed(
         payload.data,
         () => {
           if (!disposed) {
-            void previewApi.ack(ptyId, payload.bytes)
+            void previewApi.ack(ptyId, payload.bytes, payload.generation)
           }
         },
         true
@@ -197,9 +211,12 @@ export function AgentTerminalPreview({
     const replayConnection = (
       connection: Awaited<ReturnType<typeof previewApi.connect>>,
       replaceExisting: boolean,
+      attempt: number,
       requestRefresh: () => void
     ): void => {
       const snap = connection.snapshot!
+      const localPaint = connection.localPaint
+      input.replaceGeneration(localPaint)
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -219,6 +236,9 @@ export function AgentTerminalPreview({
             linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
           ...(linkSourceRef.current ? { linkHandlers } : {}),
           answersQueries: false,
+          captureInput: input.captureInput,
+          getLocalPasteLimit: () => input.pasteMaxBytes,
+          setPasteNotice,
           getSettings: () => settingsRef.current,
           getMacOptionAsAlt: () => macOptionAsAltRef.current,
           getTerminalInput: () => terminalInputRef.current,
@@ -250,7 +270,7 @@ export function AgentTerminalPreview({
       for (const payload of pendingLivePayloads.splice(0)) {
         writeLive(payload)
       }
-      if (connection.resyncRequired) {
+      if (input.needsResync(connection)) {
         refreshAgain = false
         // Why: sustained output can overflow every capture; delay retries so recovery cannot spin two serializations per event-loop turn.
         writeReplayed('', () => {
@@ -266,6 +286,9 @@ export function AgentTerminalPreview({
         refreshAgain = false
         // Queue behind every replay write so replacement never clears a half-parsed frame.
         writeReplayed('', requestRefresh)
+      } else if (localPaint) {
+        // The marker follows the snapshot, replay, and buffered live suffix already in xterm.
+        input.afterReplay(localPaint, attempt, (done) => writeReplayed('', done), requestRefresh)
       }
       boxFit.schedule()
       gridClaim.schedule()
@@ -290,9 +313,13 @@ export function AgentTerminalPreview({
         return
       }
       refreshInFlight = true
+      const attempt = input.pause()
       // Why: a failed or absent transport must show the unavailable message, not a blank dialog.
       const connection = await previewApi
-        .connect(ptyId, { scrollbackRows: PREVIEW_SCROLLBACK_ROWS })
+        .connect(ptyId, {
+          scrollbackRows: PREVIEW_SCROLLBACK_ROWS,
+          previousGeneration: input.generation
+        })
         .catch(() => null)
       if (disposed) {
         return
@@ -308,15 +335,26 @@ export function AgentTerminalPreview({
         clearTimeout(retryTimer)
         retryTimer = null
       }
-      replayConnection(connection, replaceExisting, () => void setup(true))
+      replayConnection(connection, replaceExisting, attempt, () => void setup(true))
     }
 
     offData = previewApi.onData((payload) => {
       if (payload.ptyId !== ptyId) {
         return
       }
+      if (payload.type === 'input-paused') {
+        if (payload.generation === input.generation) {
+          input.pause()
+        }
+        return
+      }
       if (payload.type === 'resync') {
-        void setup(true)
+        if (payload.generation === input.generation) {
+          input.resetFirstPaintRefresh()
+          void setup(true)
+        } else if (refreshInFlight) {
+          input.noteEarlyResync(payload.generation)
+        }
         return
       }
       writeLive(payload)
@@ -326,6 +364,7 @@ export function AgentTerminalPreview({
 
     return () => {
       disposed = true
+      input.dispose()
       boxFit.dispose()
       if (retryTimer) {
         clearTimeout(retryTimer)
@@ -379,6 +418,7 @@ export function AgentTerminalPreview({
           onOpenSettings={onBrowserForeground ?? null}
         />
       ) : null}
+      {ptyGone ? null : <PreviewInputStatus inputState={inputState} pasteNotice={pasteNotice} />}
       {ptyGone ? (
         <div className="absolute inset-0 flex items-center justify-center px-2.5 py-8 text-center text-[11px] text-muted-foreground">
           {terminalPreviewUnavailableMessage({ ptyId })}

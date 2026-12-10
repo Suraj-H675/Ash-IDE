@@ -12,7 +12,10 @@ import { installTerminalNativeCopyGutterTrim } from '@/components/terminal-pane/
 import { isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
 import type { PreviewTerminalLinkHandlers } from '../dashboard-popout/preview-terminal-links'
 import { installPreviewTerminalCompatibility } from '../dashboard-popout/preview-terminal-compatibility'
-import { createPreviewClipboardPaster } from '../dashboard-popout/preview-terminal-paste'
+import {
+  createPreviewClipboardPaster,
+  type PreviewPasteNotice
+} from '../dashboard-popout/preview-terminal-paste'
 import { installPreviewImeBridge } from '../dashboard-popout/preview-terminal-ime-bridge'
 import { installPreviewTerminalKeyHandler } from '../dashboard-popout/preview-terminal-key-handler'
 import { installPreviewTerminalAppMenuClipboard } from '../dashboard-popout/preview-terminal-app-menu-clipboard'
@@ -27,6 +30,10 @@ export type StandaloneTerminalArgs = {
   sessionKey: string
   /** The user's keystrokes and pastes, plus xterm's replies to output when `answersQueries`. */
   sendInput: (data: string) => boolean | Promise<boolean>
+  /** Pin an existing preview generation before any asynchronous paste work. */
+  captureInput?: () => (() => boolean) | null
+  getLocalPasteLimit?: () => number | undefined
+  setPasteNotice?: (notice: PreviewPasteNotice) => void
   /** Only the session’s sole emulator answers terminal queries; mirrors leave replies to the real pane. */
   answersQueries: boolean
   getSettings: () => GlobalSettings | null
@@ -85,6 +92,9 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
   const pasteClipboardText = createPreviewClipboardPaster({
     ptyId: args.sessionKey,
     writeInput: args.sendInput,
+    captureInput: args.captureInput,
+    getLocalPasteLimit: args.getLocalPasteLimit,
+    setPasteNotice: args.setPasteNotice,
     container,
     getTerminal: () => (disposed ? null : terminal),
     getTerminalInput: args.getTerminalInput,

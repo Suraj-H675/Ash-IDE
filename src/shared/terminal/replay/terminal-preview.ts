@@ -21,8 +21,15 @@ export type TerminalPreviewConnectResult = {
   replay: TerminalPreviewReplayChunk[]
   /** Snapshot acquisition overflowed twice; refresh without blanking the existing view. */
   resyncRequired?: boolean
+  /** Local IPC only: a replacement document/stream never inherits the previous readiness. */
+  localPaint?: { generation: string; canAcknowledge: boolean; pasteMaxBytes: number }
 }
 
-export type TerminalPreviewDataPayload =
+/** Local first-paint verdict; a raced output boundary may request one fresh capture. */
+export type TerminalPreviewPaintResult = boolean | 'refresh'
+
+export type TerminalPreviewDataPayload = { generation?: string } & (
   | { type: 'data'; ptyId: string; data: string; bytes: number }
   | { type: 'resync'; ptyId: string }
+  | { type: 'input-paused'; ptyId: string }
+)

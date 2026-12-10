@@ -1,4 +1,10 @@
 import { EventEmitter } from 'node:events'
+import {
+  exerciseFramedPreviewPasteRebind,
+  exerciseLaggingPreviewSnapshot,
+  exercisePreviewPaintCatchup
+} from './pty-desktop-preview-test-cases'
+import type { TerminalPreviewConnectResult } from '../../../shared/terminal/replay/terminal-preview'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../shared/terminal/input/terminal-input'
 import type { TerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
@@ -17,6 +23,9 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RuntimeTerminalWriter } from '../../runtime/terminal/input/runtime-terminal-writer'
 import { registerTerminalPreviewHandlers } from '../terminal-preview'
 import { installPtyWriteIpcHandlers } from './ipc/write'
+import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
+import { ptySizes } from './delivery/visibility-state'
+import type { PtyIpcSession } from './session'
 import { setPtyHostBindings, type PtyIpcSurface } from './pty-host-bindings'
 import { ptyIncarnationById, ptyOwnership } from './provider/ownership-state'
 import type { PtyRendererDelivery } from './session'
@@ -40,7 +49,8 @@ vi.mock('../ui', () => ({ isTrustedUIRenderer: (sender: { id: number }) => sende
 vi.mock('./provider/registry', () => ({
   tryGetProviderForPty: () => mocks.provider,
   getLocalPtyProvider: () => mocks.provider,
-  resolvePtyExecutionHost: () => 'local'
+  resolvePtyExecutionHost: () => 'local',
+  publishColorQueryReplyColors: vi.fn()
 }))
 
 const pty = 'test-human-input'
@@ -58,7 +68,7 @@ function fakeContents(id: number) {
   })
 }
 
-async function fixture() {
+export async function fixture() {
   const runtime = new OrcaRuntimeService({
     getRepo: () => undefined,
     getRepos: () => [],
@@ -178,10 +188,31 @@ async function fixture() {
       inputKind
     })
   installPtyWriteIpcHandlers({ mainWindow, runtime })
+  installPtyResizeVisibilityIpc({ mainWindow, runtime } as PtyIpcSession)
   registerTerminalPreviewHandlers(runtime)
-  expect(await invoke('terminalPreview:connect', dashboard, { ptyId: pty })).toMatchObject({
-    snapshot: expect.anything()
-  })
+  const generations = new Map<string, string>()
+  const dashboardConnect = (
+    id: string,
+    previousGeneration?: string
+  ): Promise<TerminalPreviewConnectResult> =>
+    invoke('terminalPreview:connect', dashboard, {
+      ptyId: id,
+      opts: { previousGeneration }
+    }) as Promise<TerminalPreviewConnectResult>
+  const dashboardPaint = (id: string, generation: string, sender = dashboard) =>
+    invoke('terminalPreview:painted', sender, { ptyId: id, generation })
+  const connectAndPaint = async (id: string) => {
+    const current = await dashboardConnect(id)
+    expect(current).toMatchObject({
+      snapshot: expect.anything(),
+      localPaint: { canAcknowledge: true }
+    })
+    const generation = current.localPaint!.generation
+    expect(dashboardPaint(id, generation)).toBe(true)
+    generations.set(id, generation)
+    return generation
+  }
+  const initialGeneration = await connectAndPaint(pty)
   const bridge = {
     writeAccepted: (id: string, data: string, inputKind: TerminalInputKind, options?: object) =>
       Promise.resolve(
@@ -239,8 +270,22 @@ async function fixture() {
     setAcceptance: (accepts: typeof canAccept) => {
       canAccept = accepts
     },
-    dashboardInput: (id: string, data: string) =>
-      invoke('terminalPreview:input', dashboard, { ptyId: id, data }),
+    runtime,
+    resize: (id: string, cols: number, rows: number) => {
+      vi.spyOn(provider, 'resize').mockImplementationOnce(() => {})
+      const listener = mocks.listeners.get('pty:resize') as (event: unknown, args: unknown) => void
+      listener(event(main), { id, cols, rows })
+    },
+    dashboardConnect,
+    dashboardPaint,
+    connectAndPaint,
+    initialGeneration,
+    dashboardInput: (id: string, data: string, generation = generations.get(id)) =>
+      invoke('terminalPreview:input', dashboard, {
+        ptyId: id,
+        generation,
+        data
+      }) as Promise<boolean>,
     close: () => {
       main.emit('destroyed')
       dashboard.emit('destroyed')
@@ -255,6 +300,7 @@ afterEach(() => {
   ptyIncarnationById.clear()
   ptyIncarnations.clear()
   ptyProcesses.clear()
+  ptySizes.clear()
   mocks.handlers.clear()
   mocks.listeners.clear()
   mocks.provider = undefined
@@ -424,6 +470,8 @@ it('never sends queued input or a paste remainder on a replacement pair, even fo
     f.replacePair()
     expect(await key).toBe(false)
     expect(f.delivered.map(({ data }) => label(data))).toEqual(['whole prefix'])
+    expect(await f.dashboardInput(pty, 'cannot use old snapshot on new pair')).toBe(false)
+    await f.connectAndPaint(pty)
     expect(await f.dashboardInput(pty, 'fresh key')).toBe(true)
     expect(f.delivered.map(({ data }) => label(data))).toEqual(['whole prefix', 'fresh key'])
   } finally {
@@ -528,6 +576,7 @@ it('allows only an immediate raw key on an explicitly attached older pair with n
     await f.attachLegacy(f.provider, pty)
     f.send(pty, 'idle main key')
     expect(f.delivered).toEqual([{ id: pty, data: 'idle main key' }])
+    await f.connectAndPaint(pty)
     const dashboard = f.dashboardInput(pty, 'idle dashboard key')
     // Bytes go straight to the captured pair, before a navigation, event turn or queue could replace it.
     expect(f.delivered.at(-1)).toEqual({ id: pty, data: 'idle dashboard key' })
@@ -608,6 +657,7 @@ it('uses an established fresh in-process fallback and refuses a stale fallback p
   mocks.provider = degraded
   try {
     await degraded.spawn({ cols: 80, rows: 24 })
+    await f.connectAndPaint(pty)
     // The workbench and subscribed dashboard use the same real captured in-process endpoint.
     expect(
       await f.sendVerified(pty, 'strict fallback write', 'driving', {
@@ -642,3 +692,131 @@ it('uses an established fresh in-process fallback and refuses a stale fallback p
     f.close()
   }
 })
+
+it('refuses Dashboard input encoded by the old parser while a replacement snapshot is pending', async () => {
+  const f = await fixture()
+  let release!: (snapshot: { data: string; cols: number; rows: number; seq: number }) => void
+  vi.spyOn(f.runtime, 'serializeTerminalBuffer').mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = resolve
+    })
+  )
+  f.resize(pty, 90, 24)
+  expect(await f.dashboardInput(pty, 'before replacement connect')).toBe(false)
+  const connecting = f.dashboardConnect(pty)
+  try {
+    // DECCKM switched to application cursor mode while the replacement is being captured. The
+    // old preview would still encode Up as CSI A, not the application's expected SS3 A.
+    expect(await f.dashboardInput(pty, '\x1b[A')).toBe(false)
+    expect(await f.dashboardInput(pty, 'old bracketless paste')).toBe(false)
+    expect(f.delivered).toHaveLength(0)
+    f.runtime.onPtyData(pty, '\x1b[?1h', performance.now())
+    release({ data: '\x1b[?1h', cols: 90, rows: 24, seq: f.runtime.getPtyOutputSequence(pty) })
+    const replacement = await connecting
+    expect(replacement.localPaint?.canAcknowledge).toBe(true)
+    const generation = replacement.localPaint!.generation
+    expect(await f.dashboardInput(pty, 'before paint', generation)).toBe(false)
+    expect(f.dashboardPaint(pty, f.initialGeneration)).toBe(false)
+    expect(f.dashboardPaint(pty, generation, f.main)).toBe(false)
+    const openingFrame = f.dashboard.mainFrame
+    f.dashboard.mainFrame = { ...openingFrame }
+    expect(f.dashboardPaint(pty, generation)).toBe(false)
+    f.dashboard.mainFrame = openingFrame
+    expect(await f.dashboardInput(pty, 'stale ack did not unlock', generation)).toBe(false)
+    expect(f.dashboardPaint(pty, generation)).toBe(true)
+    expect(await f.dashboardInput(pty, 'old in-flight request')).toBe(false)
+    expect(await f.dashboardInput(pty, '\x1bOA', generation)).toBe(true)
+    expect(f.delivered).toEqual([{ id: pty, data: '\x1bOA' }])
+  } finally {
+    release({ data: '', cols: 90, rows: 24, seq: 1 })
+    await connecting
+    f.close()
+  }
+})
+
+it.each(['contiguous', 'gap', 'overflow'] as const)(
+  'issues paint readiness only for a contiguous captured suffix (%s)',
+  async (mode) => {
+    const f = await fixture()
+    const snapshot = { data: 'known frame', cols: 80, rows: 24, seq: 10 }
+    let append!: (data: string, meta: { seq: number; rawLength: number }) => void
+    vi.spyOn(f.runtime, 'subscribeToTerminalData').mockImplementationOnce((_id, listener) => {
+      append = listener
+      return () => {}
+    })
+    const snapshots = vi.spyOn(f.runtime, 'serializeTerminalBuffer')
+    vi.spyOn(f.runtime, 'getPtyOutputSequence').mockReturnValue(
+      mode === 'overflow' ? 10 : (mode === 'contiguous' ? 10 : 11) + '\x1b[?1h'.length
+    )
+    if (mode === 'overflow') {
+      snapshots.mockImplementation(async () => {
+        const flood = 'z'.repeat(257 * 1024)
+        append(flood, { seq: 10 + flood.length, rawLength: flood.length })
+        return snapshot
+      })
+    } else {
+      snapshots.mockImplementationOnce(async () => {
+        const data = '\x1b[?1h'
+        append(data, {
+          seq: (mode === 'contiguous' ? 10 : 11) + data.length,
+          rawLength: data.length
+        })
+        return snapshot
+      })
+    }
+    try {
+      const result = await f.dashboardConnect(pty)
+      const generation = result.localPaint!.generation
+      expect(result.localPaint!.canAcknowledge).toBe(mode === 'contiguous')
+      expect(result.resyncRequired).toBe(mode === 'overflow' ? true : undefined)
+      expect(await f.dashboardInput(pty, 'premature key', generation)).toBe(false)
+      expect(f.dashboardPaint(pty, generation)).toBe(mode === 'contiguous')
+      expect(await f.dashboardInput(pty, 'paint verified key', generation)).toBe(
+        mode === 'contiguous'
+      )
+    } finally {
+      f.close()
+    }
+  }
+)
+
+it('pauses a live preview on overflow even while its old renderer still owes output credit', async () => {
+  const f = await fixture()
+  let append!: (data: string, meta: { seq: number; rawLength: number }) => void
+  vi.spyOn(f.runtime, 'subscribeToTerminalData').mockImplementationOnce((_id, listener) => {
+    append = listener
+    return () => {}
+  })
+  try {
+    const generation = await f.connectAndPaint(pty)
+    expect(await f.dashboardInput(pty, 'before any gap')).toBe(true)
+    const flood = 'z'.repeat(900 * 1024)
+    append(flood, { seq: flood.length, rawLength: flood.length })
+    expect(f.dashboard.send).toHaveBeenCalledWith('terminalPreview:data', {
+      type: 'input-paused',
+      ptyId: pty,
+      generation
+    })
+    expect(f.dashboard.send).not.toHaveBeenCalledWith('terminalPreview:data', {
+      type: 'resync',
+      ptyId: pty,
+      generation
+    })
+    expect(await f.dashboardInput(pty, 'cannot encode input through overflow')).toBe(false)
+    expect(f.dashboardPaint(pty, generation)).toBe(false)
+    expect(f.delivered).toEqual([{ id: pty, data: 'before any gap' }])
+  } finally {
+    f.close()
+  }
+})
+
+it('rejects a snapshot missing output from before subscribe', async () =>
+  exerciseLaggingPreviewSnapshot(await fixture(), pty))
+
+it.each(['same-view', 'wrong-generation', 'unframed-payload', 'before-first-write'] as const)(
+  'finishes only an already-started framed paste across an exact rendering rebind (%s)',
+  async (scenario) => exerciseFramedPreviewPasteRebind(await fixture(), pty, paste, scenario)
+)
+
+it('does not unlock the first paint if a host mode change arrived after snapshot completion', async () =>
+  exercisePreviewPaintCatchup(await fixture(), pty))

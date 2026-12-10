@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import type { LocalPreviewInputReadiness } from './terminal-preview-input-readiness'
 import { iterateTerminalInputChunks } from '../../shared/terminal/input/terminal-input'
 import type {
   TerminalPreviewDataPayload,
@@ -66,11 +67,16 @@ export class TerminalPreviewOutputStream {
     readonly contents: WebContents,
     readonly ptyId: string,
     private readonly releaseRawView: () => void,
-    private readonly onDispose: (stream: TerminalPreviewOutputStream) => void
+    private readonly onDispose: (stream: TerminalPreviewOutputStream) => void,
+    readonly inputReadiness?: LocalPreviewInputReadiness
   ) {}
 
   get disposed(): boolean {
     return this.isDisposed
+  }
+
+  get requiresReconnect(): boolean {
+    return this.resyncPending || this.awaitingReconnect
   }
 
   setDataSubscription(unsubscribe: () => void): void {
@@ -82,6 +88,7 @@ export class TerminalPreviewOutputStream {
       return
     }
     this.isDisposed = true
+    this.inputReadiness?.pause()
     if (this.batchTimer) {
       clearTimeout(this.batchTimer)
       this.batchTimer = null
@@ -112,22 +119,50 @@ export class TerminalPreviewOutputStream {
     return true
   }
 
-  completeSnapshot(snapshotSeq?: number): TerminalPreviewReplayChunk[] {
+  completeSnapshot(snapshotSeq?: number, currentSequence?: number) {
     const replay: TerminalPreviewReplayChunk[] = []
-    this.initialPending.forEach((output) => {
+    let cursor = snapshotSeq
+    let contiguous = cursor !== undefined && Number.isSafeInteger(cursor) && cursor >= 0
+    for (const output of this.initialPending) {
       const uncovered = outputAfterSnapshotSeq(output, snapshotSeq)
-      if (uncovered && uncovered.data.length > 0) {
+      if (!uncovered) {
+        continue
+      }
+      const { seq, rawLength } = output.meta ?? {}
+      if (
+        uncovered.mode !== 'live' ||
+        seq === undefined ||
+        !Number.isSafeInteger(seq) ||
+        rawLength === undefined ||
+        !Number.isSafeInteger(rawLength) ||
+        rawLength <= 0 ||
+        seq < rawLength ||
+        cursor === undefined ||
+        seq <= cursor ||
+        // Only the first suffix may straddle the snapshot's already-parsed cursor.
+        (cursor === snapshotSeq ? seq - rawLength > cursor : seq - rawLength !== cursor)
+      ) {
+        contiguous = false
+      }
+      cursor = seq
+      if (uncovered.data.length > 0) {
         replay.push(uncovered)
       }
-    })
+    }
     this.initialPending = []
     this.initialPendingBytes = 0
     this.bufferingSnapshot = false
-    return replay
+    // A gap before subscription produces no callbacks. The covered suffix must end at Main's
+    // cursor; a snapshot ahead of it could also replay the same mode changes on later delivery.
+    const localPaint = this.inputReadiness?.offerPaint(
+      contiguous && cursor === currentSequence && !this.requiresReconnect ? cursor : undefined
+    )
+    return { replay, ...(localPaint ? { localPaint } : {}) }
   }
 
   // Grid changes invalidate buffered parsing; resync from a snapshot at the new width.
   requestResync(): void {
+    this.inputReadiness?.pause()
     if (this.isDisposed || this.awaitingReconnect || this.resyncPending) {
       return
     }
@@ -140,10 +175,14 @@ export class TerminalPreviewOutputStream {
     this.pendingBatches = []
     this.pendingBatchBytes = 0
     this.resyncPending = true
+    if (this.inputReadiness && !this.bufferingSnapshot) {
+      this.send({ type: 'input-paused', ptyId: this.ptyId })
+    }
     this.maybeDrain()
   }
 
   pauseForReconnect(): void {
+    this.inputReadiness?.pause()
     if (this.batchTimer) {
       clearTimeout(this.batchTimer)
       this.batchTimer = null
@@ -164,12 +203,20 @@ export class TerminalPreviewOutputStream {
   }
 
   private send(payload: TerminalPreviewDataPayload): boolean {
-    if (this.isDisposed || this.contents.isDestroyed()) {
+    if (
+      this.isDisposed ||
+      this.contents.isDestroyed() ||
+      this.inputReadiness?.matches(this.contents.mainFrame, this.inputReadiness.generation) ===
+        false
+    ) {
       this.dispose()
       return false
     }
     try {
-      this.contents.send('terminalPreview:data', payload)
+      this.contents.send(
+        'terminalPreview:data',
+        this.inputReadiness ? { ...payload, generation: this.inputReadiness.generation } : payload
+      )
       return true
     } catch {
       this.dispose()
@@ -219,9 +266,7 @@ export class TerminalPreviewOutputStream {
     this.pendingBatchBytes += bytes
     if (this.pendingBatchBytes > OUTPUT_PENDING_MAX_BYTES) {
       // Bound stuck-renderer memory by reconnecting from a fresh snapshot.
-      this.pendingBatches = []
-      this.pendingBatchBytes = 0
-      this.resyncPending = true
+      this.requestResync()
     }
   }
 
