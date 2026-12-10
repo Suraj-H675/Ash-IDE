@@ -20701,6 +20701,8 @@
       }
     },
     "terminalPane": {
+      "openLiveView": "Open read-only live view",
+      "liveViewUnavailable": "The read-only live view needs a supported local terminal and no other open live view.",
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",

@@ -187,6 +187,18 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     return this.routeIncarnations.has(sessionId) ? this.routes.get(sessionId) : undefined
   }
 
+  async getAttachedLiveScreen(id: string, incarnationId: string, attachmentId?: string) {
+    // Never guess the active route, discover an owner or attach for a mirror.
+    const route = this.getVerifiedRoute(id)
+    if (!route || this.getRouteIncarnation(id) !== incarnationId) {
+      return null
+    }
+    const frame = (await route.getAttachedLiveScreen?.(id, incarnationId, attachmentId)) ?? null
+    return this.getVerifiedRoute(id) === route && this.getRouteIncarnation(id) === incarnationId
+      ? frame
+      : null
+  }
+
   private setRoute(sessionId: string, provider: T, incarnationId?: string): void {
     this.routes.set(sessionId, provider)
     this.routeIncarnations.set(sessionId, incarnationId)

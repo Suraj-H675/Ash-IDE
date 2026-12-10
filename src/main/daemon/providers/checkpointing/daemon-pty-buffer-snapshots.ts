@@ -5,10 +5,25 @@ import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../sessions/daemon-session-scrollback-window'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type { BoundTerminalMirrorScreen } from '../../../../shared/terminal/replay/terminal-mirror'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
 export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
+  async getAttachedLiveScreen(id: string, incarnationId: string, attachmentId?: string) {
+    try {
+      const result = await this.client.request<{ frame?: BoundTerminalMirrorScreen | null }>(
+        'getAttachedLiveScreen',
+        { sessionId: id, incarnationId, attachmentId },
+        2_000
+      )
+      return result.frame ?? null
+    } catch {
+      // A preserved daemon without this exact read path cannot be used as a mirror source.
+      return null
+    }
+  }
+
   async getBufferSnapshot(
     id: string,
     opts: { scrollbackRows?: number } = {}

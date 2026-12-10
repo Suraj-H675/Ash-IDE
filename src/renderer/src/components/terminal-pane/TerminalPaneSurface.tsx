@@ -11,6 +11,7 @@ import TerminalContextMenu from './TerminalContextMenu'
 import TerminalPaneHeaderOverlay from './TerminalPaneHeaderOverlay'
 import { isPaneOwnerRecoveryError, TerminalErrorToast } from './TerminalErrorToast'
 import { openTerminalBesideTab } from './open-terminal-beside-tab'
+import { mirrorAction } from './terminal-mirror-menu-action'
 import { AgentLaunchPaneNoticePortal } from './AgentLaunchPaneNotice'
 import { TerminalSessionStateSaveFailureDialog } from './TerminalSessionStateSaveFailureDialog'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -52,8 +53,6 @@ export function TerminalPaneSurface({
     beginPaneDragFromHeader,
     closeTerminalLinkActions,
     contextMenu,
-    contextMenuCanContinueInNewSession,
-    contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
     daemonActions,
@@ -294,10 +293,10 @@ export function TerminalPaneSurface({
         onClosePane={contextMenu.onClosePane}
         onClearScreen={contextMenu.onClearScreen}
         onResetTerminal={contextMenu.onResetTerminal}
-        canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
+        canContinueAgentSessionInNewSession={controller.contextMenuCanContinueInNewSession}
         onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
         onForkAgentSession={() => void contextMenu.onForkAgentSession()}
-        canToggleNativeChat={contextMenuCanToggleChat}
+        canToggleNativeChat={controller.contextMenuCanToggleChat}
         isNativeChatView={contextMenuIsChatView}
         onToggleNativeChat={handleContextMenuToggleNativeChat}
         onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
@@ -316,6 +315,7 @@ export function TerminalPaneSurface({
         onClearPaneTitle={contextMenu.onClearPaneTitle}
         canClearPaneTitle={menuPaneHasCustomTitle}
         onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
+        onOpenTerminalMirror={mirrorAction(tabId, contextMenu.menuPane, paneTransportsRef.current)}
         onCopyPaneId={contextMenu.onCopyPaneId}
         canCopyAgentSessionId={menuAgentSessionId !== null}
         onCopyAgentSessionId={() => void contextMenu.onCopyAgentSessionId()}

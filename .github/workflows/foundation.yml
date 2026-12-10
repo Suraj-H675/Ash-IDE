@@ -117,6 +117,10 @@ jobs:
             src/main/persistence/loading-store/terminal-membership-fence.test.ts \
             src/main/runtime/terminal/view/runtime-terminal-view-subscribers.test.ts \
             src/main/daemon/server/testing/ash-attached-snapshot-epoch.test.ts \
+            src/main/daemon/server/testing/daemon-attached-live-screen.test.ts \
+            src/main/ipc/terminal-mirror-feed.test.ts \
+            src/main/ipc/pty/ipc/terminal-mirror-resize.test.ts \
+            src/renderer/src/terminal-mirror-terminal.test.ts \
             src/main/daemon/terminal-host/testing/ash-bound-settled-snapshot.test.ts \
             src/main/providers/local-pty/local-pty-provider-spawn-session.test.ts \
             src/main/runtime/rpc/methods/terminal-daemon-stop.test.ts \
@@ -182,6 +186,8 @@ jobs:
             src/main/ipc/ash-excluded-skill-cloud-handlers.test.ts \
             src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
             src/main/ipc/ash-updater-status.test.ts \
+            src/main/ipc/terminal-mirror.test.ts \
+            src/preload/terminal-mirror.test.ts \
             src/preload/api/updater-bridge.test.ts \
             src/main/updater/linux-package/ash-appimage-runtime-identity.test.ts \
             src/cli/handlers/profile-state-recovery-admission.test.ts \

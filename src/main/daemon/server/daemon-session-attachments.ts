@@ -1,4 +1,5 @@
 import type { Socket } from 'node:net'
+import { randomUUID } from 'node:crypto'
 import type { SnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
@@ -13,6 +14,7 @@ export class DaemonSessionAttachments {
     {
       ownsControl: SnapshotPair['ownsControl']
       incarnationId: string
+      attachmentId: string
       reader: NonNullable<ReturnType<TerminalHost['captureBoundSettledSnapshot']>>
     }
   >()
@@ -39,7 +41,12 @@ export class DaemonSessionAttachments {
         isCurrent: () => this.tokenBySessionId.get(sessionId) === token && isCurrent()
       })
       if (reader) {
-        this.snapshotOwners.set(sessionId, { incarnationId, ownsControl, reader })
+        this.snapshotOwners.set(sessionId, {
+          incarnationId,
+          ownsControl,
+          reader,
+          attachmentId: randomUUID()
+        })
       }
     }
   }
@@ -51,8 +58,15 @@ export class DaemonSessionAttachments {
       owner.incarnationId === incarnationId &&
       owner.ownsControl(requestSocket) &&
       owner.reader.isCurrent()
-      ? owner.reader
+      ? { ...owner.reader, attachmentId: owner.attachmentId }
       : null
+  }
+
+  /** Only a verified original viewer may be reused; this neither installs nor transfers one. */
+  currentViewerForStableRestore(sessionId: string, incarnationId: string, requestSocket: Socket) {
+    const reader = this.boundSnapshotReader(sessionId, incarnationId, requestSocket)
+    const token = this.tokenBySessionId.get(sessionId)
+    return reader && token ? { token, isCurrent: reader.isCurrent } : null
   }
 
   clientIdForSession(sessionId: string): string | undefined {

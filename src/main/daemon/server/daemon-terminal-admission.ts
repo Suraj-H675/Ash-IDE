@@ -29,6 +29,7 @@ import {
 } from '../../../shared/agent-session/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
+import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -84,6 +85,24 @@ export class DaemonTerminalAdmission {
     const pair = captureSnapshotPair(this.options.connections, clientId, requestSocket)
     const payload = request.payload
     const attachOnly = payload.attachOnly === true
+    const incarnationId = payload.stableRestoreIncarnationId
+    const stableRestore =
+      attachOnly &&
+      !payload.agentSessionEnsure &&
+      payload.historySeed === undefined &&
+      payload.historySeedTransferId === undefined &&
+      isPtyIncarnationId(incarnationId)
+        ? {
+            incarnationId,
+            viewer: requestSocket
+              ? this.options.attachments.currentViewerForStableRestore(
+                  payload.sessionId,
+                  incarnationId,
+                  requestSocket
+                )
+              : null
+          }
+        : undefined
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
       throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
@@ -128,6 +147,7 @@ export class DaemonTerminalAdmission {
         command: payload.command,
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
+        ...(stableRestore ? { stableRestore } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,
         terminalShellArgs: payload.terminalShellArgs,
@@ -161,20 +181,27 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    const reusedViewer =
+      stableRestore?.viewer?.token === result.attachToken ? stableRestore.viewer : null
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
-      client.streamSocket === null
+      client.streamSocket === null ||
+      (reusedViewer && !reusedViewer.isCurrent())
     ) {
-      this.options.host.detach(routedSessionId, result.attachToken)
+      if (!reusedViewer) {
+        this.options.host.detach(routedSessionId, result.attachToken)
+      }
       throw new TerminalAttachCanceledError(routedSessionId)
     }
-    this.options.attachments.attach(
-      routedSessionId,
-      clientId,
-      result.attachToken,
-      pair && { pair, incarnationId: result.incarnationId }
-    )
+    if (!reusedViewer) {
+      this.options.attachments.attach(
+        routedSessionId,
+        clientId,
+        result.attachToken,
+        pair && { pair, incarnationId: result.incarnationId }
+      )
+    }
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {

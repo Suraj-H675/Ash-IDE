@@ -8,6 +8,11 @@ import type { SpawnIntent } from '../../../shared/host-spawn-admission'
 import type { CreateOrAttachOptions, CreateOrAttachResult } from './terminal-host-create-contract'
 
 export type InternalCreateOrAttachOptions = CreateOrAttachOptions & {
+  /** Set by daemon admission only for an authoritative, non-mutating stable-pane restore. */
+  stableRestore?: {
+    incarnationId: string
+    viewer: { token: symbol; isCurrent: () => boolean } | null
+  }
   agentSessionGeneration?: string
   /** Request identity for the fork gate; absent for in-process callers. */
   spawnAdmission?: { clientId: string; declaredIntent: SpawnIntent | null; deadlineAt: number }

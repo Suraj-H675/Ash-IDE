@@ -20,6 +20,7 @@ import type { PtyProcessInfo } from './pty-process-info'
 import type { TerminalExitCause } from '../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalOwner } from '../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { WriteSettlement } from '../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { BoundTerminalMirrorScreen } from '../../shared/terminal/replay/terminal-mirror'
 
 export type {
   PtyBackgroundStreamEvent,
@@ -178,6 +179,12 @@ export type IPtyProvider = {
   ) => Promise<PtyProviderBufferSnapshot | null>
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean
+  /** Current screen for exactly this already-attached local incarnation; never attach or read history. */
+  getAttachedLiveScreen?: (
+    id: string,
+    incarnationId: PtyIncarnationId,
+    attachmentId?: string
+  ) => Promise<BoundTerminalMirrorScreen | null>
   /** Applied size readback detects dropped/clamped remote resize requests.
    * Null means unconfirmed: callers re-forward once; providers without an authoritative source may omit this. */
   getAppliedSize?: (id: string) => Promise<{ cols: number; rows: number } | null>

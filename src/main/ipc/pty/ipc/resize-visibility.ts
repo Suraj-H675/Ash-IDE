@@ -32,6 +32,7 @@ import { isMainWindowPtyIpcEvent } from './write-input'
 import { acknowledgePaintedColdRestore } from './painted-cold-restore-ack'
 import type { PaintedRestoreAck } from '../../../../shared/painted-restore-ack'
 import type { PtyIpcSession } from '../session'
+import { publishAcceptedLocalPtyResize } from '../delivery/local-pty-resize-observer'
 
 export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
@@ -64,6 +65,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     }
     ptySizes.set(args.id, { cols: args.cols, rows: args.rows })
     runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
+    publishAcceptedLocalPtyResize(args.id, provider)
   })
 
   // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked (docs/mobile-fit-hold.md).

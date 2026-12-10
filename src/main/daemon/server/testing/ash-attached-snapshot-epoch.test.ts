@@ -8,6 +8,8 @@ import type { DaemonClientConnections } from '../daemon-client-connections'
 import type { DaemonSessionAttachments } from '../daemon-session-attachments'
 import { DaemonServer } from '../daemon-server'
 import { DaemonEndpointLifecycle } from '../../endpoint/publication/daemon-endpoint-lifecycle'
+import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
+import { attemptStablePaneAttach } from '../../../ipc/pty/pane/stable-pane-attach'
 
 const fixtureToken = 'synthetic-not-an-endpoint'
 vi.mock('../daemon-client-connections', async (original) => {
@@ -27,6 +29,7 @@ vi.mock('../../admission/daemon-automatic-work-guard', () => ({
 
 class Wire extends EventEmitter {
   destroyed = false
+  readonly events: unknown[] = []
   private next = 0
   private readonly pending = new Map<string, (value: unknown) => void>()
   setKeepAlive() {}
@@ -37,8 +40,11 @@ class Wire extends EventEmitter {
     this.emit('data', Buffer.from(`${JSON.stringify(value)}\n`))
   }
   write(bytes: string, done?: () => void): boolean {
-    const reply: { id?: string; ok?: boolean; payload?: unknown; error?: string } =
+    const reply: { type?: string; id?: string; ok?: boolean; payload?: unknown; error?: string } =
       JSON.parse(bytes)
+    if (reply.type === 'event') {
+      this.events.push(reply)
+    }
     const resolve = reply.id ? this.pending.get(reply.id) : undefined
     if (resolve && reply.id) {
       this.pending.delete(reply.id)
@@ -118,7 +124,192 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function readLiveScreen(control: Wire, incarnationId: string, attachmentId?: string) {
+  return control.request('getAttachedLiveScreen', {
+    sessionId: 'pane',
+    incarnationId,
+    attachmentId
+  })
+}
+
+function stableAttach(control: Wire, incarnationId: string) {
+  return control.request('createOrAttach', {
+    sessionId: 'pane',
+    cols: 80,
+    rows: 24,
+    attachOnly: true,
+    stableRestoreIncarnationId: incarnationId
+  })
+}
+
 describe('daemon-local attached snapshot eligibility', () => {
+  it('keeps one attachment and restores the primary snapshot via the real stable-pane remount path', async () => {
+    const f = fixture()
+    try {
+      const a = f.hello('A', 'control')
+      const mainStream = f.hello('A', 'stream')
+      const id = await f.attach(a)
+      const original = f.attachments.boundSnapshotReader('pane', id, a.socket)
+      expect(original).not.toBeNull()
+      f.child._simulateData('surviving terminal')
+      expect(await readLiveScreen(a, id, original?.attachmentId)).toMatchObject({
+        frame: {
+          attachmentId: original?.attachmentId,
+          screen: { data: expect.stringContaining('surviving terminal') }
+        }
+      })
+
+      const adapter = new DaemonPtyAdapter({
+        socketPath: 'unused',
+        tokenPath: 'unused',
+        protocolVersion: 55
+      })
+      // Production provider and desktop reattach helper; replace only their OS transport with Wire.
+      const mockedTransport = adapter as unknown as {
+        ensureConnected: () => Promise<void>
+        client: { request: (type: string, payload: unknown) => Promise<unknown> }
+      }
+      vi.spyOn(mockedTransport, 'ensureConnected').mockResolvedValue(undefined)
+      const rpc = vi
+        .spyOn(mockedTransport.client, 'request')
+        .mockImplementation((type, payload) => a.request(type, payload))
+      f.host.pauseProducer('pane')
+      const restore = await attemptStablePaneAttach({
+        provider: adapter,
+        runtime: undefined,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { ptyId: 'pane', tabId: 'tab', leafId: 'leaf', runtimeIncarnationId: id }
+      })
+      expect(rpc).toHaveBeenCalledWith(
+        'createOrAttach',
+        expect.objectContaining({
+          attachOnly: true,
+          stableRestoreIncarnationId: id
+        })
+      )
+      expect(restore).toMatchObject({
+        attached: {
+          result: {
+            id: 'pane',
+            incarnationId: id,
+            isReattach: true,
+            pid: f.child.pid,
+            snapshot: expect.stringContaining('surviving terminal')
+          }
+        }
+      })
+      expect(f.child.resume).toHaveBeenCalledOnce()
+      expect(original?.isCurrent()).toBe(true)
+      f.child._simulateData(' plus new output')
+      await vi.waitFor(() =>
+        expect(mainStream.events).toContainEqual(
+          expect.objectContaining({
+            event: 'data',
+            sessionId: 'pane',
+            payload: expect.objectContaining({ data: expect.stringContaining('plus new output') })
+          })
+        )
+      )
+      await a.request('write', { sessionId: 'pane', data: 'primary input' })
+      expect(f.child.write).toHaveBeenCalledExactlyOnceWith('primary input')
+      expect(await readLiveScreen(a, id, original?.attachmentId)).toMatchObject({
+        frame: {
+          attachmentId: original?.attachmentId,
+          screen: { data: expect.stringContaining('plus new output') }
+        }
+      })
+      expect(f.spawn).toHaveBeenCalledOnce()
+    } finally {
+      await f.close()
+    }
+  })
+
+  it('never reuses a grant for a different or replaced pair, or without authoritative stable restore', async () => {
+    const f = fixture()
+    try {
+      const a = f.hello('A', 'control')
+      f.hello('A', 'stream')
+      const id = await f.attach(a)
+      const first = f.attachments.boundSnapshotReader('pane', id, a.socket)
+      expect(first).not.toBeNull()
+      await f.attach(a, true)
+      expect(first?.isCurrent()).toBe(false)
+      const second = f.attachments.boundSnapshotReader('pane', id, a.socket)
+      const b = f.hello('B', 'control')
+      f.hello('B', 'stream')
+      await stableAttach(b, id)
+      expect(second?.isCurrent()).toBe(false)
+      expect(await readLiveScreen(b, id, second?.attachmentId)).toEqual({ frame: null })
+      const third = f.attachments.boundSnapshotReader('pane', id, b.socket)
+      expect(third).not.toBeNull()
+      f.hello('B', 'stream')
+      await stableAttach(b, id)
+      expect(third?.isCurrent()).toBe(false)
+      expect(await readLiveScreen(b, id, third?.attachmentId)).toEqual({ frame: null })
+      const fourth = f.attachments.boundSnapshotReader('pane', id, b.socket)
+      expect(fourth).not.toBeNull()
+      // A non-attach-only request must keep its original rotation semantics even if this flag appears.
+      await b.request('createOrAttach', {
+        sessionId: 'pane',
+        cols: 80,
+        rows: 24,
+        attachOnly: false,
+        stableRestoreIncarnationId: id
+      })
+      expect(fourth?.isCurrent()).toBe(false)
+      expect(await readLiveScreen(b, id, fourth?.attachmentId)).toEqual({ frame: null })
+      expect(f.spawn).toHaveBeenCalledOnce()
+    } finally {
+      await f.close()
+    }
+  })
+
+  it('does not attach a replacement process when the stable restore has stale incarnation evidence', async () => {
+    const f = fixture()
+    try {
+      const a = f.hello('A', 'control')
+      f.hello('A', 'stream')
+      const old = await f.attach(a)
+      const oldReader = f.attachments.boundSnapshotReader('pane', old, a.socket)
+      f.child._simulateExit(0)
+      f.spawn.mockResolvedValueOnce(createMockSubprocess())
+      const current = await f.attach(a)
+      expect(current).not.toBe(old)
+      const reader = f.attachments.boundSnapshotReader('pane', current, a.socket)
+      await expect(stableAttach(a, old)).rejects.toThrow('Attach canceled')
+      expect(oldReader?.isCurrent()).toBe(false)
+      expect(reader?.isCurrent()).toBe(true)
+      expect(f.spawn).toHaveBeenCalledTimes(2)
+    } finally {
+      await f.close()
+    }
+  })
+
+  it('cancellation during the reattach snapshot leaves the original stream and grant untouched', async () => {
+    const f = fixture()
+    try {
+      const a = f.hello('A', 'control')
+      f.hello('A', 'stream')
+      const id = await f.attach(a)
+      const reader = f.attachments.boundSnapshotReader('pane', id, a.socket)
+      const serialize = Session.prototype.getSnapshot
+      let cancellation: Promise<unknown> | undefined
+      vi.spyOn(Session.prototype, 'getSnapshot').mockImplementationOnce(function (
+        this: Session,
+        opts
+      ) {
+        cancellation = a.request('cancelCreateOrAttach', { sessionId: 'pane' })
+        return serialize.call(this, opts)
+      })
+      await expect(stableAttach(a, id)).rejects.toThrow('Attach canceled')
+      await expect(cancellation).resolves.toEqual({ canceled: true })
+      expect(reader?.isCurrent()).toBe(true)
+      expect(f.spawn).toHaveBeenCalledOnce()
+    } finally {
+      await f.close()
+    }
+  })
+
   it('issues only to the actual attached pair and retires its reader on a genuine same-process reattach', async () => {
     const f = fixture()
     try {

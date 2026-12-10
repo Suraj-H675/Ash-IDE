@@ -217,6 +217,9 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.adapterFor(id).canProvideAuthoritativeBufferSnapshot(id)
   }
 
+  getAttachedLiveScreen: NonNullable<IPtyProvider['getAttachedLiveScreen']> = (...args) =>
+    this.ownerResolver.getAttachedLiveScreen(...args)
+
   async clearBuffer(id: string): Promise<void> {
     await this.adapterFor(id).clearBuffer(id)
   }

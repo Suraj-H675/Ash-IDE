@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Ash IDE · Read-only live terminal</title>
+  </head>
+  <body>
+    <header>
+      <h1>Live terminal</h1>
+      <span>Read-only</span>
+    </header>
+    <p id="status" role="status">Connecting to the existing terminal…</p>
+    <main id="screen" aria-label="Live terminal screen" hidden></main>
+    <script type="module" src="/src/terminal-mirror.ts"></script>
+  </body>
+</html>

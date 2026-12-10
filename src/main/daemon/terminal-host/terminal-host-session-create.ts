@@ -60,15 +60,39 @@ export async function createOrAttachTerminalSession(
   // Checkpoint readers that require settled ownership use getSettledSnapshot.
   if (existing && existing.isAlive && !existing.isTerminating) {
     deps.assertCreateAllowed()
+    const restore = opts.stableRestore
+    if (restore && (restore.incarnationId !== existing.incarnationId || !opts.attachOnly)) {
+      throw new TerminalAttachCanceledError(opts.sessionId)
+    }
     const attachedSession = existing
     opts.onPhysicalOwner?.(
       attachedSession.physicalCompletion,
       terminalSessionExitCode(attachedSession)
     )
     const snapshot = existing.getSnapshot()
-    existing.detachAllClients()
-    const token = existing.attachClient(opts.streamClient)
-    attachSessionInputViewer(existing, opts.streamClient)
+    if (restore) {
+      deps.assertCreateAllowed()
+      if (
+        deps.sessions.get(opts.sessionId) !== existing ||
+        !existing.isAlive ||
+        existing.isTerminating
+      ) {
+        throw new TerminalAttachCanceledError(opts.sessionId)
+      }
+    }
+    let token: symbol
+    if (restore?.viewer) {
+      if (!restore.viewer.isCurrent() || !existing.hasViewerToken(restore.viewer.token)) {
+        throw new TerminalAttachCanceledError(opts.sessionId)
+      }
+      token = restore.viewer.token
+      // This remount clears old renderer-induced pauses, but the same stream keeps its own backpressure.
+      existing.resumeProducer()
+    } else {
+      existing.detachAllClients()
+      token = existing.attachClient(opts.streamClient)
+      attachSessionInputViewer(existing, opts.streamClient)
+    }
     return {
       isNew: false,
       snapshot,

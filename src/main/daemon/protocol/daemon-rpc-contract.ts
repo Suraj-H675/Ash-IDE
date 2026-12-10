@@ -45,6 +45,8 @@ export type CreateOrAttachRequest = {
     launchAgent?: TuiAgent
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
+    /** Main's authoritative stable-pane restore may reuse only this exact current attachment. */
+    stableRestoreIncarnationId?: string
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
@@ -257,6 +259,11 @@ export type DaemonRequest =
   | AsyncIoHealthRequest
   | FullDiskAccessStatusRequest
   | GetSnapshotRequest
+  | {
+      id: string
+      type: 'getAttachedLiveScreen'
+      payload: { sessionId: string; incarnationId: string; attachmentId?: string }
+    }
   | GetSizeRequest
   | TakePendingOutputRequest
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest

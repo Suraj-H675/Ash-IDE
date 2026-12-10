@@ -83,6 +83,7 @@ type TerminalContextMenuProps = {
   onClearPaneTitle: () => void
   canClearPaneTitle: boolean
   onCopyTerminalId: () => void
+  onOpenTerminalMirror?: (() => Promise<void>) | null
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
   onCopyAgentSessionId: () => void
@@ -175,6 +176,7 @@ function TerminalContextMenuItems({
   onClearPaneTitle,
   canClearPaneTitle,
   onCopyTerminalId,
+  onOpenTerminalMirror,
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId
@@ -206,6 +208,12 @@ function TerminalContextMenuItems({
         {translate('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}
         <DropdownMenuShortcut>{shortcuts.copy}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      {onOpenTerminalMirror ? (
+        <DropdownMenuItem onSelect={() => void onOpenTerminalMirror()}>
+          <SquareTerminal />
+          {translate('components.terminalPane.openLiveView', 'Open read-only live view')}
+        </DropdownMenuItem>
+      ) : null}
       {addToChat ? (
         <AddToChatSubmenu {...addToChat} launchSource="terminal_context_menu" />
       ) : (

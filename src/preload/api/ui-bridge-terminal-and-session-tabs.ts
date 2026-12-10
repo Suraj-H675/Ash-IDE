@@ -30,6 +30,8 @@ import type {
 import type { PreloadApi } from '../api-types'
 
 export const uiTerminalAndSessionTabsApi = {
+  openTerminalMirror: (paneKey: string, expectedPtyId: string): Promise<boolean> =>
+    ipcRenderer.invoke('terminalMirror:open', paneKey, expectedPtyId),
   onCreateTerminal: (
     callback: (data: {
       requestId?: string

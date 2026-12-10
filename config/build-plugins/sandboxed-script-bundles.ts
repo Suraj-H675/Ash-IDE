@@ -12,7 +12,8 @@ type BundledScript = { code: string; moduleIds: string[] }
 const GUEST_PRELOADS = [
   { entry: 'src/preload/browser-extension-preload.ts', fileName: 'browser-extension-preload.js' },
   { entry: 'src/preload/browser-guest.ts', fileName: 'browser-guest-preload.js' },
-  { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' }
+  { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' },
+  { entry: 'src/preload/terminal-mirror.ts', fileName: 'terminal-mirror-preload.js' }
 ]
 
 const WORKER_SHIM = {
