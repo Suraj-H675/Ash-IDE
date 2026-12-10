@@ -3053,7 +3053,7 @@
     },
     {
       "path": "config/electron-builder.config.cjs",
-      "sha256": "25146cb30e75b5239d3fe9d798ba82e8072e921488b7648c41cf4ff0adb5fb36",
+      "sha256": "9d190acd9a5c864e1fc7fa12085634f0b5777fc3339f963d5fdd25b9ed5bfd9b",
       "reason": "Ash M8 EX-03: retire application-plugin build inputs and verify the retired executable and resource paths stay out of Ash packages. Ash M8 PK-05 preflight: generate a bounded Linux package input-identity claim from captured app.asar and compiled CLI bytes; the claim does not verify a candidate AppImage payload."
     },
     {
