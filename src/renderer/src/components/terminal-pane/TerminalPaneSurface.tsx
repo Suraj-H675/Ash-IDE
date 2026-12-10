@@ -11,7 +11,7 @@ import TerminalContextMenu from './TerminalContextMenu'
 import TerminalPaneHeaderOverlay from './TerminalPaneHeaderOverlay'
 import { isPaneOwnerRecoveryError, TerminalErrorToast } from './TerminalErrorToast'
 import { openTerminalBesideTab } from './open-terminal-beside-tab'
-import { mirrorAction } from './terminal-mirror-menu-action'
+import { terminalViewActions } from './terminal-mirror-menu-action'
 import { AgentLaunchPaneNoticePortal } from './AgentLaunchPaneNotice'
 import { TerminalSessionStateSaveFailureDialog } from './TerminalSessionStateSaveFailureDialog'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -315,7 +315,7 @@ export function TerminalPaneSurface({
         onClearPaneTitle={contextMenu.onClearPaneTitle}
         canClearPaneTitle={menuPaneHasCustomTitle}
         onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
-        onOpenTerminalMirror={mirrorAction(tabId, contextMenu.menuPane, paneTransportsRef.current)}
+        {...terminalViewActions(tabId, contextMenu.menuPane, paneTransportsRef.current)}
         onCopyPaneId={contextMenu.onCopyPaneId}
         canCopyAgentSessionId={menuAgentSessionId !== null}
         onCopyAgentSessionId={() => void contextMenu.onCopyAgentSessionId()}

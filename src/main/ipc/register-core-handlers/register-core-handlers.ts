@@ -27,6 +27,7 @@ import { registerOnboardingHandlers } from '../onboarding'
 import { registerDashboardPopoutHandlers } from '../dashboard-popout'
 import { registerWorkspaceSpaceWindowHandlers } from '../workspace-space/workspace-space-window'
 import { registerTerminalPreviewHandlers } from '../terminal-preview'
+import { registerTerminalKeyboardCompanionHandlers } from '../terminal-keyboard-companion'
 import { registerTerminalMirrorHandlers } from '../terminal-mirror'
 import { registerDeveloperPermissionHandlers } from '../developer-permissions'
 import { registerComputerUsePermissionHandlers } from '../computer-use-permissions'
@@ -154,6 +155,7 @@ export function registerCoreHandlers(
   registerWorkspaceSpaceWindowHandlers(store)
   registerTerminalPreviewHandlers(runtime)
   registerTerminalMirrorHandlers(runtime)
+  registerTerminalKeyboardCompanionHandlers(runtime)
   registerDeveloperPermissionHandlers()
   // Diagnostics and telemetry register independent channels and keep separate data paths.
   registerDiagnosticsHandlers()

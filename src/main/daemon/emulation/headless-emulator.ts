@@ -13,7 +13,11 @@ import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { collectHeadlessOscLinkRanges } from './headless-osc-link-ranges'
-import { readTerminalModes, trackModifyOtherKeys } from './headless-emulator-modes'
+import {
+  readCompanionKeyboard,
+  readTerminalModes,
+  trackModifyOtherKeys
+} from './headless-emulator-modes'
 import { buildRehydrateSequences } from './terminal-mode-rehydrate-sequences'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import { buildFrameRestoreSnapshotFields } from './terminal-frame-restore-sequences'
@@ -24,7 +28,6 @@ import {
 } from './terminal-view-attribute-responder'
 import { installDeviceAttributesResponder } from './startup-device-attributes-responder'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import type { TerminalModes } from '../protocol/terminal-modes'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
@@ -237,12 +240,14 @@ export class HeadlessEmulator {
   }
 
   // Report applied dimensions so the renderer can detect a dropped resize.
-  getAppliedSize(): { cols: number; rows: number } {
-    return { cols: this.terminal.cols, rows: this.terminal.rows }
+  getAppliedSize = () => ({ cols: this.terminal.cols, rows: this.terminal.rows })
+
+  getCompanionKeyboard() {
+    return this.partialEscapeTail.length === 0 ? readCompanionKeyboard(this.terminal) : null
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    const modes = this.getModes()
+    const modes = readTerminalModes(this.terminal)
     // Absolute cursor restore avoids wrap-pending drift; carry the saved register for DECRC.
     const serializedAnsi = serializeWithAbsoluteCursor(
       this.serializer,
@@ -330,9 +335,7 @@ export class HeadlessEmulator {
     return readHeadlessTerminalLines(this.terminal, limit)
   }
 
-  getCwd(): string | null {
-    return this.oscText.cwd
-  }
+  getCwd = (): string | null => this.oscText.cwd
 
   setCwd(cwd: string | null): void {
     this.oscText.cwd = cwd
@@ -354,9 +357,5 @@ export class HeadlessEmulator {
   dispose(): void {
     this.disposed = true
     this.terminal.dispose()
-  }
-
-  private getModes(): TerminalModes {
-    return readTerminalModes(this.terminal)
   }
 }

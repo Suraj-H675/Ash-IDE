@@ -1,10 +1,21 @@
 import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
+import type { TerminalCompanionKeyboard } from '../../../shared/terminal/replay/terminal-keyboard-companion'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
 type TerminalWithKittyKeyboard = Terminal & {
   // Kitty flags are absent from public IModes; read the service updated by CSI u.
-  _core?: { coreService?: { kittyKeyboard?: { flags?: number } } }
+  _core?: {
+    coreService?: {
+      kittyKeyboard?: {
+        flags?: number
+        mainFlags?: number
+        altFlags?: number
+        mainStack?: number[]
+        altStack?: number[]
+      }
+    }
+  }
 }
 
 export function readKittyKeyboardFlags(terminal: Terminal): number {
@@ -48,5 +59,24 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
     alternateScreen: buffer.type === 'alternate',
     kittyKeyboardFlags: readKittyKeyboardFlags(terminal),
     ...(modifyOtherKeys?.armed ? { modifyOtherKeys: modifyOtherKeys.level } : {})
+  }
+}
+
+/** Deliberately support only legacy xterm/DEC keyboard modes; never guess an absent Kitty stack. */
+export function readCompanionKeyboard(terminal: Terminal): TerminalCompanionKeyboard | null {
+  const kitty = (terminal as TerminalWithKittyKeyboard)._core?.coreService?.kittyKeyboard
+  if (
+    kitty?.flags !== 0 ||
+    kitty.mainFlags !== 0 ||
+    kitty.altFlags !== 0 ||
+    kitty.mainStack?.length !== 0 ||
+    kitty.altStack?.length !== 0 ||
+    (modifyOtherKeysByTerminal.get(terminal)?.level ?? 0) !== 0
+  ) {
+    return null
+  }
+  return {
+    applicationCursor: terminal.modes.applicationCursorKeysMode,
+    applicationKeypad: terminal.modes.applicationKeypadMode
   }
 }

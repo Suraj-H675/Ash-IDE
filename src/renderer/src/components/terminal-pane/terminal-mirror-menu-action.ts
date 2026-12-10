@@ -7,11 +7,15 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 export function mirrorAction(
   tabId: string,
   pane: ManagedPane | null,
-  transports: ReadonlyMap<number, PtyTransport>
+  transports: ReadonlyMap<number, PtyTransport>,
+  mode: 'mirror' | 'keyboard' = 'mirror'
 ): (() => Promise<void>) | null {
   const transport = pane && transports.get(pane.id)
   const ptyId = transport?.isConnected() ? transport.getPtyId() : null
-  const open = window.api?.ui?.openTerminalMirror
+  const open =
+    mode === 'keyboard'
+      ? window.api?.ui?.openTerminalKeyboardCompanion
+      : window.api?.ui?.openTerminalMirror
   if (
     !pane ||
     !ptyId ||
@@ -26,11 +30,27 @@ export function mirrorAction(
   return async () => {
     if (!(await open(paneKey, ptyId).catch(() => false))) {
       toast.error(
-        translate(
-          'components.terminalPane.liveViewUnavailable',
-          'The read-only live view needs a supported local terminal and no other open live view.'
-        )
+        mode === 'keyboard'
+          ? translate(
+              'components.terminalPane.keyboardCompanionUnavailable',
+              'The keyboard companion needs an already attached, supported local terminal.'
+            )
+          : translate(
+              'components.terminalPane.liveViewUnavailable',
+              'The read-only live view needs a supported local terminal and no other open live view.'
+            )
       )
     }
+  }
+}
+
+export function terminalViewActions(
+  tabId: string,
+  pane: ManagedPane | null,
+  transports: ReadonlyMap<number, PtyTransport>
+) {
+  return {
+    onOpenTerminalMirror: mirrorAction(tabId, pane, transports),
+    onOpenTerminalKeyboardCompanion: mirrorAction(tabId, pane, transports, 'keyboard')
   }
 }

@@ -9,13 +9,96 @@ import type {
 } from '../../protocol/daemon-rpc-contract'
 import type {
   PtyAttachedLiveScreen,
+  PtyKeyboardCompanion,
   PtyProviderBufferSnapshot
 } from '../../../providers/pty-provider-contract'
+import {
+  COMPANION_KEY_MAX_AGE_MS,
+  type TerminalCompanionFrame
+} from '../../../../shared/terminal/replay/terminal-keyboard-companion'
 import type { BoundTerminalMirrorScreen } from '../../../../shared/terminal/replay/terminal-mirror'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
 export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
+  async captureKeyboardCompanion(
+    id: string,
+    incarnationId: string
+  ): Promise<PtyKeyboardCompanion | null> {
+    const pair = this.client.captureConnectedPair()
+    const isCurrent = () =>
+      this.client.supportsKeyboardCompanion &&
+      pair?.() === true &&
+      this.activeSessionIds.has(id) &&
+      this.ptyInventory.currentIncarnation(id) === incarnationId &&
+      this.getPtyAvailability(id) === true
+    const read = async (attachmentId?: string) => {
+      if (!isCurrent()) {
+        return null
+      }
+      try {
+        const value = await this.client.request<{
+          attachmentId: string
+          frame: TerminalCompanionFrame
+        } | null>(
+          'getAttachedCompanionFrame',
+          { sessionId: id, incarnationId, attachmentId },
+          2_000
+        )
+        return isCurrent() &&
+          value?.attachmentId &&
+          (!attachmentId || attachmentId === value.attachmentId)
+          ? value
+          : null
+      } catch {
+        return null
+      }
+    }
+    const first = await read()
+    if (!first) {
+      return null
+    }
+    const binding = { sessionId: id, incarnationId, attachmentId: first.attachmentId }
+    return {
+      firstFrame: first.frame,
+      isCurrent,
+      onEndpointLost: (listener) =>
+        this.client.onDisconnected(() => {
+          if (!pair?.()) {
+            listener()
+          }
+        }),
+      read: async () => (await read(binding.attachmentId))?.frame ?? null,
+      write: async (frame, data) => {
+        if (!isCurrent()) {
+          return false
+        }
+        try {
+          const { sequence, cols, rows, keyboard } = frame
+          const reply = await this.client.request<{ accepted?: boolean }>(
+            'writeAttachedCompanionKey',
+            {
+              ...binding,
+              notAfterMs: Date.now() + COMPANION_KEY_MAX_AGE_MS,
+              frame: { sequence, cols, rows, keyboard },
+              data
+            },
+            2_000
+          )
+          return reply?.accepted === true && isCurrent()
+        } catch {
+          // Never attest or replay an unacknowledged key.
+          return false
+        }
+      },
+      reportCursorPosition: (row, col) => {
+        if (isCurrent()) {
+          this.client.notify('reportAttachedCursorPosition', { ...binding, row, col })
+        }
+      }
+    }
+  }
+
   async getAttachedLiveScreen(
     id: string,
     incarnationId: string,

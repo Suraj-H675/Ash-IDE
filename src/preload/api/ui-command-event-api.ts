@@ -171,6 +171,7 @@ export type UiCommandEventApi = {
       providesInitialSurface?: boolean
     }) => void
   ) => () => void
+  openTerminalKeyboardCompanion?: (paneKey: string, expectedPtyId: string) => Promise<boolean>
   openTerminalMirror?: (paneKey: string, expectedPtyId: string) => Promise<boolean>
   onCreateTerminal: (
     callback: (data: {

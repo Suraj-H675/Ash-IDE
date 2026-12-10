@@ -3,10 +3,24 @@ import { performance } from 'node:perf_hooks'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TerminalCompanionFrame } from '../../../shared/terminal/replay/terminal-keyboard-companion'
 import type { BoundTerminalMirrorScreen } from '../../../shared/terminal/replay/terminal-mirror'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 
 const MAX_SCREEN_BYTES = 512 * 1024
+
+export function isBoundedCompanionFrame(frame: TerminalCompanionFrame): boolean {
+  return (
+    Number.isSafeInteger(frame.sequence) &&
+    frame.sequence >= 0 &&
+    Number.isSafeInteger(frame.cols) &&
+    Number.isSafeInteger(frame.rows) &&
+    frame.cols > 0 &&
+    frame.rows > 0 &&
+    frame.cols * frame.rows <= 100_000 &&
+    Buffer.byteLength(frame.data, 'utf8') <= MAX_SCREEN_BYTES
+  )
+}
 
 /** Read only through the original attachment. No fallback to unbound snapshots or durable history. */
 export async function getAttachedLiveScreen(

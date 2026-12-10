@@ -214,6 +214,19 @@ export class Session extends SessionProcessInspection {
     return this.output.getSnapshot(opts)
   }
 
+  captureCompanionBoundary() {
+    this.startupIngress.snapshotBarrier()
+    return this.output.captureCompanionBoundary()
+  }
+
+  projectCompanionFrame(boundary: Awaited<ReturnType<Session['captureCompanionBoundary']>>) {
+    return this.output.projectCompanionFrame(boundary)
+  }
+
+  isCurrentCompanionBoundary = (
+    boundary: Parameters<SessionOutputPlane['isCurrentCompanionBoundary']>[0]
+  ): boolean => this.output.isCurrentCompanionBoundary(boundary)
+
   getPartialEscapeTailAnsi(): string {
     return this.output.getPartialEscapeTailAnsi()
   }

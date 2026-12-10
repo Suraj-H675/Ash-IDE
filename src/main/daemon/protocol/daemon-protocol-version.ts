@@ -16,6 +16,7 @@
 export const PROTOCOL_VERSION = 55
 // Additive HELLO capability: preserved v55 owners must not receive fenced desktop writes.
 export const DESKTOP_INPUT_WRITE_VERSION = 1
+export const KEYBOARD_COMPANION_VERSION = 1
 export const PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION = 55
 export const FENCED_TERMINATION_PROTOCOL_VERSION = 51
 export const CLAUDE_ACCOUNT_FUNCTION_DAEMON_PROTOCOL_VERSION = 42

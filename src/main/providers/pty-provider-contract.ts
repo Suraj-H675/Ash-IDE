@@ -1,3 +1,4 @@
+import type { TerminalCompanionFrame } from '../../shared/terminal/replay/terminal-keyboard-companion'
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
@@ -27,6 +28,15 @@ export type {
   PtyDataEvent,
   PtyTransientFact
 } from './pty-provider-events'
+
+export type PtyKeyboardCompanion = {
+  firstFrame: TerminalCompanionFrame
+  isCurrent(): boolean
+  onEndpointLost(listener: () => void): () => void
+  read(): Promise<TerminalCompanionFrame | null>
+  write(frame: TerminalCompanionFrame, data: string): Promise<boolean>
+  reportCursorPosition(row: number, col: number): void
+}
 
 /** Main-only local transport. The optional responder closes over the original bound read grant. */
 export type PtyAttachedLiveScreen = BoundTerminalMirrorScreen & {
@@ -198,6 +208,11 @@ export type IPtyProvider = {
   ) => Promise<PtyProviderBufferSnapshot | null>
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean
+  /** Capture existing exact keyboard companion authority; never attach or fall back. */
+  captureKeyboardCompanion?: (
+    id: string,
+    incarnationId: PtyIncarnationId
+  ) => Promise<PtyKeyboardCompanion | null>
   /** Current screen for exactly this already-attached local incarnation; never attach or read history. */
   getAttachedLiveScreen?: (
     id: string,

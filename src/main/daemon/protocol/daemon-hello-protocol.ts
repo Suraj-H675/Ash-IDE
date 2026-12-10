@@ -29,4 +29,5 @@ export type HelloResponse = {
   resizeModel?: string
   /** Additive wire capability, required on both sockets before selecting desktop-input framing. */
   desktopInputWriteVersion?: number
+  keyboardCompanionVersion?: number
 }

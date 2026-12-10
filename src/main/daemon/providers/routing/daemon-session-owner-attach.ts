@@ -115,3 +115,39 @@ export async function spawnDaemonAttachOnly<T extends IPtyProvider>(
     throw error
   }
 }
+
+export async function captureRoutedKeyboardCompanion(
+  resolver: Pick<
+    DaemonSessionOwnerResolver<IPtyProvider>,
+    'getVerifiedRoute' | 'getRouteIncarnation'
+  >,
+  id: string,
+  incarnationId: string
+) {
+  const route = resolver.getVerifiedRoute(id)
+  const routed = () =>
+    resolver.getVerifiedRoute(id) === route && resolver.getRouteIncarnation(id) === incarnationId
+  if (!route || !routed()) {
+    return null
+  }
+  const grant = await route.captureKeyboardCompanion?.(id, incarnationId)
+  if (!grant || !routed() || !grant.isCurrent()) {
+    return null
+  }
+  const isCurrent = () => routed() && grant.isCurrent()
+  return {
+    ...grant,
+    isCurrent,
+    read: async () => {
+      const frame = isCurrent() ? await grant.read() : null
+      return isCurrent() ? frame : null
+    },
+    write: (frame: Parameters<typeof grant.write>[0], data: string) =>
+      isCurrent() ? grant.write(frame, data) : Promise.resolve(false),
+    reportCursorPosition: (row: number, col: number) => {
+      if (isCurrent()) {
+        grant.reportCursorPosition(row, col)
+      }
+    }
+  }
+}

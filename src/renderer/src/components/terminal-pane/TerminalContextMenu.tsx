@@ -83,6 +83,7 @@ type TerminalContextMenuProps = {
   onClearPaneTitle: () => void
   canClearPaneTitle: boolean
   onCopyTerminalId: () => void
+  onOpenTerminalKeyboardCompanion?: (() => Promise<void>) | null
   onOpenTerminalMirror?: (() => Promise<void>) | null
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
@@ -177,6 +178,7 @@ function TerminalContextMenuItems({
   canClearPaneTitle,
   onCopyTerminalId,
   onOpenTerminalMirror,
+  onOpenTerminalKeyboardCompanion,
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId
@@ -208,6 +210,11 @@ function TerminalContextMenuItems({
         {translate('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}
         <DropdownMenuShortcut>{shortcuts.copy}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      {onOpenTerminalKeyboardCompanion ? (
+        <DropdownMenuItem onSelect={() => void onOpenTerminalKeyboardCompanion()}>
+          {translate('components.terminalPane.openKeyboardCompanion', 'Open keyboard companion')}
+        </DropdownMenuItem>
+      ) : null}
       {onOpenTerminalMirror ? (
         <DropdownMenuItem onSelect={() => void onOpenTerminalMirror()}>
           <SquareTerminal />

@@ -11,6 +11,7 @@ import { DaemonServer } from '../daemon-server'
 import { DaemonEndpointLifecycle } from '../../endpoint/publication/daemon-endpoint-lifecycle'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { attemptStablePaneAttach } from '../../../ipc/pty/pane/stable-pane-attach'
+import type { TerminalCompanionFrame } from '../../../../shared/terminal/replay/terminal-keyboard-companion'
 import type { BoundCursorPositionReport } from '../../protocol/daemon-rpc-contract'
 import { parseStandardCursorPositionReply } from '../../../runtime/terminal-model-query-authority'
 
@@ -34,6 +35,7 @@ class Wire extends EventEmitter {
   destroyed = false
   readonly events: unknown[] = []
   desktopInputWriteVersion: number | undefined
+  keyboardCompanionVersion: number | undefined
   private next = 0
   private readonly pending = new Map<string, (value: unknown) => void>()
   setKeepAlive() {}
@@ -51,9 +53,11 @@ class Wire extends EventEmitter {
       payload?: unknown
       error?: string
       desktopInputWriteVersion?: number
+      keyboardCompanionVersion?: number
     } = JSON.parse(bytes)
     if (reply.type === 'hello') {
       this.desktopInputWriteVersion = reply.desktopInputWriteVersion
+      this.keyboardCompanionVersion = reply.keyboardCompanionVersion
     }
     if (reply.type === 'event') {
       this.events.push(reply)
@@ -601,4 +605,103 @@ describe('daemon-local attached snapshot eligibility', () => {
       await f.close()
     }
   })
+})
+
+it('admits companion keys only for the exact bound parser/grant and refuses unsupported or stale modes', async () => {
+  const f = fixture()
+  try {
+    const a = f.hello('companion-owner', 'control')
+    const stream = f.hello('companion-owner', 'stream')
+    const other = f.hello('not-owner', 'control')
+    f.hello('not-owner', 'stream')
+    expect([a.keyboardCompanionVersion, stream.keyboardCompanionVersion]).toEqual([1, 1])
+    const incarnationId = await f.attach(a)
+    const request = { sessionId: 'pane', incarnationId }
+    f.child._simulateData('\x1b[?1049h\x1b[?1h\x1b=live alternate')
+    const first = (await a.request('getAttachedCompanionFrame', request)) as {
+      attachmentId: string
+      frame: TerminalCompanionFrame
+    }
+    expect(first.frame).toMatchObject({
+      data: expect.stringContaining('live alternate'),
+      keyboard: { applicationCursor: true, applicationKeypad: true },
+      sequence: expect.any(Number),
+      cols: 80,
+      rows: 24
+    })
+    const key = { ...request, attachmentId: first.attachmentId, frame: first.frame, data: '\x1bOA' }
+    const send = (wire: Wire, payload = key, notAfterMs = Date.now() + 1_000) =>
+      wire.request('writeAttachedCompanionKey', { ...payload, notAfterMs })
+    expect(await send(other)).toEqual({ accepted: false })
+    expect(await send(a, { ...key, attachmentId: 'fake' })).toEqual({ accepted: false })
+    expect(await send(a, { ...key, data: '\x1b[200~not a key\x1b[201~' })).toEqual({
+      accepted: false
+    })
+    expect(await send(a, key, Date.now() + 20_000)).toEqual({ accepted: false })
+    f.child._simulateData('ordinary echo advances output')
+    expect(await send(a)).toEqual({ accepted: true })
+    f.child._simulateData('\x1b[?1l')
+    expect(await send(a)).toEqual({ accepted: false })
+    const next = (await a.request('getAttachedCompanionFrame', {
+      ...request,
+      attachmentId: first.attachmentId
+    })) as typeof first
+    expect(next.frame.keyboard?.applicationCursor).toBe(false)
+    expect(await send(a, { ...key, data: '\x1b[A', frame: next.frame })).toEqual({ accepted: true })
+    f.child._simulateData('\x1b[>1u')
+    expect(await a.request('getAttachedCompanionFrame', request)).toMatchObject({
+      frame: { keyboard: null }
+    })
+    expect(await send(a, { ...key, frame: next.frame })).toEqual({ accepted: false })
+    await f.attach(a, true)
+    expect(
+      await a.request('getAttachedCompanionFrame', { ...request, attachmentId: first.attachmentId })
+    ).toBeNull()
+    expect(await send(a)).toEqual({ accepted: false })
+    expect(f.child.write.mock.calls).toEqual([['\x1bOA'], ['\x1b[A']])
+  } finally {
+    await f.close()
+  }
+})
+
+it('never writes an admitted companion request whose deadline elapsed during the parser await', async () => {
+  const f = fixture()
+  try {
+    const a = f.hello('companion-owner', 'control')
+    f.hello('companion-owner', 'stream')
+    const incarnationId = await f.attach(a)
+    const request = { sessionId: 'pane', incarnationId }
+    const captured = (await a.request('getAttachedCompanionFrame', request)) as {
+      attachmentId: string
+      frame: TerminalCompanionFrame
+    }
+    const session = (f.host as unknown as { sessions: Map<string, Session> }).sessions.get('pane')!
+    const original = await session.captureCompanionBoundary()
+    let finish!: (boundary: typeof original) => void
+    let sent!: () => void
+    const began = new Promise<void>((resolve) => {
+      sent = resolve
+    })
+    vi.spyOn(session, 'captureCompanionBoundary').mockImplementationOnce(() => {
+      sent()
+      return new Promise((resolve) => {
+        finish = resolve
+      })
+    })
+    const now = Date.now()
+    const time = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const pending = a.request('writeAttachedCompanionKey', {
+      ...request,
+      ...captured,
+      data: 'k',
+      notAfterMs: now + 100
+    })
+    await began
+    time.mockReturnValue(now + 101)
+    finish(original)
+    expect(await pending).toEqual({ accepted: false })
+    expect(f.child.write).not.toHaveBeenCalled()
+  } finally {
+    await f.close()
+  }
 })

@@ -1,3 +1,4 @@
+import type { TerminalCompanionFrame } from '../../../shared/terminal/replay/terminal-keyboard-companion'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   AsyncIoHealthRequest,
@@ -90,6 +91,19 @@ export type WriteRequest = {
     sessionId: string
     data: string
   }
+}
+
+export type AttachedCompanionRequest = {
+  sessionId: string
+  incarnationId: string
+  attachmentId?: string
+}
+export type AttachedCompanionKey = AttachedCompanionRequest & {
+  attachmentId: string
+  notAfterMs: number
+  /** Main-supplied proof from the last rendered bound frame. */
+  frame: Pick<TerminalCompanionFrame, 'sequence' | 'cols' | 'rows' | 'keyboard'>
+  data: string
 }
 
 export type DesktopInputWrite = { sessionId: string; incarnationId: string; data: string }
@@ -249,6 +263,8 @@ export type DaemonRequest =
   | CancelCreateOrAttachRequest
   | WriteRequest
   | { id: string; type: 'writeDesktopInput'; payload: DesktopInputWrite }
+  | { id: string; type: 'getAttachedCompanionFrame'; payload: AttachedCompanionRequest }
+  | { id: string; type: 'writeAttachedCompanionKey'; payload: AttachedCompanionKey }
   | ResizeRequest
   | PausePtyRequest
   | ResumePtyRequest

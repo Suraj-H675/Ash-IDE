@@ -148,9 +148,7 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.current.hasPty(id) || this.legacy.some((adapter) => adapter.hasPty(id))
   }
 
-  getPtyAvailability(id: string): boolean | null {
-    return this.adapterFor(id).getPtyAvailability(id)
-  }
+  getPtyAvailability = (id: string): boolean | null => this.adapterFor(id).getPtyAvailability(id)
 
   probePtyLiveness = (id: string): Promise<boolean | null> => this.ownerResolver.probe(id)
 
@@ -217,6 +215,9 @@ export class DaemonPtyRouter implements IPtyProvider {
   canProvideAuthoritativeBufferSnapshot(id: string): boolean {
     return this.adapterFor(id).canProvideAuthoritativeBufferSnapshot(id)
   }
+
+  captureKeyboardCompanion: NonNullable<IPtyProvider['captureKeyboardCompanion']> = (...args) =>
+    this.ownerResolver.captureKeyboardCompanion(...args)
 
   getAttachedLiveScreen: NonNullable<IPtyProvider['getAttachedLiveScreen']> = (...args) =>
     this.ownerResolver.getAttachedLiveScreen(...args)

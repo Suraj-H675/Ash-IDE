@@ -1,6 +1,10 @@
 import type { Session } from '../sessions/session'
-import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
+import type { AttachedCompanionKey, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import {
+  COMPANION_KEY_MAX_AGE_MS,
+  isCompanionKeyData
+} from '../../../shared/terminal/replay/terminal-keyboard-companion'
 import { writeSessionInput } from '../sessions/session-input-path'
 
 export async function confirmTerminalHostForegroundProcess(
@@ -73,6 +77,50 @@ export function captureAttachedTerminalHostSnapshot(
     read: async (opts: { scrollbackRows?: number } = {}) => {
       const result = await getSettledTerminalHostSnapshot(currentSession, opts, isCurrent)
       return isCurrent() ? result : null
+    },
+    readCompanion: async () => {
+      const session = source.deref()
+      if (!session || !isCurrent()) {
+        return null
+      }
+      const boundary = await session.captureCompanionBoundary()
+      return boundary && isCurrent() ? session.projectCompanionFrame(boundary) : null
+    },
+    writeCompanionKey: async ({ data, frame, notAfterMs }: AttachedCompanionKey) => {
+      const session = source.deref()
+      const ageBudget = notAfterMs - Date.now()
+      const expires = performance.now() + ageBudget
+      if (
+        !session ||
+        !isCurrent() ||
+        !isCompanionKeyData(data) ||
+        !frame?.keyboard ||
+        !Number.isSafeInteger(notAfterMs) ||
+        ageBudget <= 0 ||
+        ageBudget > COMPANION_KEY_MAX_AGE_MS
+      ) {
+        return false
+      }
+      const live = await session.captureCompanionBoundary()
+      if (
+        !live?.keyboard ||
+        !Number.isSafeInteger(frame.sequence) ||
+        frame.sequence < 0 ||
+        live.sequence < frame.sequence ||
+        live.cols !== frame.cols ||
+        live.rows !== frame.rows ||
+        live.keyboard.applicationCursor !== frame.keyboard.applicationCursor ||
+        live.keyboard.applicationKeypad !== frame.keyboard.applicationKeypad ||
+        !isCurrent() ||
+        !session.isCurrentCompanionBoundary(live) ||
+        Date.now() >= notAfterMs ||
+        performance.now() >= expires
+      ) {
+        return false
+      }
+      // Ordinary echo can advance the cursor; a changed encoding/grid/grant can never take the key.
+      writeSessionInput(session, data)
+      return true
     },
     reportCursorPosition: (row: number, col: number): boolean => {
       const session = source.deref()

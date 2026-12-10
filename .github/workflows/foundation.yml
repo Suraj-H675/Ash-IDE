@@ -119,6 +119,8 @@ jobs:
             src/main/daemon/server/testing/ash-attached-snapshot-epoch.test.ts \
             src/main/daemon/server/testing/daemon-attached-live-screen.test.ts \
             src/main/ipc/terminal-mirror-feed.test.ts \
+            src/main/ipc/terminal-keyboard-companion-document.test.ts \
+            src/renderer/src/terminal-keyboard-companion-terminal.test.ts \
             src/main/ipc/pty/delivery/terminal-mirror-query-continuity.test.ts \
             src/main/ipc/pty/ipc/terminal-mirror-resize.test.ts \
             src/main/ipc/pty/pty-desktop-human-input.test.ts \

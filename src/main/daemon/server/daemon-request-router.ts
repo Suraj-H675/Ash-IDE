@@ -83,6 +83,10 @@ export class DaemonRequestRouter {
         return {}
       case 'write':
         return this.write(client, request.payload.sessionId, request.payload.data)
+      case 'getAttachedCompanionFrame':
+        return this.options.attachments.readCompanionFrame(request.payload, requestSocket)
+      case 'writeAttachedCompanionKey':
+        return this.options.attachments.writeCompanionKey(request.payload, requestSocket)
       case 'writeDesktopInput':
         return this.options.attachments.writeDesktopInput(request.payload, requestSocket)
       case 'resize':

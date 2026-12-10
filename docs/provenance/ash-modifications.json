@@ -588,7 +588,7 @@
     },
     {
       "path": "src/main/daemon/protocol/daemon-rpc-contract.ts",
-      "sha256": "756bfc01a5a26b3cda8a05f08959e2d8b8f7f618303e6e8336a0aa3f9d1490cf",
+      "sha256": "8ab42e5e3822eea914382c5d8e35739e419db7e91e63be28aee7db2f795634c9",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -598,7 +598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
-      "sha256": "ed0fd9dfd7e4f084d7518c5bdb821a5d61b64c4af5127f96d3e39674f4c70761",
+      "sha256": "5a0912395b3e81c23f926b9131a004a8c47f3a43bce3b05b6e2bc4929c8caf50",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -703,7 +703,7 @@
     },
     {
       "path": "src/main/ipc/register-core-handlers/register-core-handlers.ts",
-      "sha256": "31e476c118316f0855106e03c166933ae2105d8c1f34382b820baa2bbb79778d",
+      "sha256": "5ee53c743d3eee6f47f3dbb42df5359b61c6af9ff3d280035d9da6666a42d821",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -973,7 +973,7 @@
     },
     {
       "path": "src/main/providers/pty-provider-contract.ts",
-      "sha256": "ed1a105d20efca1a717e9cfa4a33d73c447695c6cb08de7ffe853b62717ca9b3",
+      "sha256": "43725434a1df5ec77ef30969b0062fdc0055edddf3c55d6c10e7276e07dd1afd",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "src/preload/api/ui-command-event-api.ts",
-      "sha256": "3ea25a2561a0621fae75fa93c817c168179504dc439d36c691fdce70e2442fd9",
+      "sha256": "4472c9f579cb8f6cd0ce2f9e7475c464b349c65492b39f48a428949a3ca6e10e",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -2668,7 +2668,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "13953e04ad4713bb22b36afc6d7dfa236c27189185fb3187b87c68f00155b519",
+      "sha256": "d27fadcb6c50b898f303aecb3c9de22de2c539090034405a07d51559ad2b0996",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -3298,7 +3298,7 @@
     },
     {
       "path": "electron.vite.config.ts",
-      "sha256": "b683a4d167054f8a71263881810f516fe96e1b5f6bf98bc1430224114228e724",
+      "sha256": "9133c611948e8f2970b3143184af9978d46b53d33d476176406999cd78d0873a",
       "reason": "Ash M8 EX-03: retire application-plugin build inputs and verify the retired executable and resource paths stay out of Ash packages."
     },
     {
@@ -4258,7 +4258,7 @@
     },
     {
       "path": "config/build-plugins/sandboxed-script-bundles.ts",
-      "sha256": "560013e760b71704cce7efd5c8b3e93bf4dccc3771ca96e7674e53231d0c3c8d",
+      "sha256": "833ef2cbcab76d2d4f2dc93ad789d263ec0cd0e1e5e0c96971419256e920df59",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4588,7 +4588,7 @@
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-session-inspection-operations.ts",
-      "sha256": "56ae545ae7ecfd6ac1bef6686ba1e2a363f0e5d01aa3ba624e99eb5359cc9990",
+      "sha256": "ea5c7ed16a5e84b8f77d6c067ebb200df9b57a13e20225722b78f85dc25160b0",
       "reason": "Reject replaced snapshot sources across ownership settling and serialization, and keep imported history outside exact-incarnation reads."
     },
     {
@@ -4598,7 +4598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-session-attachments.ts",
-      "sha256": "9731b8c3286e6a5244736e7beea58680d800dd6ac82ef37e6fdb7e79f9d3118a",
+      "sha256": "90a1698a304ae74d4ba5e3d90b51c608707fef83ea8530fb09029324ebfb60ff",
       "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
     },
     {
@@ -4608,7 +4608,7 @@
     },
     {
       "path": "src/main/daemon/sessions/session.ts",
-      "sha256": "decbc449e6c1ed730974257bd7644f1f91fd4d7b4e4048bce14cf9af8c58a6df",
+      "sha256": "9ced627840b3b176cf5835e7d96a3c27c5b98a5ca2703249e256ddd6e46f0c5d",
       "reason": "Ash: validate the live viewer on both sides of a settled terminal snapshot."
     },
     {
@@ -4668,32 +4668,32 @@
     },
     {
       "path": "src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts",
-      "sha256": "b7b4ac62c46d6c820b2d17d743427d496716897d43cef45432c5b3eeb8877e06",
+      "sha256": "e8f6d17bd7740a4b0f346c587e3f8e001d3d818ea7f10777575d12c675864e20",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-pty-router.ts",
-      "sha256": "bfabaf667b3ab8ddf2ae278883a48e01839f74adddc1b402dd77392b02c61911",
+      "sha256": "c45d422fad4aa84353210261e638f26569cfe1e5294af16baf4759d99dcd329b",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-session-owner-resolution.ts",
-      "sha256": "0f5e3526e5430ca90e5a1c0b7ae8ba858cfe2af2958f4e3c169ff967d9ffc4f4",
+      "sha256": "663d542505e71f3f84b25551369ab2fdf40b57a1d35c0e29ef1409c901a0a608",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/preload/api/ui-bridge-terminal-and-session-tabs.ts",
-      "sha256": "5255a7c7dab205c5051ca1fa99e9533af6c2263acee3489c6e571e20dcc76e46",
+      "sha256": "269608670d628ab94655e78678fa7699d28584d14835ecd97735a6e0c2ba1bf0",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/TerminalContextMenu.tsx",
-      "sha256": "f79b7b6017b9784fb9942d13279d1e8b7f079ce7ec73459346762998edf87682",
+      "sha256": "aaefa76bf719a3cbf12f3dad9d88b6caf4c098e1ae4279699d96cc6558ffbc7f",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/TerminalPaneSurface.tsx",
-      "sha256": "09e91119afe8826a934525ba513e69ae393f5882be008a364daabd35da7a4681",
+      "sha256": "251508b82b92498b46e2539eb79984caec6df13f7320654c0d052b4aed80c1e9",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
@@ -4758,12 +4758,12 @@
     },
     {
       "path": "src/main/daemon/protocol/daemon-hello-protocol.ts",
-      "sha256": "658cc19375ff6f29b48347653d6b3d9cee8fd32b3b6cdfe8ddaa1ca3a1eec3b1",
+      "sha256": "19f04902c323c6f04227bc474ec371213b50220a1b1f578a4f7161632cc6d531",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
       "path": "src/main/daemon/protocol/daemon-protocol-version.ts",
-      "sha256": "1399118e31e2d514effece5ff795fd658217d9b99f544b39c6167aea90707c8c",
+      "sha256": "8ce40d23e05e54a2b1c86af9f8ef97ea222ecc74309e069b572ac3fa98733491",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
@@ -4773,12 +4773,12 @@
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-session-owner-attach.ts",
-      "sha256": "9a9f7b67785f3ca31e3ca623d9cb2f74c6e744bfb5a1d86fbad17818b4637422",
+      "sha256": "01693614488b5fa968316719c243562c38c78c2671bc71aa79b692b9b24b58df",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
       "path": "src/main/daemon/server/daemon-client-connections.ts",
-      "sha256": "6ef47a6c7d0cef18fec2046ddec97170b99bcd4234c6b71681f2352dbad5c6c0",
+      "sha256": "e39d69837a174892bba356efeb821e00a97e4b4794b33d9489abd3c9ed6f276e",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
@@ -4788,7 +4788,7 @@
     },
     {
       "path": "src/main/daemon/transport/client/daemon-client-hello-handshake.ts",
-      "sha256": "a8c76bc75c4f322b47ff9d702babb9d6870c1c17373c632c56d8040543aa987e",
+      "sha256": "f04933e1ac350df5e20ffde48a23701682f6085d09c6d997cce51d14ae8a5535",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
@@ -4798,7 +4798,7 @@
     },
     {
       "path": "src/main/daemon/transport/client/daemon-client.ts",
-      "sha256": "b284fe1f1947554c2af0bf77d0a199da2a60b1986eb96d62d52dcfc33f884b54",
+      "sha256": "a199dc289d01d60a425c9ffaf966fade191aae602c0744e6d910e38963dbc728",
       "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
     },
     {
@@ -4905,6 +4905,21 @@
       "path": "src/shared/terminal/replay/terminal-preview.ts",
       "sha256": "e979c883acf15169ad4873d0cd71d2f34044c0d021d951552b41e34c60c0db35",
       "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+    },
+    {
+      "path": "src/main/daemon/emulation/headless-emulator-modes.ts",
+      "sha256": "d75c495fb4700ba147404e6fe27070e42a96cf12af23f3d155b5801f07d09e60",
+      "reason": "Ash: an explicit local keyboard companion uses the existing terminal, proven keyboard modes and a fixed grid."
+    },
+    {
+      "path": "src/main/daemon/emulation/headless-emulator.ts",
+      "sha256": "3e7fc535552a11d3a08abb4713980b98fa8d3b1b4fe48aa4e87690ccd9616bd7",
+      "reason": "Ash: an explicit local keyboard companion uses the existing terminal, proven keyboard modes and a fixed grid."
+    },
+    {
+      "path": "src/main/daemon/sessions/session-output-plane.ts",
+      "sha256": "2227ed2b0ecf90142d9fa203f83dad314c1396d5a063a701a3ca2db545ac1a29",
+      "reason": "Ash: an explicit local keyboard companion uses the existing terminal, proven keyboard modes and a fixed grid."
     }
   ]
 }

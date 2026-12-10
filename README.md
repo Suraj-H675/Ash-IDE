@@ -28,6 +28,8 @@ Updater code is also retained, but Ash does not start an updater service in this
 
 On Linux, right-click an already attached local terminal and choose **Open read-only live view** to watch it in a separate window. The view uses the same terminal; it does not start another one, send keystrokes or pastes, or resize it. This is not an interactive second window, and packaged multi-window validation is still pending.
 
+For keyboard control on Linux, choose **Open keyboard companion** from a supported attached terminal’s menu, then **Take control**. The companion uses the existing terminal and its current grid. **Release** returns keyboard control to the other views. The companion does not offer paste, mouse reporting, or PTY resizing, and unsupported keyboard modes stay read-only.
+
 ## Development
 
 Use Node 24 and pnpm 12. Install and build packages with:

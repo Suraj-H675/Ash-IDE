@@ -20701,6 +20701,8 @@
       }
     },
     "terminalPane": {
+      "openKeyboardCompanion": "Open keyboard companion",
+      "keyboardCompanionUnavailable": "The keyboard companion needs an already attached, supported local terminal.",
       "openLiveView": "Open read-only live view",
       "liveViewUnavailable": "The read-only live view needs a supported local terminal and no other open live view.",
       "TerminalContextMenu": {

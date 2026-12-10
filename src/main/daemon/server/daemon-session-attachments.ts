@@ -3,8 +3,14 @@ import { randomUUID } from 'node:crypto'
 import type { SnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import type { BoundCursorPositionReport, DesktopInputWrite } from '../protocol/daemon-rpc-contract'
+import type {
+  AttachedCompanionKey,
+  AttachedCompanionRequest,
+  BoundCursorPositionReport,
+  DesktopInputWrite
+} from '../protocol/daemon-rpc-contract'
 import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { isBoundedCompanionFrame } from './daemon-attached-live-screen'
 import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../shared/terminal/input/terminal-input'
 
 export class DaemonSessionAttachments {
@@ -56,12 +62,55 @@ export class DaemonSessionAttachments {
 
   /** Returns only a reader captured on the original pair. Looking one up never grants ownership. */
   boundSnapshotReader(sessionId: string, incarnationId: string, requestSocket: Socket) {
+    const reader = this.currentAttachedReader(sessionId, incarnationId, requestSocket)
+    if (!reader) {
+      return null
+    }
+    const { attachmentId, isCurrent, read, reportCursorPosition } = reader
+    return { attachmentId, isCurrent, read, reportCursorPosition }
+  }
+
+  private currentAttachedReader(sessionId: string, incarnationId: string, requestSocket: Socket) {
     const owner = this.snapshotOwners.get(sessionId)
     return owner &&
       owner.incarnationId === incarnationId &&
       owner.ownsControl(requestSocket) &&
       owner.reader?.isCurrent()
       ? { ...owner.reader, attachmentId: owner.attachmentId }
+      : null
+  }
+
+  async readCompanionFrame(payload: AttachedCompanionRequest, socket?: Socket) {
+    const reader = this.companionReader(payload, socket)
+    const frame = await reader?.readCompanion()
+    if (!reader || !frame || !reader.isCurrent() || !isBoundedCompanionFrame(frame)) {
+      return null
+    }
+    return { attachmentId: reader.attachmentId, frame }
+  }
+
+  async writeCompanionKey(payload: AttachedCompanionKey, socket?: Socket) {
+    const reader =
+      typeof payload?.attachmentId === 'string' ? this.companionReader(payload, socket) : null
+    const accepted = !!reader && (await reader.writeCompanionKey(payload))
+    if (accepted) {
+      this.recordInput(payload.sessionId)
+    }
+    return { accepted }
+  }
+
+  private companionReader(payload: AttachedCompanionRequest, socket?: Socket) {
+    if (
+      !socket ||
+      typeof payload?.sessionId !== 'string' ||
+      !isPtyIncarnationId(payload.incarnationId)
+    ) {
+      return null
+    }
+    const reader = this.currentAttachedReader(payload.sessionId, payload.incarnationId, socket)
+    return reader &&
+      (payload.attachmentId === undefined || payload.attachmentId === reader.attachmentId)
+      ? reader
       : null
   }
 

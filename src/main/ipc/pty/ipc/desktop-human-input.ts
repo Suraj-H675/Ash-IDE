@@ -18,6 +18,50 @@ type Lane = { waiting: WaitingWrite[]; waitingCodeUnits: number }
 const MAX_WAITING_WRITES = 64
 const MAX_WAITING_CODE_UNITS = TERMINAL_INPUT_MAX_BYTES
 const lanes = new Map<string, Lane>()
+const companionLeases = new Map<string, DesktopCompanionLease & { onConflict(): void }>()
+
+export type DesktopCompanionLease = { current(): boolean; release(): void }
+
+function activeCompanion(ptyId: string) {
+  const lease = companionLeases.get(ptyId)
+  if (lease && !lease.current()) {
+    lease.release()
+  }
+  return companionLeases.get(ptyId)
+}
+
+export function takeDesktopCompanionLease(
+  ptyId: string,
+  sourceIsCurrent: () => boolean,
+  onConflict: () => void,
+  onRelease: (authority: DesktopCompanionLease, state: 'releasing' | 'viewing') => void
+): DesktopCompanionLease | null {
+  if (!sourceIsCurrent() || lanes.has(ptyId) || activeCompanion(ptyId)) {
+    return null
+  }
+  let revoked = false
+  const lease = {
+    onConflict,
+    current: () => !revoked && companionLeases.get(ptyId) === lease && sourceIsCurrent(),
+    release: () => {
+      if (companionLeases.get(ptyId) !== lease) {
+        return
+      }
+      if (!revoked) {
+        revoked = true
+        onRelease(lease, 'releasing')
+      }
+      // Keep the revoked owner mapped until its admitted receipt has settled. A failed
+      // current() check uses the same transition as a deliberate release.
+      if (!lanes.has(ptyId) && companionLeases.get(ptyId) === lease) {
+        companionLeases.delete(ptyId)
+        onRelease(lease, 'viewing')
+      }
+    }
+  }
+  companionLeases.set(ptyId, lease)
+  return lease
+}
 
 /** Serialize only the existing local desktop human writers; no process, renderer or transport acquisition. */
 export function dispatchDesktopHumanInput(
@@ -25,8 +69,17 @@ export function dispatchDesktopHumanInput(
   id: string,
   data: string,
   write: Write,
-  viewIsCurrent: () => boolean = () => true
+  viewIsCurrent: () => boolean = () => true,
+  companion?: DesktopCompanionLease
 ): boolean | Promise<boolean> {
+  const mayWrite = () => activeCompanion(id) === companion && (!companion || companion.current())
+  if (!mayWrite()) {
+    const blocking = companion === undefined ? activeCompanion(id) : undefined
+    if (blocking?.current()) {
+      blocking.onConflict?.()
+    }
+    return false
+  }
   const owner = ptyOwnership.get(id)
   if ((owner ?? resolvePtyExecutionHost(id)) !== LOCAL_EXECUTION_HOST_ID) {
     // Do not offer a second route around a write already serialized on this PTY.
@@ -60,6 +113,7 @@ export function dispatchDesktopHumanInput(
     sender.mainFrame === senderFrame &&
     !senderFrame.detached &&
     viewIsCurrent() &&
+    mayWrite() &&
     ptyOwnership.get(id) === LOCAL_EXECUTION_HOST_ID &&
     ptyIncarnationById.get(id) === incarnation &&
     tryGetProviderForPty(id) === provider &&
@@ -136,6 +190,7 @@ function runInLane(
       queueMicrotask(next.start)
     } else {
       lanes.delete(id)
+      activeCompanion(id)
     }
   }
   try {

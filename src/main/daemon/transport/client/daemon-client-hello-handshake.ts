@@ -6,7 +6,8 @@ import {
 } from '../framing/daemon-stream-binary-framing'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
-  DESKTOP_INPUT_WRITE_VERSION
+  DESKTOP_INPUT_WRITE_VERSION,
+  KEYBOARD_COMPANION_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
@@ -36,8 +37,23 @@ export type DaemonHelloOutcome = {
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
   desktopInputWriteVersion?: typeof DESKTOP_INPUT_WRITE_VERSION
+  keyboardCompanionVersion?: typeof KEYBOARD_COMPANION_VERSION
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
+}
+
+export function desktopCapabilitiesForPair(
+  control?: DaemonHelloOutcome,
+  stream?: DaemonHelloOutcome
+) {
+  return {
+    supportsFencedDesktopInput: Boolean(
+      control?.desktopInputWriteVersion && stream?.desktopInputWriteVersion
+    ),
+    supportsKeyboardCompanion: Boolean(
+      control?.keyboardCompanionVersion && stream?.keyboardCompanionVersion
+    )
+  }
 }
 
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
@@ -122,6 +138,9 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             remainder,
             ...(response.desktopInputWriteVersion === DESKTOP_INPUT_WRITE_VERSION
               ? { desktopInputWriteVersion: DESKTOP_INPUT_WRITE_VERSION }
+              : {}),
+            ...(response.keyboardCompanionVersion === KEYBOARD_COMPANION_VERSION
+              ? { keyboardCompanionVersion: KEYBOARD_COMPANION_VERSION }
               : {})
           })
         } else {

@@ -17,7 +17,11 @@ import {
   waitForDaemonConnectionAttempt
 } from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
-import { sameDaemonIdentity, sendDaemonHello } from './daemon-client-hello-handshake'
+import {
+  desktopCapabilitiesForPair,
+  sameDaemonIdentity,
+  sendDaemonHello
+} from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import {
   attachControlResponseReader,
@@ -50,6 +54,7 @@ export class DaemonClient {
   // Ignore old-socket close events after reconnect so they cannot tear down the new connection.
   private connectionGeneration = 0
   supportsFencedDesktopInput = false
+  supportsKeyboardCompanion = false
   // Share connection attempts across concurrent pane spawns.
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
@@ -181,9 +186,7 @@ export class DaemonClient {
         )
       )
       this.cleanupSocketListeners = cleanupPendingListeners
-      this.supportsFencedDesktopInput = Boolean(
-        controlHello.desktopInputWriteVersion && streamHello.desktopInputWriteVersion
-      )
+      Object.assign(this, desktopCapabilitiesForPair(controlHello, streamHello))
     } catch (error) {
       cleanupPendingListeners()
       this.controlSocket?.destroy()
@@ -300,12 +303,7 @@ export class DaemonClient {
     throw new DaemonProtocolError('Disconnected')
   }
 
-  private sendHello(
-    socket: Socket,
-    token: string,
-    role: 'control' | 'stream',
-    timeoutMs: number
-  ): ReturnType<typeof sendDaemonHello> {
+  private sendHello(socket: Socket, token: string, role: 'control' | 'stream', timeoutMs: number) {
     return sendDaemonHello({
       socket,
       token,
@@ -341,7 +339,7 @@ export class DaemonClient {
   }
 
   private cleanupActiveSocketListeners(): void {
-    this.supportsFencedDesktopInput = false
+    Object.assign(this, desktopCapabilitiesForPair())
     const cleanup = this.cleanupSocketListeners
     this.cleanupSocketListeners = null
     cleanup?.()

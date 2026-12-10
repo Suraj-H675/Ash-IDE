@@ -1,3 +1,4 @@
+import type { TerminalCompanionFrame } from '../../../shared/terminal/replay/terminal-keyboard-companion'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
@@ -43,6 +44,8 @@ export class SessionOutputPlane {
   private pendingOutputOverflowed = false
   private pendingOutputSeq = 0
   private _outputSequence = 0
+  private companionGeometryEpoch = 0
+  private companionResetEpoch = 0
   private deviceAttributesQueryFilter: StartupDeviceAttributesQueryFilter | null = null
   private disposed = false
 
@@ -103,6 +106,7 @@ export class SessionOutputPlane {
   }
 
   resize(cols: number, rows: number): void {
+    this.companionGeometryEpoch++
     this.emulator.resize(cols, rows)
     // Preserve emulator apply order so recovery reflows at the same stream position.
     this.record({ kind: 'resize', cols, rows })
@@ -127,6 +131,7 @@ export class SessionOutputPlane {
     if (this.disposed) {
       return
     }
+    this.companionResetEpoch++
     this.emulator.write(ground)
     this.record({ kind: 'output', data: ground })
   }
@@ -161,6 +166,59 @@ export class SessionOutputPlane {
       ...(terminalOwner ? { terminalOwner } : {}),
       outputSequence: this._outputSequence
     }
+  }
+
+  /** Bind to the accepted ingress position, then flush the actual parser before sampling modes. */
+  async captureCompanionBoundary() {
+    const sequence = this._outputSequence
+    const geometry = this.companionGeometryEpoch
+    const reset = this.companionResetEpoch
+    await this.flushParsedWrites()
+    if (
+      this.disposed ||
+      this._outputSequence !== sequence ||
+      this.companionGeometryEpoch !== geometry ||
+      this.companionResetEpoch !== reset
+    ) {
+      return null
+    }
+    return {
+      sequence,
+      geometry,
+      reset,
+      ...this.emulator.getAppliedSize(),
+      keyboard: this.emulator.getCompanionKeyboard()
+    }
+  }
+
+  projectCompanionFrame(
+    boundary: Awaited<ReturnType<SessionOutputPlane['captureCompanionBoundary']>>
+  ): TerminalCompanionFrame | null {
+    if (!boundary || !this.isCurrentCompanionBoundary(boundary)) {
+      return null
+    }
+    const snap = this.emulator.getSnapshot({ scrollbackRows: 0 })
+    const data = snap.rehydrateSequences + snap.snapshotAnsi
+    return {
+      data,
+      cols: snap.cols,
+      rows: snap.rows,
+      sequence: boundary.sequence,
+      keyboard: boundary.keyboard
+    }
+  }
+
+  isCurrentCompanionBoundary(boundary: {
+    sequence: number
+    geometry: number
+    reset: number
+  }): boolean {
+    return (
+      !this.disposed &&
+      boundary.sequence === this._outputSequence &&
+      boundary.geometry === this.companionGeometryEpoch &&
+      boundary.reset === this.companionResetEpoch
+    )
   }
 
   getPartialEscapeTailAnsi(): string {

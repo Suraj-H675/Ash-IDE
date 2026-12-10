@@ -30,6 +30,8 @@ import type {
 import type { PreloadApi } from '../api-types'
 
 export const uiTerminalAndSessionTabsApi = {
+  openTerminalKeyboardCompanion: (paneKey: string, expectedPtyId: string): Promise<boolean> =>
+    ipcRenderer.invoke('keyboardCompanion:open', paneKey, expectedPtyId),
   openTerminalMirror: (paneKey: string, expectedPtyId: string): Promise<boolean> =>
     ipcRenderer.invoke('terminalMirror:open', paneKey, expectedPtyId),
   onCreateTerminal: (
