@@ -185,6 +185,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   fanoutSyntheticExits(code: number, exit: { replacedByRestart?: true } = {}): void {
     const ids = [...this.activeSessionIds]
     this.activeSessionIds.clear()
+    this.legacyDesktopAttachments.clear()
     this.ptyInventory.reset()
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false

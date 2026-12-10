@@ -121,13 +121,13 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
     )
 
-  write(id: string, data: string): boolean | void {
-    return this.providerFor(id).write(id, data)
-  }
+  captureDesktopInputEpoch = (id: string, incarnationId: string | undefined) =>
+    this.ownerRecovery.captureDesktopInputEpoch(id, incarnationId)
 
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
-  }
+  write = (id: string, data: string): boolean | void => this.providerFor(id).write(id, data)
+
+  writeWithSettlement = async (id: string, data: string): Promise<WriteSettlement> =>
+    await this.providerFor(id).writeWithSettlement(id, data)
 
   resize(id: string, cols: number, rows: number): void {
     this.providerFor(id).resize(id, cols, rows)

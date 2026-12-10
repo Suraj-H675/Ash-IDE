@@ -1,7 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  DesktopInputEndpoint,
+  PtyProviderBufferSnapshot
+} from '../../../providers/pty-provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
@@ -12,6 +15,7 @@ import type { RuntimeTerminalAttention } from '../../../../shared/runtime-termin
 import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../../terminal-send-payload'
+import { isTerminalInputPaused } from '../input/terminal-input-admission'
 import type { PassiveTerminalMirror } from '../view/runtime-terminal-view-subscribers'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
@@ -245,17 +249,54 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
 
   /** Raw keystroke pass-through for the pop-out dashboard's terminal preview.
    *  Honors the mobile-presence lock like the main window's pty:write path. */
-  async writeTerminalPreviewInput(ptyId: string, data: string): Promise<boolean> {
+  async writeTerminalPreviewInput(
+    ptyId: string,
+    data: string,
+    endpoint?: DesktopInputEndpoint
+  ): Promise<boolean> {
     if (data.length === 0) {
       return false
     }
+    const observe = (chunk: string) => {
+      this.terminalRunFacts.recordInput(ptyId, 'driving', chunk)
+      this.observeClaudeTerminalEvidence(ptyId, { kind: 'input', data: chunk })
+    }
     try {
+      if (endpoint?.legacy) {
+        // The desktop dispatcher admitted only one immediate chunk. A raw handoff is not owner settlement.
+        if (
+          isTerminalInputPaused(this, ptyId, 'desktop') ||
+          !endpoint.isCurrent() ||
+          !endpoint.write(data)
+        ) {
+          return false
+        }
+        observe(data)
+        return true
+      }
       await assertTerminalInputWithinLimitWithYield(data)
-      await this.writeTerminalInputChunks(ptyId, data, {
+      const result = await this.writeTerminalInputChunks(ptyId, data, {
         inputKind: 'driving',
-        inputSource: 'desktop'
+        inputSource: 'desktop',
+        reserveWrite: () => {
+          if (endpoint?.isCurrent() === false) {
+            throw new Error('terminal_preview_retired')
+          }
+        },
+        ...(endpoint
+          ? {
+              requireWriteSettlement: true,
+              writeDesktopInput: async (chunk: string) => {
+                const result = await endpoint.settle(chunk)
+                if (result.outcome === 'accepted' && endpoint.isCurrent()) {
+                  observe(chunk)
+                }
+                return result
+              }
+            }
+          : {})
       })
-      return true
+      return result === undefined || result.outcome === 'accepted'
     } catch {
       return false
     }

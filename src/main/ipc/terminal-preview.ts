@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isDashboardPopoutRenderer } from '../window/dashboard-popout-window'
 import { isTrustedUIRenderer } from './ui'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
+import { dispatchDesktopHumanInput } from './pty/ipc/desktop-human-input'
 import {
   TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES,
   TerminalPreviewOutputStream
@@ -171,7 +172,21 @@ export function registerTerminalPreviewHandlers(runtime: OrcaRuntimeService): vo
       ) {
         return Promise.resolve(false)
       }
-      return runtime.writeTerminalPreviewInput(args.ptyId, args.data)
+      const { ptyId, data } = args
+      const subscription = subscriptionsByContents.get(event.sender.id)?.get(ptyId)
+      const isCurrent = () =>
+        !!subscription &&
+        !subscription.disposed &&
+        subscriptionsByContents.get(event.sender.id)?.get(ptyId) === subscription
+      return Promise.resolve(
+        dispatchDesktopHumanInput(
+          event,
+          ptyId,
+          data,
+          (endpoint) => runtime.writeTerminalPreviewInput(ptyId, data, endpoint),
+          isCurrent
+        )
+      )
     }
   )
 

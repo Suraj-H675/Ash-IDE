@@ -10,6 +10,7 @@ import {
   type DaemonStreamFraming
 } from '../transport/framing/daemon-stream-binary-framing'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
+import { DESKTOP_INPUT_WRITE_VERSION } from '../protocol/daemon-protocol-version'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
 const STREAM_SOCKET_KEEPALIVE_DELAY_MS = 30_000
@@ -160,6 +161,7 @@ export class DaemonClientConnections {
       encodeNdjson({
         type: 'hello',
         ok: true,
+        desktopInputWriteVersion: DESKTOP_INPUT_WRITE_VERSION,
         // Negotiate on the last NDJSON line before the client switches to binary frames.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),

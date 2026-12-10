@@ -1,5 +1,26 @@
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from '../sessions/session'
+import { writeSessionInput } from '../sessions/session-input-path'
+import type { DesktopInputWrite } from '../protocol/daemon-rpc-contract'
+
+/** Check and mutate the same live physical session synchronously; never write by ID again. */
+export function writeAttachedTerminalInput(
+  sessions: ReadonlyMap<string, Session>,
+  input: DesktopInputWrite,
+  token: symbol
+): boolean {
+  const session = sessions.get(input.sessionId)
+  if (
+    !session?.isAlive ||
+    session.isTerminating ||
+    session.incarnationId !== input.incarnationId ||
+    !session.hasViewerToken(token)
+  ) {
+    return false
+  }
+  writeSessionInput(session, input.data)
+  return true
+}
 
 export function getAliveTerminalHostSession(
   sessions: ReadonlyMap<string, Session>,

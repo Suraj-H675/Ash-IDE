@@ -1,11 +1,81 @@
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
 import { PtyWriteUnavailableError } from '../../../providers/pty-write-unavailable-error'
+import type { DesktopInputEndpoint } from '../../../providers/pty-provider-contract'
 import {
   writeRefused,
+  writeUnverifiable,
+  WRITE_ACCEPTED,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
+  captureDesktopInputEpoch(
+    id: string,
+    incarnationId: string | undefined
+  ): DesktopInputEndpoint | null {
+    const isOwned = () =>
+      this.ptyInventory.currentIncarnation(id) === incarnationId &&
+      this.activeSessionIds.has(id) &&
+      this.getPtyAvailability(id) === true
+    if (!this.client.supportsFencedDesktopInput) {
+      const attachment = this.legacyDesktopAttachments.get(id)
+      const isCurrent = () =>
+        attachment?.() === true &&
+        this.legacyDesktopAttachments.get(id) === attachment &&
+        !this.pendingSpawnOperationsBySessionId.has(id) &&
+        isOwned()
+      return isCurrent()
+        ? {
+            legacy: true,
+            isCurrent,
+            write: (data) => {
+              if (!isCurrent()) {
+                return false
+              }
+              this.markSessionDirty(id)
+              return this.client.notify('write', { sessionId: id, data })
+            }
+          }
+        : null
+    }
+    const connection = this.client.captureConnectedPair()
+    const isCurrent = () => connection?.() === true && isOwned()
+    if (incarnationId === undefined || !isCurrent()) {
+      return null
+    }
+    const payload = (data: string) => ({ sessionId: id, incarnationId, data })
+    return {
+      isCurrent,
+      write: (data) => {
+        if (!isCurrent()) {
+          return false
+        }
+        this.markSessionDirty(id)
+        return this.client.notify('writeDesktopInput', payload(data))
+      },
+      settle: async (data) => {
+        if (!isCurrent()) {
+          return writeRefused('provider_unavailable')
+        }
+        this.markSessionDirty(id)
+        try {
+          const result = await this.client.request<{ accepted?: boolean }>(
+            'writeDesktopInput',
+            payload(data),
+            5_000
+          )
+          return result?.accepted === true
+            ? WRITE_ACCEPTED
+            : result?.accepted === false
+              ? writeRefused('provider_refused_write')
+              : writeUnverifiable('transport_settlement_lost', true)
+        } catch {
+          return writeUnverifiable('transport_settlement_lost', true)
+        }
+      }
+    }
+  }
+
   getPtyAvailability(id: string): boolean | null {
     if (
       !this.client.isConnected() ||

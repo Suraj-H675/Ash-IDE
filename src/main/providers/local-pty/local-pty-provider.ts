@@ -80,6 +80,23 @@ export class LocalPtyProvider implements IPtyProvider {
   }
   getPtyAvailability = (id: string): boolean => this.hasPty(id)
 
+  captureDesktopInputEpoch(id: string, incarnationId: string | undefined) {
+    const process = ptyProcesses.get(id)
+    const isCurrent = () =>
+      incarnationId !== undefined &&
+      !!process &&
+      ptyProcesses.get(id) === process &&
+      ptyIncarnations.get(id) === incarnationId
+    return isCurrent()
+      ? {
+          isCurrent,
+          write: (data: string) => isCurrent() && this.write(id, data),
+          settle: (data: string) =>
+            isCurrent() ? this.writeWithSettlement(id, data) : writeRefused('provider_unavailable')
+        }
+      : null
+  }
+
   write(id: string, data: string): boolean {
     return writeLocalPty(id, data)
   }

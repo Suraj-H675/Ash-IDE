@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   armDaemonSocketCloseHandlers,
+  captureDaemonSocketPair,
   connectDaemonSocket,
   waitForDaemonConnectionAttempt
 } from './daemon-client-socket-connect'
@@ -48,6 +49,7 @@ export class DaemonClient {
   private disconnectArmed = false
   // Ignore old-socket close events after reconnect so they cannot tear down the new connection.
   private connectionGeneration = 0
+  supportsFencedDesktopInput = false
   // Share connection attempts across concurrent pane spawns.
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
@@ -67,9 +69,10 @@ export class DaemonClient {
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
   }
 
-  isConnected(): boolean {
-    return this.connected
-  }
+  isConnected = (): boolean => this.connected
+
+  captureConnectedPair = () =>
+    captureDaemonSocketPair(() => (this.connected ? [this.controlSocket, this.streamSocket] : null))
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
@@ -83,9 +86,7 @@ export class DaemonClient {
     return this.daemonResizeModel
   }
 
-  hasObservedAuthenticatedDisconnect(): boolean {
-    return this.observedAuthenticatedDisconnect
-  }
+  hasObservedAuthenticatedDisconnect = (): boolean => this.observedAuthenticatedDisconnect
 
   async ensureConnected(): Promise<void> {
     return this.ensureConnectedWithTimeout(CONNECT_TIMEOUT_MS, false)
@@ -180,6 +181,9 @@ export class DaemonClient {
         )
       )
       this.cleanupSocketListeners = cleanupPendingListeners
+      this.supportsFencedDesktopInput = Boolean(
+        controlHello.desktopInputWriteVersion && streamHello.desktopInputWriteVersion
+      )
     } catch (error) {
       cleanupPendingListeners()
       this.controlSocket?.destroy()
@@ -337,6 +341,7 @@ export class DaemonClient {
   }
 
   private cleanupActiveSocketListeners(): void {
+    this.supportsFencedDesktopInput = false
     const cleanup = this.cleanupSocketListeners
     this.cleanupSocketListeners = null
     cleanup?.()

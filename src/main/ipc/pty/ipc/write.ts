@@ -1,8 +1,11 @@
 import type { PtyRendererDelivery } from '../session'
 import { getPtyIpc } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { createPtyWriteInput } from './write-input'
+import { createPtyWriteInput, type PtyWritePayload } from './write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
+import { dispatchDesktopHumanInput } from './desktop-human-input'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import type { DesktopInputEndpoint } from '../../../providers/pty-provider-contract'
 
 export function installPtyWriteIpcHandlers(deps: {
   mainWindow?: PtyRendererDelivery
@@ -22,25 +25,41 @@ export function installPtyWriteIpcHandlers(deps: {
   // Input from every client lands here; agent sleep reads it back with who else is viewing.
   installPtyTerminalAttentionIpcHandler(deps)
 
+  const routeWrite = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+    args: PtyWritePayload,
+    acknowledged: boolean
+  ): boolean | Promise<boolean> => {
+    const write = (endpoint?: DesktopInputEndpoint) => {
+      const send = () =>
+        acknowledged ? writePtyInputAccepted(args, endpoint) : writePtyInput(args, endpoint)
+      const claim = hostViewportClaimTails.get(args.id)
+      if (claim && endpoint?.legacy) {
+        return false
+      }
+      return claim ? claim.then((claimed) => claimed && send()) : send()
+    }
+    return runtime && args.inputKind === 'driving'
+      ? dispatchDesktopHumanInput(event, args.id, args.data, write, () =>
+          isPtyWriteEventFromMainWindow(event)
+        )
+      : write()
+  }
+
   ipcMain.on('pty:write', (event, args: unknown) => {
     if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
       return
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    if (claimTail) {
-      void claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
-      return
+    const result = routeWrite(event, args, false)
+    if (typeof result !== 'boolean') {
+      void result.catch(() => {})
     }
-    writePtyInput(args)
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
     if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
       return false
     }
-    const claimTail = hostViewportClaimTails.get(args.id)
-    return claimTail
-      ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
-      : writePtyInputAccepted(args)
+    return routeWrite(event, args, true)
   })
 
   ipcMain.removeAllListeners('pty:claimViewport')

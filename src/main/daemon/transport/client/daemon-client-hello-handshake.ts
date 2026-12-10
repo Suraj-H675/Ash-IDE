@@ -4,7 +4,10 @@ import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
 } from '../framing/daemon-stream-binary-framing'
-import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  DESKTOP_INPUT_WRITE_VERSION
+} from '../../protocol/daemon-protocol-version'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
   DaemonEndpointIdentity,
@@ -32,6 +35,7 @@ export type DaemonHelloOutcome = {
   streamFraming: DaemonStreamFraming
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
+  desktopInputWriteVersion?: typeof DESKTOP_INPUT_WRITE_VERSION
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
@@ -111,7 +115,15 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             typeof response.resizeModel === 'string' && response.resizeModel.length > 0
               ? response.resizeModel
               : null
-          finish(undefined, { identity, streamFraming, resizeModel, remainder })
+          finish(undefined, {
+            identity,
+            streamFraming,
+            resizeModel,
+            remainder,
+            ...(response.desktopInputWriteVersion === DESKTOP_INPUT_WRITE_VERSION
+              ? { desktopInputWriteVersion: DESKTOP_INPUT_WRITE_VERSION }
+              : {})
+          })
         } else {
           finish(
             new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))

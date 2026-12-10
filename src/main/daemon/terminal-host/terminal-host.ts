@@ -5,13 +5,16 @@ import type { PtyFencedTerminationRequest } from '../../../shared/terminal/pty/l
 import type { Session } from '../sessions/session'
 import type { PtyProcessInspectionOptions } from '../../providers/pty-process-inspection'
 import type { SessionInfo } from '../protocol/daemon-session-info'
-import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
+import type { DesktopInputWrite, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import type { TerminalHostOptions } from './terminal-host-options'
 import { recordTerminalHostSessionExit } from './terminal-host-session-exit'
 import { disposeTerminalHostSessions, killLiveSessionGroupsSync } from './terminal-host-disposal'
-import { getAliveTerminalHostSession } from './terminal-host-session-access'
+import {
+  getAliveTerminalHostSession,
+  writeAttachedTerminalInput
+} from './terminal-host-session-access'
 import { writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/claimed-agent-pty-owner'
@@ -145,9 +148,11 @@ export class TerminalHost {
     }
   }
 
-  write(sessionId: string, data: string): void {
+  write = (sessionId: string, data: string): void =>
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
-  }
+
+  writeDesktopInput = (input: DesktopInputWrite, token: symbol) =>
+    writeAttachedTerminalInput(this.sessions, input, token)
 
   closeStartupQueryAuthority(sessionId: string): number {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()

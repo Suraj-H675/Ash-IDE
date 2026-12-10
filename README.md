@@ -26,6 +26,8 @@ The Electron main process now registers only empty, read-only environment-catalo
 
 Updater code is also retained, but Ash does not start an updater service in this slice. Release-feed configuration points at the Ash GitHub repository. The inherited changelog and nudge helpers still use `onorca.dev`, so do not enable updater content until those endpoints are removed or replaced.
 
+On Linux, right-click an already attached local terminal and choose **Open read-only live view** to watch it in a separate window. The view uses the same terminal; it does not start another one, send keystrokes or pastes, or resize it. This is not an interactive second window, and packaged multi-window validation is still pending.
+
 ## Development
 
 Use Node 24 and pnpm 12. Install and build packages with:

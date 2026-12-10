@@ -46,6 +46,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     this.assertSpawnAdmission()
     const spawnOpts = this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
+    this.legacyDesktopAttachments.delete(sessionId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
@@ -275,7 +276,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
         daemonIdentity: this.client.getDaemonIdentity()
       })
     }
-    return this.finishSpawn(context, result)
+    const finished = await this.finishSpawn(context, result)
+    this.recordLegacyDesktopAttachment(context, finished)
+    return finished
   }
 
   protected resultForExitBeforeSpawnReply(

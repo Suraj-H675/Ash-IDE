@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto'
 import type { SnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import type { BoundCursorPositionReport } from '../protocol/daemon-rpc-contract'
+import type { BoundCursorPositionReport, DesktopInputWrite } from '../protocol/daemon-rpc-contract'
 import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../shared/terminal/input/terminal-input'
 
 export class DaemonSessionAttachments {
   private readonly clientIdBySessionId = new Map<string, string>()
@@ -15,9 +16,10 @@ export class DaemonSessionAttachments {
     string,
     {
       ownsControl: SnapshotPair['ownsControl']
+      pairIsCurrent: SnapshotPair['isCurrent']
       incarnationId: string
       attachmentId: string
-      reader: NonNullable<ReturnType<TerminalHost['captureBoundSettledSnapshot']>>
+      reader: ReturnType<TerminalHost['captureBoundSettledSnapshot']>
     }
   >()
 
@@ -42,14 +44,13 @@ export class DaemonSessionAttachments {
         expectedIncarnationId: incarnationId,
         isCurrent: () => this.tokenBySessionId.get(sessionId) === token && isCurrent()
       })
-      if (reader) {
-        this.snapshotOwners.set(sessionId, {
-          incarnationId,
-          ownsControl,
-          reader,
-          attachmentId: randomUUID()
-        })
-      }
+      this.snapshotOwners.set(sessionId, {
+        incarnationId,
+        ownsControl,
+        pairIsCurrent: isCurrent,
+        reader,
+        attachmentId: randomUUID()
+      })
     }
   }
 
@@ -59,9 +60,36 @@ export class DaemonSessionAttachments {
     return owner &&
       owner.incarnationId === incarnationId &&
       owner.ownsControl(requestSocket) &&
-      owner.reader.isCurrent()
+      owner.reader?.isCurrent()
       ? { ...owner.reader, attachmentId: owner.attachmentId }
       : null
+  }
+
+  writeDesktopInput(payload: DesktopInputWrite, socket?: Socket): { accepted: boolean } {
+    if (
+      !socket ||
+      typeof payload?.sessionId !== 'string' ||
+      !isPtyIncarnationId(payload.incarnationId) ||
+      typeof payload.data !== 'string' ||
+      payload.data.length > TERMINAL_INPUT_CHUNK_MAX_BYTES ||
+      Buffer.byteLength(payload.data, 'utf8') > TERMINAL_INPUT_CHUNK_MAX_BYTES
+    ) {
+      return { accepted: false }
+    }
+    const { sessionId, incarnationId } = payload
+    const owner = this.snapshotOwners.get(sessionId)
+    const token = this.tokenBySessionId.get(sessionId)
+    const accepted =
+      !!owner &&
+      !!token &&
+      owner.incarnationId === incarnationId &&
+      owner.ownsControl(socket) &&
+      owner.pairIsCurrent() &&
+      this.host.writeDesktopInput(payload, token)
+    if (accepted) {
+      this.recordInput(sessionId)
+    }
+    return { accepted }
   }
 
   reportCursorPosition(report: BoundCursorPositionReport, requestSocket?: Socket) {

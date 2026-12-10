@@ -588,7 +588,7 @@
     },
     {
       "path": "src/main/daemon/protocol/daemon-rpc-contract.ts",
-      "sha256": "3125c2a8c96cec126d5d77d5cd2479512e2e2ee36f9760278a694b4f2fe3ac82",
+      "sha256": "756bfc01a5a26b3cda8a05f08959e2d8b8f7f618303e6e8336a0aa3f9d1490cf",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -598,7 +598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
-      "sha256": "588ea6eecef81e6bd65da0bc37ae79a915f48b444ecf7ded0a471e1eb9382c6a",
+      "sha256": "ed0fd9dfd7e4f084d7518c5bdb821a5d61b64c4af5127f96d3e39674f4c70761",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -973,7 +973,7 @@
     },
     {
       "path": "src/main/providers/pty-provider-contract.ts",
-      "sha256": "da3c5ad5bd4fe5f6db598247539e6a6db6c3a9dddba916b36b46cf3c9c93b9cc",
+      "sha256": "ed1a105d20efca1a717e9cfa4a33d73c447695c6cb08de7ffe853b62717ca9b3",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -3973,7 +3973,7 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-inventory.ts",
-      "sha256": "96da0226e8e6dc450ff2ba3fd36619c12368c08b272bf1ccab549f018d6b5111",
+      "sha256": "ebee33d2d27395841e9a7575d1065478c1cfe3140ae9e73ee2046393970f14cc",
       "reason": "Ash M8: add an authenticated already-connected session inventory for read-only update deferral; never reconnect, stop, or mutate PTYs. M8 landing: move the read-only census payload parser into a focused Ash-owned module without changing admission semantics."
     },
     {
@@ -4583,7 +4583,7 @@
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host.ts",
-      "sha256": "47d7e562b8bc982163fb698f010c996764c9036351cf618003a34ef325584521",
+      "sha256": "2204e8e841b8a10b11d327e6d76b2bb9fac144fe236eff373241ce1c09234da9",
       "reason": "Use a live session lookup to fence deferred terminal snapshots and expose exact-incarnation observation inside the daemon only."
     },
     {
@@ -4598,7 +4598,7 @@
     },
     {
       "path": "src/main/daemon/server/daemon-session-attachments.ts",
-      "sha256": "0be34bb5d00a1e82791fe3f63f00374b7d8347e83e6a23095265fad97733904f",
+      "sha256": "9731b8c3286e6a5244736e7beea58680d800dd6ac82ef37e6fdb7e79f9d3118a",
       "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
     },
     {
@@ -4673,12 +4673,12 @@
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-pty-router.ts",
-      "sha256": "20a01f800142dc44e83691102e598003c746a32f47b6b463a8559c71250b1a2c",
+      "sha256": "bfabaf667b3ab8ddf2ae278883a48e01839f74adddc1b402dd77392b02c61911",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
       "path": "src/main/daemon/providers/routing/daemon-session-owner-resolution.ts",
-      "sha256": "4295a4bd670e2dd7f48718431a78db836da2f10835a6ad9a2686136b14bd23fa",
+      "sha256": "0f5e3526e5430ca90e5a1c0b7ae8ba858cfe2af2958f4e3c169ff967d9ffc4f4",
       "reason": "Ash M3: connect the restricted read-only live view with the existing local terminal."
     },
     {
@@ -4703,7 +4703,7 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-spawn-request.ts",
-      "sha256": "4950287d1ebe51663025387f4f1dc05c9c4421c1ce802e7021bd7ba3c382add9",
+      "sha256": "ce1ee09a73241fe47ceb7e69df3ce8a8b75653058b30e4310fd3698133aed0a8",
       "reason": "Ash M3: retain the exact authenticated viewer during an authoritative stable-pane restore."
     },
     {
@@ -4728,7 +4728,7 @@
     },
     {
       "path": "src/main/runtime/terminal/layout/terminal-view-presence.ts",
-      "sha256": "b0723335570806e0a201099fa0c001eadcd9112798de711c7986db54b25673a0",
+      "sha256": "576a21268c5cc8a921f9b8dab851236219ac6642608c6f1fcba085391782b5f1",
       "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
     },
     {
@@ -4755,6 +4755,121 @@
       "path": "src/main/runtime/terminal/records/runtime-terminal-state-records.ts",
       "sha256": "b409688b142de9442f6df009914ca92372ec1f11e663319bcce5da77a7dda98a",
       "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+    },
+    {
+      "path": "src/main/daemon/protocol/daemon-hello-protocol.ts",
+      "sha256": "658cc19375ff6f29b48347653d6b3d9cee8fd32b3b6cdfe8ddaa1ca3a1eec3b1",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/protocol/daemon-protocol-version.ts",
+      "sha256": "1399118e31e2d514effece5ff795fd658217d9b99f544b39c6167aea90707c8c",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-session-input.ts",
+      "sha256": "eeb18210d74e3d8865d6e9ac900f5d34cb9631147b921cd34ebcb3e940937c87",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/providers/routing/daemon-session-owner-attach.ts",
+      "sha256": "9a9f7b67785f3ca31e3ca623d9cb2f74c6e744bfb5a1d86fbad17818b4637422",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/server/daemon-client-connections.ts",
+      "sha256": "6ef47a6c7d0cef18fec2046ddec97170b99bcd4234c6b71681f2352dbad5c6c0",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/terminal-host/terminal-host-session-access.ts",
+      "sha256": "4c8997554faefc807e2350ff18e60e5611646e4b292884b2d148e3b3f29632e4",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/transport/client/daemon-client-hello-handshake.ts",
+      "sha256": "a8c76bc75c4f322b47ff9d702babb9d6870c1c17373c632c56d8040543aa987e",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/transport/client/daemon-client-socket-connect.ts",
+      "sha256": "bddc745c880dfca5bc2b1525d6336855f209015e13d37ab5c07c9a1ccfc6dcba",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/transport/client/daemon-client.ts",
+      "sha256": "b284fe1f1947554c2af0bf77d0a199da2a60b1986eb96d62d52dcfc33f884b54",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/ipc/pty/ipc/write-input.ts",
+      "sha256": "3cdc98de7365903841a20c926cf64b4ebabf1cd746497d8b281dc479f4e948cd",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/ipc/pty/ipc/write.ts",
+      "sha256": "d367d5a025c7a938f634c19d27f224348f9c1ddf12df951876b6d941dd334f9a",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/ipc/terminal-preview.ts",
+      "sha256": "abb09b995b84213ca11b34cd0ddfa75e46894088b787c1d9e62f5d0ff7b60f24",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/providers/local-pty/local-pty-provider.ts",
+      "sha256": "4e8d56927ab355a3f0dc88ae7f3030a1d5ed8ca21fd2eac6697af3365c7240bd",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/runtime/terminal/input/runtime-terminal-writer.ts",
+      "sha256": "5df92bcd4a0941ec004991e63b128b50e680f76e4d27c2ed53d6308334148598",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/preload/api/pty-api.ts",
+      "sha256": "32c7d117b03b3c34466d1bb265c59f4b742f29b5cf2fb96f03ad9b94e4d718ed",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/preload/api/pty-bridge-session-control.ts",
+      "sha256": "5178c00ec34c4de945a322261dee98fc135ad19eff1e0f4463afdf464d3eb825",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/renderer/src/runtime/runtime-terminal-verified-input.ts",
+      "sha256": "2e9c1e4f8a551aaaa20279aa9c3f02105bb441d90f271009c90654a6b08c4c87",
+      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-inventory-observation.ts",
+      "sha256": "94ae305074cff136358efa73ccf6211d0ac22860beca808d58aa8c934f403c07",
+      "reason": "Ash: discard legacy desktop attachment evidence when inventory retires an active session."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts",
+      "sha256": "1a33062c06f8316fe220cdd097ce7b3fc15dd25acbb0f6ade75bd769b124d36d",
+      "reason": "Ash: track successful legacy desktop attachment evidence only for its live authenticated pair."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-session-control.ts",
+      "sha256": "afb99503988f2fae5fa48483e2471abfcd0ff17a5f505902e1dbfe439b888c95",
+      "reason": "Ash: discard legacy desktop attachment evidence on explicit session close."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts",
+      "sha256": "95bbacb80891f0c2690b832b56347ad72db595ac3a9fbd2091db07b3d65f2bfd",
+      "reason": "Ash: publish legacy desktop attachment evidence after a successful create or attach on the same pair."
+    },
+    {
+      "path": "src/main/daemon/providers/routing/degraded-daemon-owner-recovery.ts",
+      "sha256": "e1b6ce86e0205f7ecf48164188de80403e24614c8be0e1bc0b81eabcfe24cd05",
+      "reason": "Ash: pin degraded desktop input to the existing verified owner without inventory acquisition."
+    },
+    {
+      "path": "src/main/daemon/providers/routing/degraded-daemon-pty-provider.ts",
+      "sha256": "e325b3100205854e0871e7c9949e846204f4037dd9df8437b282db9a1b916bd2",
+      "reason": "Ash: preserve exact local desktop input routing and admission in degraded daemon and fallback modes."
     }
   ]
 }

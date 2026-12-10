@@ -13,7 +13,7 @@ import type {
   PtySpawnResult
 } from '../../../providers/pty-provider-contract'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
-import { spawnDaemonAttachOnly } from './daemon-session-owner-attach'
+import { captureRoutedDesktopInput, spawnDaemonAttachOnly } from './daemon-session-owner-attach'
 import { probeDaemonSessionOwner } from './daemon-session-owner-liveness'
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 
@@ -186,6 +186,9 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   getVerifiedRoute(sessionId: string): IPtyProvider | undefined {
     return this.routeIncarnations.has(sessionId) ? this.routes.get(sessionId) : undefined
   }
+
+  captureDesktopInputEpoch = (id: string, incarnationId: string | undefined) =>
+    captureRoutedDesktopInput(this, id, incarnationId)
 
   async getAttachedLiveScreen(id: string, incarnationId: string, attachmentId?: string) {
     // Never guess the active route, discover an owner or attach for a mirror.

@@ -22,6 +22,8 @@ export type RuntimeTerminalWriteOptions = {
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
   requireWriteSettlement?: true
+  /** Main-owned transport selected only for an existing fenced desktop preview. */
+  writeDesktopInput?: (data: string) => WriteSettlement | Promise<WriteSettlement>
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
 }
@@ -168,6 +170,9 @@ export class RuntimeTerminalWriter {
     data: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    if (options.writeDesktopInput) {
+      return await options.writeDesktopInput(data)
+    }
     if (!options.requireWriteSettlement) {
       if (!this.write(ptyId, data, options.inputKind)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')

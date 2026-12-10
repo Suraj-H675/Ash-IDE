@@ -15,7 +15,8 @@ export class DaemonPtyInventoryObservation {
 
   constructor(
     private readonly activeIds: Set<string>,
-    private readonly incarnations: ReadonlyMap<string, string>
+    private readonly incarnations: ReadonlyMap<string, string>,
+    private readonly onInactive: (id: string) => void
   ) {}
 
   has(id: string): boolean {
@@ -103,6 +104,7 @@ export class DaemonPtyInventoryObservation {
         this.incarnations.get(id) === incarnation
       ) {
         this.activeIds.delete(id)
+        this.onInactive(id)
       }
     }
     this.sessions = sessions

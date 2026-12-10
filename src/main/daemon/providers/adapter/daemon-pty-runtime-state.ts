@@ -122,12 +122,16 @@ export abstract class DaemonPtyRuntimeState {
     this.sleepRestoreSessionIds.delete(sessionId)
   })
   protected activeSessionIds = new Set<string>()
+  // Legacy writes have no owner-side fence. Only a successful create/attach on this exact pair
+  // admits a single immediate raw write; inventory/liveness alone never grants it.
+  protected readonly legacyDesktopAttachments = new Map<string, () => boolean>()
   protected getSizeUnsupported = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
   protected sessionIncarnations = new Map<string, string>()
   protected readonly ptyInventory = new DaemonPtyInventoryObservation(
     this.activeSessionIds,
-    this.sessionIncarnations
+    this.sessionIncarnations,
+    (id) => this.legacyDesktopAttachments.delete(id)
   )
   protected inputClosedIncarnations = new DaemonPtyInputClosedIncarnations()
   protected pendingSpawnOperationsBySessionId = new Map<string, Set<PendingDaemonSpawnOperation>>()
@@ -181,6 +185,7 @@ export abstract class DaemonPtyRuntimeState {
       return
     }
     this.activeSessionIds.delete(sessionId)
+    this.legacyDesktopAttachments.delete(sessionId)
     this.inputClosedIncarnations.delete(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.dirtySessionVersions.delete(sessionId)
@@ -246,6 +251,7 @@ export abstract class DaemonPtyRuntimeState {
       this.protocolVersion >= SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION
     this.supportsStartupIngress = supportsPtyStartupIngress(this.protocolVersion)
     this.client.onDisconnected(() => {
+      this.legacyDesktopAttachments.clear()
       this.ptyInventory.reset()
       if (!this.respawnAdoptionClosed) {
         this.writeRecoveryAttempted = false

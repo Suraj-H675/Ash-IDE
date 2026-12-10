@@ -92,6 +92,8 @@ export type WriteRequest = {
   }
 }
 
+export type DesktopInputWrite = { sessionId: string; incarnationId: string; data: string }
+
 export type ResizeRequest = {
   id: string
   type: 'resize'
@@ -246,6 +248,7 @@ export type DaemonRequest =
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
   | WriteRequest
+  | { id: string; type: 'writeDesktopInput'; payload: DesktopInputWrite }
   | ResizeRequest
   | PausePtyRequest
   | ResumePtyRequest

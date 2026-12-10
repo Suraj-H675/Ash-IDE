@@ -6,6 +6,7 @@ import { classifyTerminalProcessInspectionFailure } from '../../../shared/termin
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { getRemoteRuntimePtyOwner } from './runtime-terminal-stream'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import { sendLocalTerminalInputVerified } from './runtime-local-terminal-verified-input'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 
@@ -25,22 +26,16 @@ export async function sendRuntimePtyInputVerified(
   }
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
-    if (options?.requireWriteSettlement) {
-      // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
-      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
-      if (accepted) {
-        recordRuntimeTerminalInputForPtyId(ptyId)
-      }
-      return accepted
-    }
-    const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
-    if (!accepted) {
-      window.api.pty.write(ptyId, data, inputKind)
-      // SSH/local fallback writes are fire-and-forget; boolean advances UX while hook telemetry proves actual turns.
+    const accepted = await sendLocalTerminalInputVerified(
+      window.api.pty,
+      ptyId,
+      data,
+      inputKind,
+      options
+    )
+    if (accepted) {
       recordRuntimeTerminalInputForPtyId(ptyId)
-      return true
     }
-    recordRuntimeTerminalInputForPtyId(ptyId)
     return accepted
   }
 

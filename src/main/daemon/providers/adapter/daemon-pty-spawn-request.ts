@@ -30,6 +30,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
 export type DaemonPtySpawnContext = {
   opts: PtySpawnOptions
   operation: PendingDaemonSpawnOperation
+  legacyInputPair?: () => boolean
   historyRecovery: HistoryRecoveryContext
   requestedSessionId: string
   attachOnly: boolean
@@ -154,6 +155,11 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
+      // Capture the pair that delivers each actual create/attach attempt, including history retries.
+      this.legacyDesktopAttachments.delete(context.sessionId)
+      context.legacyInputPair = this.client.supportsFencedDesktopInput
+        ? undefined
+        : (this.client.captureConnectedPair() ?? undefined)
       return opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
@@ -230,6 +236,22 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     return historySeedUnavailable && result.historySeeded === undefined
       ? { ...result, historySeeded: false }
       : result
+  }
+
+  protected recordLegacyDesktopAttachment(
+    context: DaemonPtySpawnContext,
+    finished: PtySpawnResult
+  ): void {
+    const pair = context.legacyInputPair
+    if (
+      pair?.() &&
+      finished.id === context.requestedSessionId &&
+      !finished.exitedBeforeSpawnReply &&
+      !context.opts.signal?.aborted &&
+      this.activeSessionIds.has(finished.id)
+    ) {
+      this.legacyDesktopAttachments.set(finished.id, pair)
+    }
   }
 
   /** Records a spawn result's WSL distro (and its boot id), or clears it when `clear`. */

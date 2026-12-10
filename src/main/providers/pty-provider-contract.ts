@@ -33,6 +33,15 @@ export type PtyAttachedLiveScreen = BoundTerminalMirrorScreen & {
   reportCursorPosition?: (row: number, col: number) => void
 }
 
+/** Main-only handle to an existing PTY. Legacy handles can hand off one raw write, never settle it. */
+export type DesktopInputEndpoint = {
+  isCurrent: () => boolean
+  write: (data: string) => boolean
+} & (
+  | { legacy: true }
+  | { legacy?: never; settle: (data: string) => WriteSettlement | Promise<WriteSettlement> }
+)
+
 export type PtyProviderBufferSnapshot = {
   data: string
   /** Live state that can be restored without an alternate-screen frame. */
@@ -165,6 +174,11 @@ export type IPtyProvider = {
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
+  /** Pin an existing local input route across a delayed desktop write. Never connects or attaches. */
+  captureDesktopInputEpoch?: (
+    id: string,
+    incarnationId: PtyIncarnationId | undefined
+  ) => DesktopInputEndpoint | null
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
   writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number): void

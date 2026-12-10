@@ -21,6 +21,9 @@ export class DegradedDaemonOwnerRecovery {
     this.livenessResolver = new DaemonSessionOwnerResolver(daemonAdapters, routes)
   }
 
+  captureDesktopInputEpoch = (id: string, incarnationId: string | undefined) =>
+    this.attachResolver.captureDesktopInputEpoch(id, incarnationId)
+
   resolveFencedOwner = (id: string, incarnationId: string) =>
     this.attachResolver.resolveTermination(id, incarnationId)
 

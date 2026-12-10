@@ -33,6 +33,7 @@ vi.mock('../../admission/daemon-automatic-work-guard', () => ({
 class Wire extends EventEmitter {
   destroyed = false
   readonly events: unknown[] = []
+  desktopInputWriteVersion: number | undefined
   private next = 0
   private readonly pending = new Map<string, (value: unknown) => void>()
   setKeepAlive() {}
@@ -43,8 +44,17 @@ class Wire extends EventEmitter {
     this.emit('data', Buffer.from(`${JSON.stringify(value)}\n`))
   }
   write(bytes: string, done?: () => void): boolean {
-    const reply: { type?: string; id?: string; ok?: boolean; payload?: unknown; error?: string } =
-      JSON.parse(bytes)
+    const reply: {
+      type?: string
+      id?: string
+      ok?: boolean
+      payload?: unknown
+      error?: string
+      desktopInputWriteVersion?: number
+    } = JSON.parse(bytes)
+    if (reply.type === 'hello') {
+      this.desktopInputWriteVersion = reply.desktopInputWriteVersion
+    }
     if (reply.type === 'event') {
       this.events.push(reply)
     }
@@ -134,6 +144,39 @@ function readLiveScreen(control: Wire, incarnationId: string, attachmentId?: str
     attachmentId
   })
 }
+
+it('acknowledges a desktop payload only to its active original pair and physical incarnation', async () => {
+  const f = fixture()
+  try {
+    const control = f.hello('desktop-a', 'control')
+    const stream = f.hello('desktop-a', 'stream')
+    const unrelated = f.hello('desktop-b', 'control')
+    f.hello('desktop-b', 'stream')
+    expect([control.desktopInputWriteVersion, stream.desktopInputWriteVersion]).toEqual([1, 1])
+    const incarnationId = await f.attach(control)
+    const input = { sessionId: 'pane', incarnationId, data: 'first key' }
+    expect(await unrelated.request('writeDesktopInput', input)).toEqual({ accepted: false })
+    expect(await control.request('writeDesktopInput', input)).toEqual({ accepted: true })
+    expect(f.child.write).toHaveBeenCalledExactlyOnceWith('first key')
+    f.child._simulateExit(0)
+    const successor = createMockSubprocess()
+    f.spawn.mockResolvedValueOnce(successor)
+    const nextIncarnation = await f.attach(control)
+    expect(nextIncarnation).not.toBe(incarnationId)
+    expect(await control.request('writeDesktopInput', input)).toEqual({ accepted: false })
+    expect(successor.write).not.toHaveBeenCalled()
+    expect(
+      await control.request('writeDesktopInput', {
+        ...input,
+        incarnationId: nextIncarnation,
+        data: 'new key'
+      })
+    ).toEqual({ accepted: true })
+    expect(successor.write).toHaveBeenCalledExactlyOnceWith('new key')
+  } finally {
+    await f.close()
+  }
+})
 
 function stableAttach(control: Wire, incarnationId: string) {
   return control.request('createOrAttach', {

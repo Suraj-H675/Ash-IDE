@@ -2,7 +2,7 @@ import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type { PtyRendererDelivery } from '../session'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
+import type { DesktopInputEndpoint, IPtyProvider } from '../../../providers/pty-provider-contract'
 import { isPtyWriteUnavailableError } from '../../../providers/pty-write-unavailable-error'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
@@ -37,15 +37,24 @@ export type PtyWritePayload = {
   data: string
   inputKind: TerminalInputKind
   requireWriteSettlement?: true
+  allowUnacknowledgedLegacyWrite?: true
 }
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
+
+type WriteOptions = { verify?: true; acknowledged?: true; endpoint?: DesktopInputEndpoint }
 
 export function createPtyWriteInput(deps: {
   mainWindow?: PtyRendererDelivery
   runtime?: OrcaRuntimeService
 }): {
-  writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
-  writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
+  writePtyInput: (
+    args: PtyWritePayload,
+    endpoint?: DesktopInputEndpoint
+  ) => boolean | Promise<boolean>
+  writePtyInputAccepted: (
+    args: PtyWritePayload,
+    endpoint?: DesktopInputEndpoint
+  ) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
   isPtyWriteEventFromMainWindow: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
@@ -73,23 +82,26 @@ export function createPtyWriteInput(deps: {
   const writePtyProviderInputWithinLimit = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    options: WriteOptions
   ): boolean | Promise<boolean> => {
     const { id, data } = args
-    if (runtime && isTerminalInputPaused(runtime, id, 'desktop')) {
+    if (
+      options.endpoint?.isCurrent() === false ||
+      (runtime && isTerminalInputPaused(runtime, id, 'desktop'))
+    ) {
       return false
     }
     noteRendererPtyInput(args)
     const chunks = iterateTerminalInputChunks(data)
     const first = chunks.next()
     if (first.done) {
-      return writeChunk(provider, id, data, verify)
+      return writeChunk(provider, id, data, options)
     }
     const second = chunks.next()
     if (second.done) {
-      return writeChunk(provider, id, first.value, verify)
+      return writeChunk(provider, id, first.value, options)
     }
-    return writePtyProviderInputChunks(provider, id, chunks, first.value, second.value, verify)
+    return writePtyProviderInputChunks(provider, id, chunks, first.value, second.value, options)
   }
 
   const acceptedSettlement = (id: string, settlement: WriteSettlement): boolean => {
@@ -108,20 +120,27 @@ export function createPtyWriteInput(deps: {
     provider: IPtyProvider,
     id: string,
     data: string,
-    verify: boolean
+    options: WriteOptions
   ): boolean | Promise<boolean> => {
-    if (!verify) {
-      return provider.write(id, data) !== false
+    const { endpoint, acknowledged, verify } = options
+    if (endpoint?.isCurrent() === false) {
+      return false
     }
-    const settlement = provider.writeWithSettlement(id, data)
+    if (endpoint?.legacy) {
+      return verify ? false : endpoint.write(data)
+    }
+    if (!verify && !(endpoint && acknowledged)) {
+      return endpoint ? endpoint.write(data) : provider.write(id, data) !== false
+    }
+    const settlement = endpoint ? endpoint.settle(data) : provider.writeWithSettlement(id, data)
     return isSettledWrite(settlement)
       ? acceptedSettlement(id, settlement)
       : settlement.then((settled) => acceptedSettlement(id, settled))
   }
 
-  const failedWrite = (id: string, error: unknown, verify: boolean): false => {
+  const failedWrite = (id: string, error: unknown, options: WriteOptions): false => {
     reportUnavailablePtyWrite(id, error)
-    if (verify && !isPtyWriteUnavailableError(error)) {
+    if (options.acknowledged && !isPtyWriteUnavailableError(error)) {
       throw error
     }
     return false
@@ -130,26 +149,26 @@ export function createPtyWriteInput(deps: {
   const writePtyProviderInput = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    options: WriteOptions
   ): boolean | Promise<boolean> => {
     const { id, data } = args
     try {
       const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
       if (typeof tooLarge === 'boolean') {
-        return tooLarge ? false : writePtyProviderInputWithinLimit(provider, args, verify)
+        return tooLarge ? false : writePtyProviderInputWithinLimit(provider, args, options)
       }
       return tooLarge
         .then((result) => {
           if (result) {
             return false
           }
-          return writePtyProviderInputWithinLimit(provider, args, verify)
+          return writePtyProviderInputWithinLimit(provider, args, options)
         })
         .catch((error) => {
-          return failedWrite(id, error, verify)
+          return failedWrite(id, error, options)
         })
     } catch (error) {
-      return failedWrite(id, error, verify)
+      return failedWrite(id, error, options)
     }
   }
 
@@ -159,14 +178,14 @@ export function createPtyWriteInput(deps: {
     chunks: Iterator<string>,
     firstChunk: string,
     secondChunk: string,
-    verify: boolean
+    options: WriteOptions
   ): Promise<boolean> => {
+    let wroteChunk = false
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
       let nextChunk: IteratorResult<string> = { done: false, value: secondChunk }
-      let wroteChunk = false
       while (!chunk.done) {
-        const accepted = writeChunk(provider, id, chunk.value, verify)
+        const accepted = writeChunk(provider, id, chunk.value, options)
         if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
           if (wroteChunk) {
             // An accepted prefix is already in the PTY, so this is not a clean refusal.
@@ -184,7 +203,15 @@ export function createPtyWriteInput(deps: {
       }
       return true
     } catch (error) {
-      return failedWrite(id, error, verify)
+      if (wroteChunk && isPtyWriteUnavailableError(error)) {
+        reportUnavailablePtyWrite(id, error)
+        return failedWrite(
+          id,
+          new Error('PTY write acknowledgment unavailable: partial_write'),
+          options
+        )
+      }
+      return failedWrite(id, error, options)
     }
   }
 
@@ -220,7 +247,7 @@ export function createPtyWriteInput(deps: {
   const writeAndObserveInput = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    options: WriteOptions
   ): boolean | Promise<boolean> => {
     const observe = (accepted: boolean): boolean => {
       if (
@@ -232,50 +259,54 @@ export function createPtyWriteInput(deps: {
       }
       return accepted
     }
-    const result = writePtyProviderInput(provider, args, verify)
+    const result = writePtyProviderInput(provider, args, options)
     return typeof result === 'boolean' ? observe(result) : result.then(observe)
   }
 
-  const writePtyInput = (args: PtyWritePayload): boolean | Promise<boolean> => {
+  const writePtyInput = (
+    args: PtyWritePayload,
+    endpoint?: DesktopInputEndpoint
+  ): boolean | Promise<boolean> => {
     const provider = ptyOwnership.has(args.id) ? tryGetProviderForPty(args.id) : undefined
     if (!provider) {
       return false
     }
     try {
-      return writeAndObserveInput(provider, args)
+      return writeAndObserveInput(provider, args, { endpoint })
     } catch {
       return false
     }
   }
 
-  const writePtyInputSettled = (args: PtyWritePayload): boolean | Promise<boolean> => {
-    if (!ptyOwnership.has(args.id)) {
+  const writePtyInputAccepted = (
+    args: PtyWritePayload,
+    endpoint?: DesktopInputEndpoint
+  ): boolean | Promise<boolean> => {
+    const strict = args.requireWriteSettlement === true
+    if (endpoint?.legacy && (strict || args.allowUnacknowledgedLegacyWrite !== true)) {
       return false
     }
-    const provider = tryGetProviderForPty(args.id)
-    if (!provider?.hasPty?.(args.id)) {
+    const owner = ptyOwnership.get(args.id)
+    const provider = owner ? tryGetProviderForPty(args.id) : undefined
+    if (
+      !provider ||
+      (!endpoint && (strict || owner === LOCAL_EXECUTION_HOST_ID) && !provider.hasPty?.(args.id))
+    ) {
       return false
     }
-    return writeAndObserveInput(provider, args, true)
-  }
-
-  const writePtyInputAccepted = (args: PtyWritePayload): boolean | Promise<boolean> => {
-    if (args.requireWriteSettlement === true) {
-      return writePtyInputSettled(args)
+    if (strict) {
+      return writeAndObserveInput(provider, args, { verify: true, acknowledged: true, endpoint })
     }
-    // Only local ownership can acknowledge delivery; SSH relay writes remain fire-and-forget.
-    if (ptyOwnership.get(args.id) !== LOCAL_EXECUTION_HOST_ID) {
-      return false
+    if (owner !== LOCAL_EXECUTION_HOST_ID) {
+      // Choose before touching any transport. A renderer may not retry a false/partial local write.
+      return args.allowUnacknowledgedLegacyWrite === true && args.inputKind === 'driving'
+        ? writeAndObserveInput(provider, args, { acknowledged: true })
+        : false
     }
-    const provider = tryGetProviderForPty(args.id)
-    if (!provider?.hasPty?.(args.id)) {
-      return false
-    }
-    try {
-      return writeAndObserveInput(provider, args)
-    } catch {
-      return false
-    }
+    return writeAndObserveInput(provider, args, {
+      acknowledged: args.inputKind === 'driving' ? true : undefined,
+      endpoint
+    })
   }
 
   return {

@@ -3,6 +3,24 @@ import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
+/** The same authenticated socket pair must still be open at the next local handoff. */
+export function captureDaemonSocketPair(
+  getPair: () => readonly [Socket | null, Socket | null] | null
+): (() => boolean) | null {
+  const pair = getPair()
+  const control = pair?.[0]
+  const stream = pair?.[1]
+  const open = (socket: Socket) =>
+    !socket.destroyed && !socket.readableEnded && !socket.writableEnded
+  if (!control || !stream || !open(control) || !open(stream)) {
+    return null
+  }
+  return () => {
+    const now = getPair()
+    return now?.[0] === control && now[1] === stream && open(control) && open(stream)
+  }
+}
+
 export function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
     // Reject untrusted socket directories before sending the hello token.

@@ -152,9 +152,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.adapterFor(id).getPtyAvailability(id)
   }
 
-  async probePtyLiveness(id: string): Promise<boolean | null> {
-    return await this.ownerResolver.probe(id)
-  }
+  probePtyLiveness = (id: string): Promise<boolean | null> => this.ownerResolver.probe(id)
+
+  captureDesktopInputEpoch = (id: string, incarnationId: string | undefined) =>
+    this.ownerResolver.captureDesktopInputEpoch(id, incarnationId)
 
   write(id: string, data: string): boolean {
     return this.adapterFor(id).write(id, data)

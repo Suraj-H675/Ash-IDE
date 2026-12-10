@@ -83,6 +83,8 @@ export class DaemonRequestRouter {
         return {}
       case 'write':
         return this.write(client, request.payload.sessionId, request.payload.data)
+      case 'writeDesktopInput':
+        return this.options.attachments.writeDesktopInput(request.payload, requestSocket)
       case 'resize':
         return this.resize(
           client,

@@ -1,5 +1,6 @@
 import type {
   IPtyProvider,
+  DesktopInputEndpoint,
   PtySpawnOptions,
   PtySpawnResult
 } from '../../../providers/pty-provider-contract'
@@ -8,6 +9,38 @@ import {
   TerminalSessionOwnerUnverifiedError
 } from '../../protocol/daemon-errors'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
+import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+
+export function captureRoutedDesktopInput(
+  resolver: Pick<
+    DaemonSessionOwnerResolver<IPtyProvider>,
+    'getVerifiedRoute' | 'getRouteIncarnation'
+  >,
+  id: string,
+  incarnationId: string | undefined
+): DesktopInputEndpoint | null {
+  const route = resolver.getVerifiedRoute(id)
+  if (!route || resolver.getRouteIncarnation(id) !== incarnationId) {
+    return null
+  }
+  const endpoint = route.captureDesktopInputEpoch?.(id, incarnationId)
+  if (!endpoint) {
+    return null
+  }
+  const isCurrent = () =>
+    resolver.getVerifiedRoute(id) === route &&
+    resolver.getRouteIncarnation(id) === incarnationId &&
+    endpoint.isCurrent()
+  const write = (data: string) => isCurrent() && endpoint.write(data)
+  return endpoint.legacy
+    ? { legacy: true, isCurrent, write }
+    : {
+        isCurrent,
+        write,
+        settle: (data) =>
+          isCurrent() ? endpoint.settle(data) : writeRefused('provider_unavailable')
+      }
+}
 
 function assertClientConnected(signal: PtySpawnOptions['signal']): void {
   if (signal?.aborted) {
