@@ -4995,6 +4995,21 @@
       "path": "src/main/runtime/workspaces/creation/runtime-managed-worktree-create-types.ts",
       "sha256": "90dc31ad82a0c012c03ef92f474663605de0d607398ab6e79209abccffafd99d",
       "reason": "Ash M7: capture optional read-only physical identity for an exact local Run worker checkout."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/local-worker-start.ts",
+      "sha256": "420777f6112bf1853c87d7f861eac15a0c092558261dc789571bd85f15a488aa",
+      "reason": "Ash M7: warn in the settled local worker receipt about exact supervised same-folder assignments without relocating or locking workers."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/worker-start-readiness-settlement.ts",
+      "sha256": "866147ff279267c062d3db71454122555f3c42995b9d8154eb59c003f7312023",
+      "reason": "Ash M7: warn in the settled local worker receipt about exact supervised same-folder assignments without relocating or locking workers."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/orchestration-db.ts",
+      "sha256": "03a85797171cfac28b99ee9b05f5337bedbe5fd42e2541a4ccf1dacb4be37813",
+      "reason": "Ash M7: install the active worker folder lookup index on new and existing local Run databases."
     }
   ]
 }

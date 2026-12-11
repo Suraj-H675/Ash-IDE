@@ -8,6 +8,7 @@ import type { RunRow, TaskRow } from '../../../../orchestration/types'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { reportedWorkerOutcome } from './worker-start-receipt'
+import { sharedFolderWarning } from './worker-shared-folder-warning'
 import { chatAssigneeSessionId } from '../../../../orchestration/chat-assignee'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 import {
@@ -47,6 +48,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   readinessDeadline: number
   effects: WorkerEffect[]
   terminalRevealWarning: string | undefined
+  sharedFolderWorktreeId: string | undefined
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
 }): Promise<unknown> {
@@ -153,6 +155,11 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ? currentWorker
     : db.markWorkerDispatchReady(args.dispatchId, effects)
   const reportedOutcome = reportedWorkerOutcome(worker)
+  const overlap =
+    worker.state === 'ready' && args.sharedFolderWorktreeId
+      ? sharedFolderWarning(runtime, db, args.dispatchId, args.sharedFolderWorktreeId)
+      : undefined
+  const warning = [...new Set([args.terminalRevealWarning, overlap].filter(Boolean))].join('\n')
   return {
     runId: run.id,
     taskId: task.id,
@@ -168,6 +175,6 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects,
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),
     residualResources: [],
-    ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+    ...(warning ? { warning } : {})
   }
 }

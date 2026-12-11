@@ -17,6 +17,7 @@ import {
 import { createTables } from './schema/create-tables'
 import { migrate } from './schema/migrate'
 import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-worker-orca-session-backfill'
+import { INSTALL_ACTIVE_WORKER_FOLDER_INDEX_SQL } from './worker-dispatch/worker-folder-lookup'
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 
 class OrchestrationDbCore {
@@ -72,6 +73,7 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
         ON dispatch_contexts(creator_dispatch_id, status);
       CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
+      ${INSTALL_ACTIVE_WORKER_FOLDER_INDEX_SQL}
       CREATE INDEX IF NOT EXISTS idx_messages_native_account_work
         ON messages(run_id, to_handle, type)
         WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';

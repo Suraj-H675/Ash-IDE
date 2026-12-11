@@ -272,6 +272,7 @@ export async function startLocalWorker(args: {
       readinessDeadline,
       effects,
       terminalRevealWarning: placed.warning,
+      sharedFolderWorktreeId: creationTarget ? undefined : resolvedWorktree.id,
       onStage
     })
   } catch (error) {

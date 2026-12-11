@@ -30,6 +30,12 @@ On Linux, right-click an already attached local terminal and choose **Open read-
 
 For keyboard control on Linux, choose **Open keyboard companion** from a supported attached terminal’s menu, then **Take control**. The companion uses the existing terminal and its current grid. **Release** returns keyboard control to the other views. The companion does not offer paste, mouse reporting, or PTY resizing, and unsupported keyboard modes stay read-only.
 
+When a local worker starts in a folder already assigned to another supervised
+worker, Ash can warn in the start receipt after the task is delivered. The
+warning covers the exact folder known to both terminals. It does not track
+individual edits, block the start, or lock the folder. Choose a separate folder
+or Git worktree, or run workers one at a time.
+
 ### Review a completed Run
 
 When a worker in a newly created local worktree reports success with
