@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from './db'
 import type { MessageRow, WorkerReportOutcome } from './types'
 import { workerReportObservation } from './worker-report-observation'
+import { localWorkerResultCommit } from './worker-result-commit'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
@@ -31,7 +32,13 @@ export type LifecycleReconciliationResult =
   // Suppressed mail is already read and must not wake waiters; ignored mail still needs delivery.
   | { action: 'suppressed' }
   | LifecycleRejectionResult
-  | { action: 'completed'; taskId: string; dispatchId: string; autoReleaseAt?: string }
+  | {
+      action: 'completed'
+      taskId: string
+      dispatchId: string
+      autoReleaseAt?: string
+      resultCommit?: string
+    }
   | { action: 'failed'; taskId: string; dispatchId: string; autoReleaseAt?: string }
   | { action: 'heartbeat_recorded'; dispatchId: string }
 
@@ -98,11 +105,12 @@ function getPersistedLifecycleRejection(
 export function reconcileLifecycleMessage(
   db: OrchestrationDb,
   msg: MessageRow,
-  onLog: LogFn = noopLog
+  onLog: LogFn = noopLog,
+  reportedResultCommit?: string
 ): LifecycleReconciliationResult {
   switch (msg.type) {
     case 'worker_done':
-      return reconcileWorkerDoneMessage(db, msg, onLog)
+      return reconcileWorkerDoneMessage(db, msg, onLog, reportedResultCommit)
     case 'heartbeat':
       return reconcileHeartbeatMessage(db, msg, onLog)
     case 'status':
@@ -164,7 +172,8 @@ function reconcileHeartbeatMessage(
 function reconcileWorkerDoneMessage(
   db: OrchestrationDb,
   msg: MessageRow,
-  onLog: LogFn
+  onLog: LogFn,
+  reportedResultCommit?: string
 ): LifecycleReconciliationResult {
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
@@ -272,12 +281,17 @@ function reconcileWorkerDoneMessage(
     reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
     completedAt: new Date().toISOString()
   })
+  const resultCommit =
+    outcome === 'succeeded'
+      ? localWorkerResultCommit(db, dispatch, reportedResultCommit)
+      : undefined
   const settlement = db.settleWorkerReport({
     taskId,
     dispatchId,
     outcome: outcome as WorkerReportOutcome,
     result,
-    observation: workerReportObservation(msg)
+    observation: workerReportObservation(msg),
+    resultCommit
   })
   if (settlement.action === 'rejected') {
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)
@@ -289,7 +303,13 @@ function reconcileWorkerDoneMessage(
     return { action: 'failed', taskId, dispatchId, autoReleaseAt }
   }
   onLog(`Task ${taskId} completed by worker report`)
-  return { action: 'completed', taskId, dispatchId, autoReleaseAt }
+  return {
+    action: 'completed',
+    taskId,
+    dispatchId,
+    autoReleaseAt,
+    ...(!settlement.duplicate && resultCommit ? { resultCommit: resultCommit.oid } : {})
+  }
 }
 
 function rejectLifecycleMessage(

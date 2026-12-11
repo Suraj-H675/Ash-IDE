@@ -24,6 +24,7 @@ type LifecycleSendResult =
       action: 'completed' | 'failed'
       authority?: 'run_home' | 'worker_server_legacy'
       autoReleaseAt?: string
+      resultCommit?: string
     }
   | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
   | { action: 'rejected'; code: string; reason: string }
@@ -77,6 +78,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       rejectLifecycleGroupRecipient(type, to)
     }
     const outcome = getOptionalStringFlag(flags, 'outcome')
+    const resultCommit = getOptionalStringFlag(flags, 'result-commit')
+    if (resultCommit !== undefined && (type !== 'worker_done' || outcome !== 'succeeded')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--result-commit is only for worker_done with --outcome succeeded.'
+      )
+    }
     if (type !== 'worker_done' && outcome !== undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -105,6 +113,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId: getOptionalStringFlag(flags, 'thread-id'),
       payload: getOptionalStructuredMessagePayload(flags),
+      ...(resultCommit === undefined ? {} : { resultCommit }),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
@@ -126,6 +135,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
+    }
+    if (
+      resultCommit !== undefined &&
+      (!('lifecycle' in result.result) ||
+        !result.result.lifecycle ||
+        !('resultCommit' in result.result.lifecycle) ||
+        !result.result.lifecycle.resultCommit)
+    ) {
+      console.error('No Run review commit was recorded. The worker completion is unchanged.')
     }
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
@@ -156,7 +174,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
             ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
             : ''
-        return withWarnings(`Sent ${value.message.id}${autoRelease}`)
+        const commit =
+          lifecycle && 'resultCommit' in lifecycle && lifecycle.resultCommit
+            ? `\nRecorded Run result commit: ${lifecycle.resultCommit}`
+            : ''
+        return withWarnings(`Sent ${value.message.id}${autoRelease}${commit}`)
       }
       if ('delivery' in value) {
         return withWarnings(
@@ -191,6 +213,7 @@ type SendFields = {
   queuedFor?: 'run_home' | 'worker'
   lifecycle?: string
   autoReleaseAt?: string
+  resultCommit?: string
   warnings?: string[]
   next?: string
 }
@@ -201,6 +224,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   const common = {
     lifecycle: lifecycle?.action,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
+    resultCommit: lifecycle && 'resultCommit' in lifecycle ? lifecycle.resultCommit : undefined,
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
     next: value.next
   }

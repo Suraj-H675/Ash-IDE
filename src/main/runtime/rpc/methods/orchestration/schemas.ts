@@ -111,6 +111,7 @@ export const SendParams = z
     senderPaneKey: OptionalString,
     run: OptionalString,
     waitForLifecycleSettlement: OptionalBoolean,
+    resultCommit: OptionalString,
     devMode: OptionalBoolean
   })
   .superRefine((params, ctx) => {

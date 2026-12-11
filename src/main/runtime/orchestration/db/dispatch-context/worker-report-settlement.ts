@@ -12,11 +12,11 @@ import {
   UNPROVEN_WORKER_STATES
 } from '../../worker-report-admission'
 
-type WorkerReportObservation = {
-  id: string
-  authorityId: string
-  homeReceivedAt: number
-}
+import type { ReportedRunCommit } from '../../../../../shared/orchestration-run-result'
+import {
+  recordAcceptedReportFact,
+  type WorkerReportObservation
+} from '../../worker-report-observation'
 
 type WorkerReportSettlementParams = {
   taskId: string
@@ -24,39 +24,10 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  resultCommit?: ReportedRunCommit
 }
 
 const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
-
-function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettlementParams): void {
-  if (!params.observation) {
-    return
-  }
-  const existing = db
-    .getAttemptObservationFacts(params.dispatchId)
-    .find((fact) => fact.id === params.observation?.id)
-  const sequence =
-    existing?.sequence ??
-    ((
-      db.db
-        .prepare(
-          'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
-        )
-        .get(params.dispatchId) as { sequence: number | null }
-    ).sequence ?? -1) + 1
-  db.recordAttemptObservation({
-    id: params.observation.id,
-    dispatchId: params.dispatchId,
-    sequence,
-    authorityId: params.observation.authorityId,
-    authorityClock: 'home',
-    facet: 'worker_report',
-    payload: { status: 'accepted', outcome: params.outcome, reportId: params.observation.id },
-    sourceObservedAt: null,
-    executionReceivedAt: null,
-    homeReceivedAt: params.observation.homeReceivedAt
-  })
-}
 
 export function settleWorkerReport(
   this: OrchestrationDb,
@@ -102,7 +73,7 @@ export function settleWorkerReportInTransaction(
     settledDispatchStatus === expectedDispatchStatus &&
     task.status === expectedTaskStatus
   ) {
-    recordAcceptedReportFact(this, params)
+    recordAcceptedReportFact(this, params, true)
     return { action: 'settled', outcome: params.outcome, duplicate: true }
   }
   const unprovenWorker = isWorkerStateIn(UNPROVEN_WORKER_STATES, reportingWorker?.state)

@@ -130,6 +130,8 @@ jobs:
             src/main/daemon/terminal-host/testing/ash-bound-settled-snapshot.test.ts \
             src/main/providers/local-pty/local-pty-provider-spawn-session.test.ts \
             src/main/runtime/rpc/methods/terminal-daemon-stop.test.ts \
+            src/main/runtime/rpc/methods/orchestration/runs/run-result-review.test.ts \
+            src/cli/handlers/orchestration-run-result-cli.test.ts \
             src/cli/handlers/terminal-daemon-stop.test.ts \
             src/cli/handlers/runtime.test.ts \
             src/shared/rpc-contract/terminal-daemon-params.test.ts \

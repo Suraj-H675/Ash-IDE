@@ -70,6 +70,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   creationId?: string
   /** Main-internal launch registration before catalog notification or activation. */
   onWorkspaceCreated?: (worktreeId: string) => void
+  /** Main-only optional evidence for the exact physical checkout of a manual Run worker. */
+  onRunWorktreeIdentity?: (instanceId: string, stamp: string) => void
   startupAgent?: TuiAgent
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>

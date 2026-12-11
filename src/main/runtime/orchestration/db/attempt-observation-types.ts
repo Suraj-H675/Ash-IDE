@@ -1,3 +1,5 @@
+import type { ReportedRunCommit } from '../../../../shared/orchestration-run-result'
+
 export type AttemptObservationFacet =
   | 'process_turn'
   | 'artifact_git'
@@ -21,6 +23,7 @@ export type AttemptWorkerReport =
   | {
       status: 'accepted'
       outcome: 'succeeded' | 'failed'
+      resultCommit?: ReportedRunCommit
       reportId?: string
       late?: boolean
     }

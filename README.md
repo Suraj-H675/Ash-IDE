@@ -30,6 +30,22 @@ On Linux, right-click an already attached local terminal and choose **Open read-
 
 For keyboard control on Linux, choose **Open keyboard companion** from a supported attached terminal’s menu, then **Take control**. The companion uses the existing terminal and its current grid. **Release** returns keyboard control to the other views. The companion does not offer paste, mouse reporting, or PTY resizing, and unsupported keyboard modes stay read-only.
 
+### Review a completed Run
+
+When a worker in a newly created local worktree reports success with
+`ash-ide orchestration send --type worker_done --outcome succeeded`, it can include
+`--result-commit <full HEAD object ID>` with its usual task and dispatch IDs.
+Then run `ash-ide orchestration run-review --id <run ID> --into <worktree ID>`.
+Use the original checkout’s exact ID from `ash-ide worktree list --json`.
+
+Review verifies the reported commits against clean local checkouts and lists the
+exact destination, fast-forward tip, and changed paths when one reported commit
+contains every result in the Run. Older reports without commit evidence, shared
+worktrees, and divergent results do not produce a proposal. This review requires
+a supported Linux filesystem and the original worker checkout; recreating it at
+the same path is not enough. Review does not
+change Git, prove authorship, or grant approval to merge.
+
 ## Development
 
 Use Node 24 and pnpm 12. Install and build packages with:

@@ -43,7 +43,7 @@
     },
     {
       "path": "src/cli/handler-group-manifest.ts",
-      "sha256": "2ff0d23534b6c07c6c0642def0e67f4c994eea351b416885b3e991fff19c1127",
+      "sha256": "8014c09b58e1152f6320f8fcb27cebcfb7253df2f66e937737adfc69649a5423",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -3013,7 +3013,7 @@
     },
     {
       "path": "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
-      "sha256": "c39c219df23f06fcda40e1edc3f37b827129ba30be96059d0518f62f3ea449aa",
+      "sha256": "ff170cfdd21058b208c19f46553e1253590d6911c459fa8171492e7f96d21603",
       "reason": "Ash M8 EX-03: remove the general application-plugin RPC and preload contracts while retaining supported desktop and local runtime routes."
     },
     {
@@ -4920,6 +4920,81 @@
       "path": "src/main/daemon/sessions/session-output-plane.ts",
       "sha256": "2227ed2b0ecf90142d9fa203f83dad314c1396d5a063a701a3ca2db545ac1a29",
       "reason": "Ash: an explicit local keyboard companion uses the existing terminal, proven keyboard modes and a fixed grid."
+    },
+    {
+      "path": "src/cli/handlers/orchestration/message-send-handler.ts",
+      "sha256": "278a7b5e6877cadb6f2939956033d05d6e58b448bae2c9f0a0e9a7dfe809bf2f",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/cli/handlers/orchestration/run-handlers.ts",
+      "sha256": "e78e2649d7f2857de366c358c3cab9ced2b38b34ce1731058b01e3a1aed2db64",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/cli/specs/orchestration.ts",
+      "sha256": "92201122974b00b3642a5f0e74b29ccf02bcf7381704de753ad7d8697618088e",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/attempt-observation-types.ts",
+      "sha256": "9d6a7f34184fd26b0d9eb0a6f933d4c1f728e122f3a246443c4aa9e385084849",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts",
+      "sha256": "e92a011de16f3156b495906040e2dd27a8ea95d909493c5d3519bbe315925e46",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/orchestration/lifecycle-reconciliation.ts",
+      "sha256": "ba195a72cb0d059242666c40f3e289886ca6fe38798d2bb0e7ddde7e4122ae75",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/orchestration/worker-report-observation.ts",
+      "sha256": "6c6ab143742ae72267a3c326ebe8e65eb599a9684ac2156a5305fc5926bc9967",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/messaging/send-point-to-point.ts",
+      "sha256": "a15ba2957d613d394f85c54b3a5f2e127401ec23a2365d06fae34dee00a27354",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/runs/runs.ts",
+      "sha256": "8434ba8d4c636efb905657a4c096e5c512ee3fe04af15db4c4fdf3708a6f4549",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/schemas.ts",
+      "sha256": "40e262a40581e2fc045f10a8cdc494df046338e6be69167bcad766e0c0f89bff",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/worker-topology.ts",
+      "sha256": "b2fce3cadd852ba4d58a72ebc6fbd932a3cd37be604a6cf0d105e600aa2cb38d",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.ts",
+      "sha256": "54e85d76209058aca7e74c0f84d57d5fa41f87e0a7a0a147bd8cd295667daa72",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/shared/rpc-contract/orchestration-runs-params.ts",
+      "sha256": "b818f20ba94ee4b7248d216fd949c2a9dc932f66716e7639fcfe2f70cbf80406",
+      "reason": "Ash M7: verify exact explicitly reported local Run results for read-only review, without integration or approval."
+    },
+    {
+      "path": "src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts",
+      "sha256": "aeceb7d69ec96d4ef2393cf1b39fc3a1c65a9ad6c5a3c0e5f1e6f7cd4ad160f1",
+      "reason": "Ash M7: capture optional read-only physical identity for an exact local Run worker checkout."
+    },
+    {
+      "path": "src/main/runtime/workspaces/creation/runtime-managed-worktree-create-types.ts",
+      "sha256": "90dc31ad82a0c012c03ef92f474663605de0d607398ab6e79209abccffafd99d",
+      "reason": "Ash M7: capture optional read-only physical identity for an exact local Run worker checkout."
     }
   ]
 }

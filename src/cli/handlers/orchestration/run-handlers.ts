@@ -1,6 +1,9 @@
 import { abbreviateOrchestrationText } from '../../../shared/orchestration-task-summary'
 import type { CommandHandler } from '../../dispatch'
 import { printResult } from '../../format'
+import { escapeRunReviewControls, formatRunResultReview } from './run-result-review-format'
+import { RuntimeClientError } from '../../runtime-client'
+import type { RunResultReview } from '../../../shared/orchestration-run-result'
 import { printOrchestrationResult } from './agent-view'
 import {
   getOptionalPositiveIntegerFlag,
@@ -115,6 +118,24 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
               .join('\n')
       return r.nextCursor ? `${rows}\nMore Runs: --cursor ${r.nextCursor}` : rows
     })
+  },
+
+  'orchestration run-review': async ({ flags, client, json }) => {
+    if (client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Run result review is only available from the local CLI.'
+      )
+    }
+    const result = await client.call<RunResultReview>('orchestration.runReview', {
+      id: getRequiredStringFlag(flags, 'id'),
+      into: getRequiredStringFlag(flags, 'into')
+    })
+    console.log(
+      json
+        ? escapeRunReviewControls(JSON.stringify(result, null, 2))
+        : formatRunResultReview(result.result)
+    )
   },
 
   'orchestration run-show': async ({ flags, client, json }) => {

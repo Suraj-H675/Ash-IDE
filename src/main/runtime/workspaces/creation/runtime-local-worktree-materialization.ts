@@ -1,6 +1,8 @@
 import type { LocalGitExecOptions } from '../../../git/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '../../../../shared/execution-host'
+import { readRunWorktreeIdentity } from '../../../git/worktrees/catalog/run-worktree-identity'
+import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project-host-setup-lookup'
 import type { GitWorktreeInfo, GitPushTarget, Worktree } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -145,6 +147,21 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   const worktree = {
     ...mergeWorktree(repo.id, created, meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
+  }
+  if (
+    request.onRunWorktreeIdentity &&
+    worktree.instanceId &&
+    isRepoOnCatalogHost(repo) &&
+    !localWorktreeGitOptions.wslDistro
+  ) {
+    // Evidence is optional; an unavailable filesystem read must not delay startup indefinitely.
+    const physical = await waitForPromiseWithSignal(
+      readRunWorktreeIdentity(repo.path, created.path),
+      AbortSignal.timeout(1_000)
+    ).catch(() => undefined)
+    if (physical) {
+      request.onRunWorktreeIdentity(worktree.instanceId, physical.stamp)
+    }
   }
   const metadataResult = args.onMetadataPersisted(worktree)
 

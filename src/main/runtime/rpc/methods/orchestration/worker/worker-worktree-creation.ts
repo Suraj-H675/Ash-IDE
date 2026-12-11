@@ -104,8 +104,12 @@ export async function createWorkerWorktree(args: {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
   const setupDecision = params.setup ?? 'run'
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let physicalIdentity: { instanceId: string; stamp: string } | undefined
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
+    onRunWorktreeIdentity: (instanceId, stamp) => {
+      physicalIdentity = { instanceId, stamp }
+    },
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
     },
@@ -143,6 +147,10 @@ export async function createWorkerWorktree(args: {
     kind: 'worktree',
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
     id: created.worktree.id,
+    instanceId: created.worktree.instanceId,
+    ...(physicalIdentity && physicalIdentity.instanceId === created.worktree.instanceId
+      ? { physicalStamp: physicalIdentity.stamp }
+      : {}),
     name: created.worktree.displayName
   })
   db.recordWorkerStage({

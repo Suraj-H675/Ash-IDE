@@ -4,6 +4,7 @@ import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-o
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
+import { reviewRunResult } from './run-result-review'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationCallerIdentity } from '../../../../orchestration/orchestration-caller-identity'
 import type { RunRow } from '../../../../orchestration/types'
@@ -12,6 +13,7 @@ import {
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
+  RunReviewParams,
   RunShowParams,
   RunUseParams
 } from '../../../../../../shared/rpc-contract/orchestration-runs-params'
@@ -155,6 +157,21 @@ export const ORCHESTRATION_RUN_METHODS = [
     handler: (params, { runtime }) => {
       const listed = runtime.getOrchestrationDb().listRuns(params)
       return { ...listed, runs: listed.runs.map(exposeRun) }
+    }
+  }),
+  defineMethod({
+    name: 'orchestration.runReview',
+    permission: 'workspace',
+    params: RunReviewParams,
+    handler: (params, { runtime, signal, caller, orchestrationCompatibilityEvidence }) => {
+      if (caller?.kind !== 'local-cli' || orchestrationCompatibilityEvidence?.host) {
+        return {
+          status: 'report-only' as const,
+          runId: params.id,
+          reason: 'Run result review is only available from the local CLI.'
+        }
+      }
+      return reviewRunResult(runtime, params.id, params.into, signal)
     }
   }),
   defineMethod({

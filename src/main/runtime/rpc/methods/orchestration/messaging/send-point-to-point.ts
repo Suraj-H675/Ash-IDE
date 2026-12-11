@@ -2,7 +2,11 @@ import type { MessagePriority, MessageType, OrchestrationDb } from '../../../../
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { reconcileLifecycleMessage } from '../../../../orchestration/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/dispatch-message-binding'
-import { isDispatchMutationMessageType, parseMessageTaskId } from '../schemas'
+import {
+  isDispatchMutationMessageType,
+  parseMessageTaskId,
+  parseRemoteWorkerPayload
+} from '../schemas'
 import type { SendParams } from '../schemas'
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessage } from './mailbox-message-receipt'
@@ -106,7 +110,15 @@ export function sendPointToPointMessage(args: {
     }
 
     if (msg.type === 'worker_done' || msg.type === 'heartbeat') {
-      const reconciled = reconcileLifecycleMessage(db, msg)
+      const resultCommit =
+        msg.type === 'worker_done' &&
+        params.resultCommit &&
+        dispatch &&
+        processIncarnation &&
+        dispatch.id === parseRemoteWorkerPayload(msg.payload ?? undefined).dispatchId
+          ? params.resultCommit
+          : undefined
+      const reconciled = reconcileLifecycleMessage(db, msg, undefined, resultCommit)
       // Suppressed mail is already read; do not wake a waiter to an empty inbox.
       if (reconciled.action === 'suppressed') {
         return recordReceiptForPostCommitNudge(

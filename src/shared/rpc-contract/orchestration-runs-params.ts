@@ -20,6 +20,11 @@ export const RunListParams = z.object({
   cursor: z.string().min(1).optional()
 })
 
+export const RunReviewParams = z.object({
+  id: z.string().min(1).max(256),
+  into: z.string().min(1).max(4_096)
+})
+
 export const RunShowParams = z.object({
   id: requiredString('Missing --id'),
   from: OptionalString,

@@ -46,10 +46,20 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
   },
   {
+    path: ['orchestration', 'run-review'],
+    summary: 'Review a completed Run’s reported Git result without changing the checkout',
+    usage: 'orca orchestration run-review --id <run_id> --into <worktree_id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'into'],
+    notes: [
+      'Select the original local checkout using the exact ID from worktree list --json.',
+      'Review only. This does not request approval, change Git, or integrate anything.'
+    ]
+  },
+  {
     path: ['orchestration', 'send'],
     summary: 'Send an inter-agent message',
     usage:
-      'orca orchestration send --subject <text> [--to <run:id|dispatch:id|legacy_handle>] [--run <run_id>] [--from <handle>] [--body <text>] [--type <type>] [--priority <level>] [--thread-id <id>] [--payload <json>] [--task-id <id>] [--dispatch-id <id>] [--outcome <succeeded|failed>] [--files-modified <csv>] [--report-path <path>] [--phase <text>] [--retry-request <id>] [--json]',
+      'orca orchestration send --subject <text> [--to <run:id|dispatch:id|legacy_handle>] [--run <run_id>] [--from <handle>] [--body <text>] [--type <type>] [--priority <level>] [--thread-id <id>] [--payload <json>] [--task-id <id>] [--dispatch-id <id>] [--outcome <succeeded|failed>] [--files-modified <csv>] [--result-commit <full_oid>] [--report-path <path>] [--phase <text>] [--retry-request <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'to',
@@ -67,6 +77,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'retry-request',
       'outcome',
       'files-modified',
+      'result-commit',
       'report-path',
       'phase'
     ],
@@ -79,6 +90,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'On Windows PowerShell, quote group addresses such as --to "@all" or --to "@worktree:<id>".',
       "worker_done and heartbeat are exact-Dispatch signals and cannot target groups; omit --to to use the Dispatch's Run mailbox.",
       'worker_done requires --outcome succeeded or --outcome failed.',
+      'On success in a newly created local worker worktree, use --result-commit with the full committed HEAD object ID to make that exact result reviewable.',
       'From a worker, an omitted recipient defaults to its coordinator, also after it finished; mail sent after finishing, worker_done included, leaves the finished task unchanged.',
       'Use --to dispatch:<id> for attempt-specific coordinator guidance; Orca durably relays it to a connected worker server.',
       'A worker_done with the active task/dispatch IDs completes that task only from the dispatched pane. When stable pane identity is unavailable, the sender handle must exactly match the dispatch assignee; injected preambles include the correct --from value.',
