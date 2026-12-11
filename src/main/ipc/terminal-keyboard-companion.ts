@@ -92,11 +92,19 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
       callback(false)
     )
     contents.session.setPermissionCheckHandler(() => false)
+    const retire = () => {
+      if (!surface.isDestroyed()) {
+        surface.destroy()
+      }
+    }
     surface.once('closed', () => {
+      contents.off('render-process-gone', retire)
       document?.dispose()
       pending = undefined
       active = undefined
     })
+    // Retire even before the renderer starts. A deliberate Open must validate a fresh document.
+    contents.once('render-process-gone', retire)
     surface.once('ready-to-show', () => surface.showInactive())
     pending = {
       begin(event) {
@@ -128,11 +136,7 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
         return document !== undefined
       }
     }
-    void (dev ? surface.loadURL(url) : surface.loadFile(path)).catch(() => {
-      if (!surface.isDestroyed()) {
-        surface.destroy()
-      }
-    })
+    void (dev ? surface.loadURL(url) : surface.loadFile(path)).catch(retire)
     return true
   })
 

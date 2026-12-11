@@ -113,7 +113,13 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       )
       contents.session.setPermissionCheckHandler(() => false)
 
-      window.on('closed', () => {
+      const retire = () => {
+        if (!window.isDestroyed()) {
+          window.destroy()
+        }
+      }
+      window.once('closed', () => {
+        contents.off('render-process-gone', retire)
         if (pendingStart?.contents === contents) {
           pendingStart = undefined
         }
@@ -122,6 +128,8 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           active = undefined
         }
       })
+      // Retire even before the renderer starts. A deliberate Open must validate a fresh document.
+      contents.once('render-process-gone', retire)
       window.once('ready-to-show', () => window.show())
 
       // This window, document and source are fixed by the main-process open action.
@@ -209,11 +217,7 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
         }
       }
       // loadURL/loadFile are main-owned; links and frame navigations stay blocked.
-      void (devUrl ? window.loadURL(url) : window.loadFile(localPath)).catch(() => {
-        if (!window.isDestroyed()) {
-          window.destroy()
-        }
-      })
+      void (devUrl ? window.loadURL(url) : window.loadFile(localPath)).catch(retire)
       return true
     }
   )

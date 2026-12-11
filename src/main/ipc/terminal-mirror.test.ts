@@ -28,20 +28,26 @@ vi.mock('electron', () => ({
       super()
       mocks.windows.push(this)
     }
+    destroyed = false
+    focus = vi.fn()
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: { detached: false, url: '', send: vi.fn() },
       setWindowOpenHandler: vi.fn(),
-      isDestroyed: () => false,
+      isDestroyed: () => this.destroyed,
       session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() }
     })
     async loadFile(path: string) {
       this.webContents.mainFrame.url = pathToFileURL(path).href
       this.webContents.emit('did-navigate')
     }
-    focus() {}
+    destroy() {
+      this.destroyed = true
+      this.webContents.emit('destroyed')
+      this.emit('closed')
+    }
     removeMenu() {}
     isDestroyed() {
-      return false
+      return this.destroyed
     }
   }
 }))
@@ -87,7 +93,7 @@ function fixture() {
     ptyId: 'pty-a',
     incarnationId: 'inc-a',
     signal: abort.signal,
-    isCurrent: () => true
+    isCurrent: () => !abort.signal.aborted
   }
   const runtime = {
     captureLocalTerminalMirrorSource: vi.fn((key, id) =>
@@ -115,7 +121,9 @@ function fixture() {
       reportCursorPosition: mocks.report
     })
     expect(await open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
-    return mocks.windows[0] as EventEmitter & {
+    return mocks.windows.at(-1) as EventEmitter & {
+      focus: ReturnType<typeof vi.fn>
+      isDestroyed(): boolean
       options: { webPreferences: Record<string, unknown> }
       webContents: EventEmitter & { mainFrame: { url: string; send: ReturnType<typeof vi.fn> } }
     }
@@ -220,3 +228,58 @@ it('refuses an attachment replaced before first paint, even for the same process
   expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-a')
   expect(mocks.read).toHaveBeenCalledTimes(2)
 })
+
+it.each([false, true])(
+  'retires only the crashed mirror, before first renderer start or afterward (started=%s)',
+  async (started) => {
+    const f = fixture()
+    const crashed = await f.openMirror()
+    const oldEvent = { sender: crashed.webContents, senderFrame: crashed.webContents.mainFrame }
+    if (started) {
+      expect(f.start(oldEvent)).toBe(true)
+    }
+
+    // Healthy repeat Open still focuses the same mirror and does not recapture the grant.
+    expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+    expect(crashed.focus).toHaveBeenCalledOnce()
+    expect(mocks.read).toHaveBeenCalledOnce()
+    crashed.webContents.emit('render-process-gone')
+    expect(mocks.windows).toHaveLength(1)
+    expect(await f.open({}, paneKey, 'pty-a')).toBe(false)
+    expect(await f.open(mocks.trusted, paneKey, 'wrong-source')).toBe(false)
+
+    const fresh = await f.openMirror()
+    expect(fresh).not.toBe(crashed)
+    expect(crashed.isDestroyed()).toBe(true)
+    expect(mocks.read.mock.calls).toEqual([
+      ['pty-a', 'inc-a'],
+      ['pty-a', 'inc-a']
+    ])
+    expect(f.start(oldEvent)).toBe(false)
+    expect(f.start({ sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame })).toBe(
+      true
+    )
+    f.painted(oldEvent, 1)
+    crashed.webContents.emit('render-process-gone')
+    crashed.emit('closed')
+    expect(fresh.isDestroyed()).toBe(false)
+    expect(f.releaseRaw).toHaveBeenCalledTimes(started ? 1 : 0)
+    expect(f.releaseOutput).toHaveBeenCalledTimes(started ? 1 : 0)
+
+    mocks.read.mockResolvedValue({
+      attachmentId: 'attachment-a',
+      screen: { data: 'fresh paint', cols: 80, rows: 24 }
+    })
+    await vi.runAllTimersAsync()
+    expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-a')
+    expect(fresh.webContents.mainFrame.send).toHaveBeenCalledOnce()
+    expect(crashed.webContents.mainFrame.send).not.toHaveBeenCalled()
+
+    // Ordinary loss still shows Unavailable on the fresh window, rather than closing it.
+    f.abort.abort()
+    expect(fresh.webContents.mainFrame.send).toHaveBeenLastCalledWith('terminalMirror:update', {
+      type: 'unavailable'
+    })
+    expect(fresh.isDestroyed()).toBe(false)
+  }
+)

@@ -30,6 +30,8 @@ On Linux, right-click an already attached local terminal and choose **Open read-
 
 For keyboard control on Linux, choose **Open keyboard companion** from a supported attached terminal’s menu, then **Take control**. The companion uses the existing terminal and its current grid. **Release** returns keyboard control to the other views. The companion does not offer paste, mouse reporting, or PTY resizing, and unsupported keyboard modes stay read-only.
 
+If a companion window crashes, reopen it from the original terminal’s menu. Closing a companion does not stop the terminal. A reopened keyboard companion starts in viewing mode; choose **Take control** again if you want to type.
+
 When a local worker starts in a folder already assigned to another supervised
 worker, Ash can warn in the start receipt after the task is delivered. The
 warning covers the exact folder known to both terminals. It does not track

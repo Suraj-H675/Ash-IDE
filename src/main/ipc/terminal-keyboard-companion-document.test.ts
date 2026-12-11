@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
+import { pathToFileURL } from 'node:url'
 import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi, type Mock } from 'vitest'
 import type {
   TerminalCompanionEvent,
   TerminalCompanionFrame
@@ -19,16 +20,54 @@ import { ptyIncarnationById, ptyOwnership } from './pty/provider/ownership-state
 import type { PtyRendererDelivery } from './pty/session'
 import { registerTerminalPreviewHandlers } from './terminal-preview'
 import { startCompanionDocument } from './terminal-keyboard-companion-document'
+import { registerTerminalKeyboardCompanionHandlers } from './terminal-keyboard-companion'
+import { registerTerminalMirrorHandlers } from './terminal-mirror'
+
+type FakeCompanionWindow = EventEmitter & {
+  renderer: ReturnType<typeof contentsFor>
+  destroy: Mock<() => void>
+  isDestroyed(): boolean
+}
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: never[]) => unknown>(),
   events: new Map<string, (...args: never[]) => void>(),
-  provider: undefined as IPtyProvider | undefined
+  provider: undefined as IPtyProvider | undefined,
+  trusted: undefined as IpcMainInvokeEvent | undefined,
+  windows: [] as FakeCompanionWindow[]
 }))
 vi.mock('electron', () => ({
+  app: { isPackaged: true },
   ipcMain: {
+    on: (name: string, fn: (...args: never[]) => void) => mocks.events.set(name, fn),
     handle: (name: string, fn: (...args: never[]) => unknown) => mocks.handlers.set(name, fn),
     removeHandler: (name: string) => mocks.handlers.delete(name)
+  },
+  BrowserWindow: class extends EventEmitter {
+    renderer = contentsFor(20 + mocks.windows.length)
+    #destroyed = false
+    webContents = Object.assign(this.renderer.sender, {
+      isDestroyed: () => this.#destroyed,
+      setWindowOpenHandler: vi.fn(),
+      session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() }
+    })
+    constructor() {
+      super()
+      mocks.windows.push(this)
+    }
+    async loadFile(path: string) {
+      this.renderer.frame.url = pathToFileURL(path).href
+      this.webContents.emit('did-navigate')
+    }
+    destroy = vi.fn(() => {
+      this.#destroyed = true
+      this.webContents.emit('destroyed')
+      this.emit('closed')
+    })
+    isDestroyed() {
+      return this.#destroyed
+    }
+    removeMenu() {}
   }
 }))
 vi.mock('./pty/provider/registry', () => ({
@@ -39,7 +78,10 @@ vi.mock('./pty/provider/registry', () => ({
 vi.mock('../window/dashboard-popout-window', () => ({
   isDashboardPopoutRenderer: (source: WebContents) => source.id === 2
 }))
-vi.mock('./ui', () => ({ isTrustedUIRenderer: () => false }))
+vi.mock('./ui', () => ({
+  isTrustedUIRenderer: () => false,
+  isRegisteredWorkbenchMainFrameEvent: (event: unknown) => event === mocks.trusted
+}))
 
 const id = 'synthetic-companion-pty'
 const url = 'file:///synthetic-companion.html'
@@ -94,6 +136,8 @@ afterEach(() => {
   mocks.handlers.clear()
   mocks.events.clear()
   mocks.provider = undefined
+  mocks.trusted = undefined
+  mocks.windows.length = 0
   setPtyHostBindings({})
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -161,8 +205,11 @@ function setupDesktopInput() {
       }
     } satisfies PtyIpcSurface
   })
-  const invoke = (name: string, event: IpcMainInvokeEvent, args: unknown): unknown =>
-    (mocks.handlers.get(name) as (event: IpcMainInvokeEvent, args: unknown) => unknown)(event, args)
+  const invoke = (name: string, event: IpcMainInvokeEvent, ...args: unknown[]): unknown =>
+    (mocks.handlers.get(name) as (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown)(
+      event,
+      ...args
+    )
   installPtyWriteIpcHandlers({ mainWindow, runtime })
   registerTerminalPreviewHandlers(runtime)
   const workbenchKey = (data: string) =>
@@ -506,5 +553,168 @@ it('stops control at the original endpoint loss; a replacement cannot acquire un
     pending.settle(false)
     doc.dispose()
     replacement.doc.dispose()
+  }
+})
+
+function setupCompanionWindows() {
+  const fixture = setupDesktopInput()
+  const { primary, runtime, invoke, write } = fixture
+  mocks.trusted = primary.invokeEvent
+  const pane = 'tab-a:4ac42075-c0ee-4bdc-9b2e-f50a99e98813'
+  const lifetime = new AbortController()
+  const captureSource = vi.fn((paneKey: string, expectedId: string) =>
+    paneKey === pane && expectedId === id && !lifetime.signal.aborted
+      ? {
+          ptyId: id,
+          incarnationId: 'same-physical-owner',
+          signal: lifetime.signal,
+          isCurrent: () => !lifetime.signal.aborted
+        }
+      : null
+  )
+  Object.assign(runtime, { captureLocalTerminalMirrorSource: captureSource })
+  const disposeEndpoint = vi.fn()
+  const capture = vi.fn(async () => ({
+    firstFrame: screen,
+    isCurrent: () => !lifetime.signal.aborted,
+    read: async () => screen,
+    write,
+    reportCursorPosition: vi.fn(),
+    onEndpointLost: () => disposeEndpoint
+  }))
+  const readMirror = vi.fn(async () => ({ attachmentId: 'same-pair-and-grant', screen }))
+  Object.assign(mocks.provider!, {
+    captureKeyboardCompanion: capture,
+    getAttachedLiveScreen: readMirror
+  })
+  registerTerminalKeyboardCompanionHandlers(runtime)
+  registerTerminalMirrorHandlers(runtime)
+
+  const open = (event = primary.invokeEvent, expected = id) =>
+    invoke('keyboardCompanion:open', event, pane, expected)
+  const send = (window: FakeCompanionWindow, name: string, payload?: unknown) =>
+    (mocks.events.get(name) as (source: IpcMainInvokeEvent, payload?: unknown) => void)(
+      window.renderer.invokeEvent,
+      payload
+    )
+  const start = (window: FakeCompanionWindow) =>
+    invoke('keyboardCompanion:start', window.renderer.invokeEvent)
+  const take = (window: FakeCompanionWindow) =>
+    invoke('keyboardCompanion:takeControl', window.renderer.invokeEvent)
+  const key = (window: FakeCompanionWindow, data: string) =>
+    invoke('keyboardCompanion:key', window.renderer.invokeEvent, data)
+  const paint = (window: FakeCompanionWindow) =>
+    send(window, 'keyboardCompanion:painted', sentFrames(window.renderer).at(-1)?.id)
+  return {
+    ...fixture,
+    lifetime,
+    capture,
+    disposeEndpoint,
+    open,
+    openMirror: () => invoke('terminalMirror:open', primary.invokeEvent, pane, id),
+    readMirror,
+    send,
+    start,
+    take,
+    key,
+    paint
+  }
+}
+
+it('retires a keyboard companion that crashes before its renderer starts', async () => {
+  const f = setupCompanionWindows()
+  expect(await f.open()).toBe(true)
+  const crashed = mocks.windows[0]
+  expect(await f.open()).toBe(false)
+  crashed.renderer.sender.emit('render-process-gone')
+  expect(mocks.windows).toHaveLength(1)
+  expect(await f.open()).toBe(true)
+  expect(crashed.destroy).toHaveBeenCalledOnce()
+  expect(f.disposeEndpoint).not.toHaveBeenCalled()
+  expect(f.start(crashed)).toBe(false)
+  const fresh = mocks.windows[1]
+  fresh.renderer.sender.emit('render-process-gone')
+  f.lifetime.abort()
+  expect(await f.open()).toBe(false)
+  expect(f.capture.mock.calls).toEqual([
+    [id, 'same-physical-owner'],
+    [id, 'same-physical-owner']
+  ])
+})
+
+it('reopens a crashed controller from a trusted workbench without replay or another view losing its feed', async () => {
+  vi.useFakeTimers()
+  const f = setupCompanionWindows()
+  expect(await f.openMirror()).toBe(true)
+  const mirror = mocks.windows[0]
+  expect(f.invoke('terminalMirror:start', mirror.renderer.invokeEvent)).toBe(true)
+  await vi.runAllTimersAsync()
+  expect(f.readMirror).toHaveBeenLastCalledWith(id, 'same-physical-owner', 'same-pair-and-grant')
+  expect(mirror.renderer.send).toHaveBeenCalledOnce()
+  expect(await f.open()).toBe(true)
+  const crashed = mocks.windows[1]
+  expect(f.start(crashed)).toBe(true)
+  f.paint(crashed)
+  expect(await f.take(crashed)).toBe(true)
+  const prior = held<boolean>()
+  try {
+    f.write.mockImplementationOnce((_painted, data) => {
+      f.emitted.push(data)
+      return prior.capture()
+    })
+    const sending = f.key(crashed, 'j')
+    await prior.began
+    crashed.renderer.sender.emit('render-process-gone')
+    expect(f.disposeEndpoint).toHaveBeenCalledOnce()
+    expect(mocks.windows).toHaveLength(2)
+    expect(mirror.isDestroyed()).toBe(false)
+    expect(await f.workbenchKey('blocked until receipt')).toBe(false)
+
+    const current = contentsFor(4).invokeEvent
+    mocks.trusted = current
+    expect(await f.open(f.primary.invokeEvent)).toBe(false)
+    expect(await f.open(current, 'other-pty')).toBe(false)
+    expect(await f.open(current)).toBe(true)
+    expect(crashed.destroy).toHaveBeenCalledOnce()
+    expect(f.capture.mock.calls).toEqual([
+      [id, 'same-physical-owner'],
+      [id, 'same-physical-owner']
+    ])
+    const fresh = mocks.windows[2]
+    expect(f.start(crashed)).toBe(false)
+    expect(f.start(fresh)).toBe(true)
+    f.paint(crashed)
+    expect(await f.take(fresh)).toBe(false)
+    f.paint(fresh)
+    expect(await f.key(fresh, 'k')).toBe(false)
+    expect(await f.take(fresh)).toBe(false)
+    expect(await f.key(crashed, 'k')).toBe(false)
+
+    prior.settle(false) // An uncertain receipt must not replay the already handed-off key.
+    expect(await sending).toBe(false)
+    expect(await f.workbenchKey('still viewing')).toBe(true)
+    expect(await f.take(fresh)).toBe(true)
+    f.send(crashed, 'keyboardCompanion:releaseControl')
+    crashed.renderer.sender.emit('render-process-gone')
+    crashed.emit('closed')
+    expect(crashed.destroy).toHaveBeenCalledOnce()
+    expect(f.disposeEndpoint).toHaveBeenCalledOnce()
+    expect(fresh.isDestroyed()).toBe(false)
+    expect(await f.key(fresh, 'n')).toBe(true)
+    f.output()
+    f.send(mirror, 'terminalMirror:painted', 1)
+    await vi.advanceTimersByTimeAsync(125)
+    expect(sentFrames(fresh.renderer)).toHaveLength(2)
+    f.paint(fresh)
+    expect(mirror.renderer.send).toHaveBeenCalledTimes(2)
+    expect(f.readMirror).toHaveBeenLastCalledWith(id, 'same-physical-owner', 'same-pair-and-grant')
+    mirror.renderer.sender.emit('render-process-gone')
+    expect(mirror.destroy).toHaveBeenCalledOnce()
+    expect(fresh.isDestroyed()).toBe(false)
+    expect(await f.key(fresh, 'm')).toBe(true)
+    expect(f.emitted).toEqual(['j', 'still viewing', 'n', 'm'])
+    fresh.destroy()
+  } finally {
+    prior.settle(false)
   }
 })
