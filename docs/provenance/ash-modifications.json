@@ -1848,8 +1848,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorFileLoadErrorView.tsx",
-      "sha256": "586f2975102ef025adbef87533d50ff2c3ae7931d55ed9c79883a24343f826df",
-      "reason": "Offer the retained draft as selectable, read-only text when its original file is missing."
+      "sha256": "cbdba2a120acf2dc0006d43c0547efc6c6f36578169f748a353b9d1eb04b877e",
+      "reason": "Ash ED-04/ED-08: show recoverable unsaved text as a selectable read-only draft without saving or recreating a missing or binary disk file."
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
@@ -1868,8 +1868,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorEditFileSurface.tsx",
-      "sha256": "ad2303df6cb6fe70ed4da57667ef3ae45714c42041061b567568df87efc23cf4",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "09174e6ffcee32c2d1a629c9c5e6e19ffed22ec41df1a70f5036bd995a5f02dd",
+      "reason": "Ash ED-04/ED-08: keep a restored unsaved text draft copyable if its current disk file reads as binary; ordinary text, error and binary viewers keep their existing behavior."
     },
     {
       "path": "src/renderer/src/components/editor/EditorPanel.tsx",

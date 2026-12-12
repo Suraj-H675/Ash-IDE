@@ -11,6 +11,7 @@ import { buildHydratedEditorSessionState } from '@/store/slices/editor/actions/h
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { EditorEditFileSurface } from './EditorEditFileSurface'
+import { readLocalFileContent } from '../../../../main/ipc/filesystem/filesystem-file-content-inspection'
 
 vi.mock('./editor-lazy-views', () => ({
   MonacoEditor: () => <div>Built-in text editor</div>,
@@ -91,6 +92,24 @@ async function renderSurface(overrides: Partial<typeof props>): Promise<{
 
 afterEach(() => vi.unstubAllGlobals())
 
+function saveFixtureDraft(dir: string, dirty: OpenFile, draft: string) {
+  const data = buildEditorSessionData(
+    [dirty],
+    { [dirty.id]: draft },
+    {},
+    { [dirty.worktreeId]: dirty.id },
+    { [dirty.worktreeId]: 'editor' }
+  )
+  const storedSession = join(dir, 'session.json')
+  writeFileSync(storedSession, JSON.stringify(data))
+  return () =>
+    buildHydratedEditorSessionState(
+      JSON.parse(readFileSync(storedSession, 'utf8')) as WorkspaceSessionState,
+      new Set([dirty.worktreeId]),
+      dirty.worktreeId
+    ).state
+}
+
 describe('Ash external file changes always use the built-in recovery warning', () => {
   it('shows the real disk-conflict warning with compare, reload and keep options', async () => {
     const view = await renderSurface({})
@@ -128,7 +147,6 @@ describe('Ash external file changes always use the built-in recovery warning', (
       const dir = mkdtempSync(join(tmpdir(), 'ash-missing-draft-'))
       try {
         const path = join(dir, leaf)
-        const storedSession = join(dir, 'session.json')
         const initial = 'on disk before exit'
         writeFileSync(path, initial)
         const dirty = {
@@ -139,24 +157,9 @@ describe('Ash external file changes always use the built-in recovery warning', (
           lastKnownDiskSignature: getDiskBaselineSignature(readFileSync(path, 'utf8')),
           externalMutation: undefined
         }
-        writeFileSync(
-          storedSession,
-          JSON.stringify(
-            buildEditorSessionData(
-              [dirty],
-              { [path]: draft },
-              {},
-              { [dirty.worktreeId]: path },
-              { [dirty.worktreeId]: 'editor' }
-            )
-          )
-        )
+        const restoreDraft = saveFixtureDraft(dir, dirty, draft)
         unlinkSync(path)
-        const { state } = buildHydratedEditorSessionState(
-          JSON.parse(readFileSync(storedSession, 'utf8')) as WorkspaceSessionState,
-          new Set([dirty.worktreeId]),
-          dirty.worktreeId
-        )
+        const state = restoreDraft()
         const restored = state.openFiles[0]!
         const failedRead = (() => {
           try {
@@ -197,6 +200,86 @@ describe('Ash external file changes always use the built-in recovery warning', (
       }
     }
   )
+
+  it.each(['unsaved notes\n<em>literal</em> 🐾', ''])(
+    'recovers a restored text draft when its file was replaced by binary data (%j)',
+    async (draft) => {
+      const dir = mkdtempSync(join(tmpdir(), 'ash-binary-draft-'))
+      try {
+        const path = join(dir, 'notes.txt')
+        const original = 'saved before close'
+        writeFileSync(path, original)
+        const restoreDraft = saveFixtureDraft(
+          dir,
+          {
+            ...file,
+            id: path,
+            filePath: path,
+            relativePath: 'notes.txt',
+            lastKnownDiskSignature: getDiskBaselineSignature(original),
+            externalMutation: undefined
+          },
+          draft
+        )
+        const binary = Buffer.from([0, 65, 10])
+        writeFileSync(path, binary)
+        const state = restoreDraft()
+        const fileContent = await readLocalFileContent(path)
+        expect(fileContent).toMatchObject({ content: '', isBinary: true })
+        const restored = state.openFiles[0]!
+        const handleSave = vi.fn(async () => true)
+        const handleContentChange = vi.fn()
+        const reloadContent = vi.fn()
+        const view = await renderSurface({
+          activeFile: restored,
+          fileContent,
+          editBuffer: state.editorDrafts[restored.id],
+          handleSave,
+          handleContentChange,
+          reloadContent
+        })
+        try {
+          const recovery = view.host.querySelector('textarea')
+          expect(recovery?.value).toBe(draft)
+          expect(recovery?.readOnly).toBe(true)
+          expect(recovery?.disabled).toBe(false)
+          expect(recovery?.closest('label')?.textContent).toContain(
+            'Unsaved draft (select to copy)'
+          )
+          expect(view.host.textContent).toContain('Binary file')
+          expect(handleSave).not.toHaveBeenCalled()
+          expect(handleContentChange).not.toHaveBeenCalled()
+          expect(reloadContent).not.toHaveBeenCalled()
+          await act(async () => view.host.querySelector('button')?.click())
+          expect(reloadContent).toHaveBeenCalledExactlyOnceWith(restored, { wakeWslDistro: true })
+          expect(handleSave).not.toHaveBeenCalled()
+          expect(readFileSync(path)).toEqual(binary)
+          expect(state.editorDrafts[restored.id]).toBe(draft)
+        } finally {
+          await view.unmount()
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each([
+    { activeFile: { ...file, isDirty: false }, editBuffer: props.editBuffer },
+    { activeFile: { ...file, readOnly: true }, editBuffer: props.editBuffer },
+    { activeFile: file, editBuffer: undefined }
+  ])('keeps the binary display for tabs without editable drafts (%#)', async (overrides) => {
+    const view = await renderSurface({
+      ...overrides,
+      fileContent: { content: '', isBinary: true }
+    })
+    try {
+      expect(view.host.textContent).toContain('Binary file — cannot display')
+      expect(view.host.querySelector('textarea')).toBeNull()
+    } finally {
+      await view.unmount()
+    }
+  })
 
   it.each([
     [

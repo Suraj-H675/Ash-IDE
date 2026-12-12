@@ -63,6 +63,13 @@ function isMissingDraftSource(
 const noopEditorContentChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
 
+function binaryFileMessage(): string {
+  return translate(
+    'auto.components.editor.EditorContent.b9de81ba52',
+    'Binary file — cannot display'
+  )
+}
+
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
 export function EditorEditFileSurface({
@@ -157,16 +164,19 @@ export function EditorEditFileSurface({
       />
     )
   }
-  if (fileContent.loadError) {
+  const retainedDraft = activeFile.isDirty && !activeFile.readOnly ? editBuffer : undefined
+  // A successful binary read can still make the text editor unavailable. Keep its draft
+  // copyable without offering a write, since the current bytes are not a text baseline.
+  const recoveringBinaryDraft =
+    !fileContent.loadError && fileContent.isBinary && retainedDraft !== undefined
+  if (fileContent.loadError || recoveringBinaryDraft) {
     return (
       <EditorFileLoadErrorView
-        message={fileContent.loadError}
+        message={fileContent.loadError ?? binaryFileMessage()}
         code={fileContent.loadErrorCode}
-        missingFileDraft={
-          activeFile.isDirty &&
-          !activeFile.readOnly &&
-          isMissingDraftSource(fileContent, activeFile.filePath)
-            ? editBuffer
+        recoverableDraft={
+          recoveringBinaryDraft || isMissingDraftSource(fileContent, activeFile.filePath)
+            ? retainedDraft
             : undefined
         }
         worktreeId={activeFile.worktreeId}
@@ -208,10 +218,7 @@ export function EditorEditFileSurface({
     return (
       <div className="flex h-full flex-col">
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          {translate(
-            'auto.components.editor.EditorContent.b9de81ba52',
-            'Binary file — cannot display'
-          )}
+          {binaryFileMessage()}
         </div>
       </div>
     )
