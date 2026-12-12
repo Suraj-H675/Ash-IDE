@@ -237,6 +237,9 @@ export function useEditorPanelFileContentLoader({
         if (!requestCurrent()) {
           return
         }
+        if (options?.acceptConflictRead && !options.acceptConflictRead(result)) {
+          return
+        }
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(
@@ -264,6 +267,10 @@ export function useEditorPanelFileContentLoader({
           readConnectionId,
           err
         )
+        if (options?.acceptConflictRead) {
+          options.acceptConflictRead(failure)
+          return
+        }
         applyEditorFileLoadFailure({
           error: err,
           fileId: id,

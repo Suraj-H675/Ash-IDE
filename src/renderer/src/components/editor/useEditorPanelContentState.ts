@@ -1,7 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor'
 import type { useAppStore } from '@/store'
-import type { DiffContent, FileContent } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  EditorPanelReloadContent,
+  FileContent
+} from './editor-panel-content-types'
 import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
@@ -28,7 +32,7 @@ type UseEditorPanelContentStateParams = {
 type UseEditorPanelContentStateResult = {
   fileContents: Record<string, FileContent>
   diffContents: Record<string, DiffContent>
-  reloadContent: (file: OpenFile, options?: { wakeWslDistro?: boolean }) => void
+  reloadContent: EditorPanelReloadContent
 }
 
 export function useEditorPanelContentState({
@@ -178,8 +182,8 @@ export function useEditorPanelContentState({
   )
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
-  const reloadContent = useCallback(
-    (file: OpenFile, options?: { wakeWslDistro?: boolean }): void => {
+  const reloadContent = useCallback<EditorPanelReloadContent>(
+    (file, options): void => {
       if (file.mode === 'diff') {
         setDiffContents((prev) => {
           if (!prev[file.id]) {
@@ -196,17 +200,19 @@ export function useEditorPanelContentState({
         return
       }
       delete fileLoadRetryAttemptsRef.current[file.id]
-      setFileContents((prev) => {
-        if (!prev[file.id]) {
-          return prev
-        }
-        const next = { ...prev }
-        delete next[file.id]
-        return next
-      })
+      if (!options?.acceptConflictRead) {
+        setFileContents((prev) => {
+          if (!prev[file.id]) {
+            return prev
+          }
+          const next = { ...prev }
+          delete next[file.id]
+          return next
+        })
+      }
       void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
         force: true,
-        ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+        ...options
       })
     },
     [loadDiffContent, loadFileContent]

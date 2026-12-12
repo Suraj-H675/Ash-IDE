@@ -3,7 +3,8 @@ import type { OpenFile } from '@/store/slices/editor'
 import { joinPath } from '@/lib/path'
 import {
   getOpenFilesForExternalFileChange,
-  notifyEditorExternalFileChange
+  notifyEditorExternalFileChange,
+  type EditorPathMutationTarget
 } from '@/components/editor/autosave/editor-autosave'
 import { markFileChangedOnDisk } from '@/components/editor/external-changes/editor-changed-on-disk-mark'
 import { getDiskBaselineSignature } from '../../../shared/disk-baseline-signature'
@@ -16,15 +17,8 @@ import { readRuntimeFileContent } from '@/runtime/runtime-file-read-client'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 
-export type EditorExternalWatchNotification = {
-  worktreeId: string
-  worktreePath: string
-  relativePath: string
+export type EditorExternalWatchNotification = EditorPathMutationTarget & {
   runtimeEnvironmentId: string | null
-  allowLocalWindowsWslAliases?: true
-  indexedOpenFiles?: {
-    matches: (openFiles: OpenFile[]) => OpenFile[]
-  }
 }
 
 // Coalesce atomic-write reload bursts per owner/path to prevent EditorPanel fan-out (#826); never postpone an armed dispatch under sustained writes.
@@ -115,13 +109,21 @@ function readFileForEchoVerification(args: {
   return slot.next
 }
 
-function markTabsChangedOnDisk(fileIds: string[], connectionId: string | undefined): void {
+function markTabsChangedOnDisk(
+  fileIds: string[],
+  connectionId: string | undefined,
+  reloadFencedAtWatchReceipt: true | undefined
+): void {
   const state = useAppStore.getState()
   for (const fileId of fileIds) {
     const file = state.openFiles.find((candidate) => candidate.id === fileId)
     // Async echo verification may outlive tab close; mark only still-open files.
     if (file) {
-      markFileChangedOnDisk(state, file, { connectionId, origin: 'live' })
+      markFileChangedOnDisk(state, file, {
+        connectionId,
+        origin: 'live',
+        reloadFencedAtWatchReceipt
+      })
     }
   }
 }
@@ -138,7 +140,7 @@ export function scheduleEditorChangedOnDiskMark(
   const recentSelfWrite = getRecentSelfWrite(absolutePath, target.runtimeEnvironmentId)
   // Verify disk differs from the last save before labeling its watcher echo an external change.
   if (!recentSelfWrite || recentSelfWrite.content === null) {
-    markTabsChangedOnDisk(fileIds, target.connectionId)
+    markTabsChangedOnDisk(fileIds, target.connectionId, notification.reloadFencedAtWatchReceipt)
     return
   }
   void readFileForEchoVerification({
@@ -150,12 +152,12 @@ export function scheduleEditorChangedOnDiskMark(
   })
     .then((result) => {
       if (result.isBinary || result.content !== recentSelfWrite.content) {
-        markTabsChangedOnDisk(fileIds, target.connectionId)
+        markTabsChangedOnDisk(fileIds, target.connectionId, notification.reloadFencedAtWatchReceipt)
       }
     })
     .catch(() => {
       // Unreadable disk cannot disprove conflict; keep it visible instead of risking silent overwrite.
-      markTabsChangedOnDisk(fileIds, target.connectionId)
+      markTabsChangedOnDisk(fileIds, target.connectionId, notification.reloadFencedAtWatchReceipt)
     })
 }
 

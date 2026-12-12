@@ -1,6 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
-import { getConnectionIdForFile } from '@/lib/connection-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
@@ -9,11 +8,18 @@ import {
   type EditorFileSavedDetail,
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
-import type { DiffContent, FileContent } from '../editor-panel-content-types'
+import type {
+  DiffContent,
+  EditorPanelReloadOptions,
+  FileContent
+} from '../editor-panel-content-types'
 import { isReloadableSingleFileDiffTab } from '../editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
-import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
-import { hasRecentSelfWrite } from './editor-self-write-registry'
+import { cancelEditorConflictReload } from './editor-conflict-reload'
+import {
+  resolveQueuedEditorReloadTarget,
+  type FencedReloadNotice
+} from './editor-queued-reload-target'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
@@ -25,9 +31,7 @@ type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewM
 export type EditorPanelContentLoadOptions = {
   force?: boolean
   externalEventGeneration?: number
-  /** The active tab's load or its Retry: a user act that may start a stopped WSL distro. */
-  wakeWslDistro?: boolean
-}
+} & EditorPanelReloadOptions
 
 type UseEditorPanelExternalContentEventsParams = {
   activeContentFileIdRef: MutableRefObject<string | null>
@@ -77,45 +81,37 @@ export function useEditorPanelExternalContentEvents({
 }: UseEditorPanelExternalContentEventsParams): void {
   useEffect(() => {
     const reloads = createEditorWatcherReloadCoalescer()
-    // Recheck queued targets: skip closed tabs, invalidate hidden ones and mark newly dirty drafts as conflicting instead of reloading.
-    const resolveReloadTarget = (fileId: string): OpenFile | 'stale' | null => {
-      const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
-      if (!file) {
-        return null
-      }
-      const state = useAppStore.getState()
-      if (file.isDirty) {
-        if (!hasRecentSelfWrite(file.filePath, file.runtimeEnvironmentId)) {
-          markFileChangedOnDisk(useAppStore.getState(), file, {
-            connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
-            origin: 'live'
-          })
-        }
-        return 'stale'
-      }
-      // Why: a clean tab of a model another tab is editing shows that buffer; never reload it alone.
-      if (isEditorModelDirty(state, file)) {
-        return null
-      }
-      return isVisibleRef.current && file.id === activeContentFileIdRef.current ? file : 'stale'
+    const resolveReloadTarget = (fileId: string, notice: FencedReloadNotice) => {
+      const panelFile = openFilesRef.current.find((candidate) => candidate.id === fileId)
+      return panelFile
+        ? resolveQueuedEditorReloadTarget(
+            useAppStore.getState(),
+            panelFile,
+            notice,
+            isVisibleRef.current ? activeContentFileIdRef.current : null
+          )
+        : null
     }
-    const runContentReload = async (fileId: string, eventGeneration: number): Promise<void> => {
-      const target = resolveReloadTarget(fileId)
+    const runContentReload = async (fileId: string, notice: FencedReloadNotice): Promise<void> => {
+      const target = resolveReloadTarget(fileId, notice)
       if (target === 'stale') {
         invalidateContent([fileId])
       } else if (target) {
         await loadFileContent(target.filePath, target.id, target.worktreeId, target.relativePath, {
           force: true,
-          externalEventGeneration: eventGeneration
+          externalEventGeneration: notice.eventGeneration
         })
       }
     }
-    const runDiffReload = async (fileId: string, eventGeneration: number): Promise<void> => {
-      const target = resolveReloadTarget(fileId)
+    const runDiffReload = async (fileId: string, notice: FencedReloadNotice): Promise<void> => {
+      const target = resolveReloadTarget(fileId, notice)
       if (target === 'stale') {
         invalidateDiffContent([fileId])
       } else if (target) {
-        await loadDiffContent(target, { force: true, externalEventGeneration: eventGeneration })
+        await loadDiffContent(target, {
+          force: true,
+          externalEventGeneration: notice.eventGeneration
+        })
       }
     }
     const handler = (event: Event): void => {
@@ -123,7 +119,10 @@ export function useEditorPanelExternalContentEvents({
       if (!detail) {
         return
       }
-      const eventGeneration = getExternalEventGeneration(event)
+      const notice: FencedReloadNotice = {
+        eventGeneration: getExternalEventGeneration(event),
+        reloadFencedAtWatchReceipt: true
+      }
       const invalidatedDiffFileIds: string[] = []
       const invalidatedFileIds: string[] = []
       const storeState = useAppStore.getState()
@@ -137,20 +136,24 @@ export function useEditorPanelExternalContentEvents({
         ) {
           continue
         }
+        // A raw watcher already fenced this event. Fence other notifications here, never on queue drain.
+        if (!detail.reloadFencedAtWatchReceipt) {
+          cancelEditorConflictReload(storeState, file.id)
+        }
         if (!isVisibleRef.current || file.id !== activeContentFileIdRef.current) {
           invalidatedFileIds.push(file.id)
           continue
         }
         if (file.mode === 'edit' || file.mode === 'markdown-preview') {
           // External changes must supersede reads started before the write instead of reusing stale dedupe results.
-          reloads.run(`content:${file.id}`, () => runContentReload(file.id, eventGeneration))
+          reloads.run(`content:${file.id}`, () => runContentReload(file.id, notice))
           if (editorViewModeRef.current[file.id] === 'changes') {
-            reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, eventGeneration))
+            reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, notice))
           } else {
             invalidatedDiffFileIds.push(file.id)
           }
         } else if (isReloadableSingleFileDiffTab(file)) {
-          reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, eventGeneration))
+          reloads.run(`diff:${file.id}`, () => runDiffReload(file.id, notice))
         }
       }
       if (invalidatedFileIds.length > 0) {

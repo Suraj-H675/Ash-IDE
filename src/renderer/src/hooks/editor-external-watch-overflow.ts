@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
+import { cancelEditorConflictReload } from '@/components/editor/external-changes/editor-conflict-reload'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/external-changes/editor-external-watch-path-index'
 import { isExternalReloadableEditorTab } from '@/components/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
@@ -93,6 +94,8 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     }
     // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
+      // Lost watch events can include this file. Preserve the draft instead of accepting an older read.
+      cancelEditorConflictReload(state, file.id)
       if (resync) {
         scheduleEditorSelfMoveEchoVerification(
           {

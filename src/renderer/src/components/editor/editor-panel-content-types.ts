@@ -41,6 +41,15 @@ export type FileContent = {
   byteSource?: RuntimeFileReadArgs
 }
 
+export type EditorPanelReloadOptions = {
+  /** An explicit load or Retry may start a stopped WSL distro. */
+  wakeWslDistro?: boolean
+  /** A conflict reload may publish only when the pending discard accepts the delivered read. */
+  acceptConflictRead?: (result: FileContent) => boolean
+}
+
+export type EditorPanelReloadContent = (file: OpenFile, options?: EditorPanelReloadOptions) => void
+
 export type DiffContent = GitDiffResult & {
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean

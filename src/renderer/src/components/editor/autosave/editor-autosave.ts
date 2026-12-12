@@ -33,6 +33,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** This watcher notification was already fenced before echo checks or debounce. */
+  reloadFencedAtWatchReceipt?: true
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }

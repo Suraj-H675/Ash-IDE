@@ -21,20 +21,26 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import {
   cancelEditorBaselineRestamp,
+  editorKeepDecision,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-keep-baseline'
 import { bumpEditorDiscardEpoch, editorDiscardEpoch } from '../save/flush/editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { hasPendingEditorBufferChange } from '../save/flush/editor-pending-flush'
+import type { EditorPanelReloadContent } from '../editor-panel-content-types'
+import { isSameEditorFileOperationIdentity } from '@/lib/editor-file-operation-owner'
+import { beginEditorConflictReload, cancelEditorConflictReload } from './editor-conflict-reload'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
 
 const RELOAD_UNDO_TOAST_DURATION_MS = 8_000
 
-export function reloadTabContentFromDisk(
+function commitTabReload(
   file: OpenFile,
-  reloadContent: (file: OpenFile) => void
+  reloadContent: EditorPanelReloadContent,
+  readAlreadyDelivered = false
 ): void {
   const state = useAppStore.getState()
   const liveTab = state.openFiles.find((openFile) => openFile.id === file.id)
@@ -53,7 +59,9 @@ export function reloadTabContentFromDisk(
     state.clearEditorDraft(tab.id)
     state.markFileDirty(tab.id, false)
     state.setExternalMutation(tab.id, null)
-    reloadContent(tab)
+    if (!readAlreadyDelivered || tab.id !== file.id) {
+      reloadContent(tab)
+    }
   }
   if (discardedDraft === undefined) {
     return
@@ -122,8 +130,77 @@ export function reloadTabContentFromDisk(
   )
 }
 
+function reloadTabContentFromDisk(file: OpenFile, reloadContent: EditorPanelReloadContent): void {
+  // Non-edit conflict surfaces keep their existing diff reload path.
+  if (file.mode !== 'edit') {
+    commitTabReload(file, reloadContent)
+    return
+  }
+  const state = useAppStore.getState()
+  const liveTab = state.openFiles.find((tab) => isSameEditorFileOperationIdentity(file, tab))
+  if (!liveTab || liveTab.readOnly) {
+    return
+  }
+  const acceptRequest = beginEditorConflictReload(state, file.id)
+  if (!acceptRequest) {
+    return
+  }
+  const recordId = editorBufferIdOfView(state, file.id)
+  const discardEpoch = editorDiscardEpoch(recordId)
+  const keepDecision = editorKeepDecision(state, file.id)
+  const captured = editorModelSiblingTabs(state, liveTab).map((tab) => ({
+    tab,
+    draft: state.editorDrafts[tab.id]
+  }))
+  reloadContent(liveTab, {
+    acceptConflictRead: (result) => {
+      const current = useAppStore.getState()
+      // A reopened buffer, later choice, or edit made while reading owns its draft.
+      if (
+        !acceptRequest(current) ||
+        editorDiscardEpoch(recordId) !== discardEpoch ||
+        editorKeepDecision(current, file.id) !== keepDecision
+      ) {
+        return false
+      }
+      if (
+        hasPendingEditorBufferChange(current, file.id) ||
+        captured.some(({ tab, draft }) => {
+          const live = current.openFiles.find((candidate) =>
+            isSameEditorFileOperationIdentity(tab, candidate)
+          )
+          return (
+            !live ||
+            live.readOnly !== tab.readOnly ||
+            live.pendingOwnerMigration === true ||
+            live.isDirty !== tab.isDirty ||
+            live.lastKnownDiskSignature !== tab.lastKnownDiskSignature ||
+            live.externalMutation !== tab.externalMutation ||
+            current.editorDrafts[tab.id] !== draft
+          )
+        })
+      ) {
+        return false
+      }
+      if (result.loadError !== undefined || result.isBinary || result.csvPreview) {
+        toast.error(
+          translate(
+            'editor.fileLoad.conflictReloadFailed',
+            'Could not reload from disk. Your edits were kept.'
+          )
+        )
+        return false
+      }
+      // This is the actual editor read, not a preflight followed by another fallible read.
+      commitTabReload(liveTab, reloadContent, true)
+      return true
+    }
+  })
+}
+
 export function keepTabEditsOverExternalChange(file: OpenFile): void {
   const state = useAppStore.getState()
+  cancelEditorConflictReload(state, file.id)
   cancelEditorBaselineRestamp(state, file.id)
   // Clear model-wide or siblings would retain banners and suspended autosave when the read fails.
   setModelExternalMutation(state, file.id, null)
@@ -173,6 +250,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
 /** The banner's Overwrite: the one explicit consent to replace the newer disk content. */
 export function overwriteDiskWithTabEdits(file: OpenFile): Promise<boolean> {
   const state = useAppStore.getState()
+  cancelEditorConflictReload(state, file.id)
   const live = state.openFiles.find((openFile) => openFile.id === file.id)
   // Find the model’s draft holder, which may be another tab; without one there is nothing to overwrite.
   const holder = live ? editorModelDraftHolder(state, live) : undefined
@@ -191,7 +269,7 @@ export function ExternalFileChangeBanner({
   /** The tab's live buffer (draft if dirty) — what "Keep My Edits" keeps. */
   currentContent: string
   /** Refetch file content for edit tabs or diff content for unstaged tabs. */
-  reloadContent: (file: OpenFile) => void
+  reloadContent: EditorPanelReloadContent
   /** A binary custom editor's tab: its edits can't be compared or kept as text. */
   binary?: boolean
 }): React.JSX.Element {

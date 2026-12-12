@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
 import { basename } from '@/lib/path'
 import { canAutoSaveOpenFile } from '@/components/editor/autosave/editor-autosave'
+import { cancelEditorConflictReload } from '@/components/editor/external-changes/editor-conflict-reload'
 import { indexEditorExternalWatchBatchPaths } from '@/components/editor/external-changes/editor-external-watch-path-index'
 import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-self-write-registry'
 import {
@@ -126,6 +127,11 @@ export function buildEditorExternalWatchEventHandler(
       deletedOpenEditorIds.length > 0 &&
       hasRenameCorrelatedCreate(payload, target.worktreeId, deletedOpenEditorIds, openFilesAtStart)
     if (deletedOpenEditorIds.length > 0) {
+      const state = useAppStore.getState()
+      // Don't let a pre-delete read discard edits during the tombstone debounce.
+      for (const { file } of deletedOpenEditors) {
+        cancelEditorConflictReload(state, file.id)
+      }
       if (hasPairedCreate) {
         const setExternalMutation = useAppStore.getState().setExternalMutation
         for (const fileId of deletedOpenEditorIds) {
@@ -194,6 +200,7 @@ export function buildEditorExternalWatchEventHandler(
         worktreePath: target.worktreePath,
         relativePath: change.relativePath,
         runtimeEnvironmentId: target.runtimeEnvironmentId,
+        reloadFencedAtWatchReceipt: true,
         ...getLocalWindowsWslAliasOption(target)
       }
       Object.defineProperty(notification, 'indexedOpenFiles', {
@@ -207,9 +214,12 @@ export function buildEditorExternalWatchEventHandler(
       }
       const dirtyMatches = matching.filter((file) => file.isDirty)
       if (dirtyMatches.length > 0) {
-        const dirtyIds = dirtyMatches
-          .filter((file) => canAutoSaveOpenFile(file))
-          .map((file) => file.id)
+        const dirtyIds = dirtyMatches.filter(canAutoSaveOpenFile).map((file) => file.id)
+        const state = useAppStore.getState()
+        // The raw watcher notice supersedes older disk reads before echo verification can await.
+        for (const fileId of dirtyIds) {
+          cancelEditorConflictReload(state, fileId)
+        }
         let isSelfMoveEcho = false
         if (dirtyMatches.some((file) => file.pendingSelfMoveEcho)) {
           const normalizedAbsolutePath = normalizeRuntimePathForComparison(change.absolutePath)

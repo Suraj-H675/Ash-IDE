@@ -1853,22 +1853,32 @@
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
-      "sha256": "6c0d35a7432bb593879cb23810ee1571d7929ff6cbed77b20b1bb5e7e74b391b",
-      "reason": "Retire reads with their editor panel; replace affected pending comparisons without applying bytes from before a save."
+      "sha256": "d92c15434f7c6a311138012ea1cd9295892ce5627be214815efa0eeac75cc1d5",
+      "reason": "Retire reads with their editor panel and retain visible content while a conflict Reload validates its replacement."
+    },
+    {
+      "path": "src/renderer/src/components/editor/useEditorPanelFileContentLoader.ts",
+      "sha256": "53037e4247a450889c5b699f604752769d4df21fa6469b6461adc0f81cd57630",
+      "reason": "Deliver the actual Reload read for acceptance before replacing the editor cache or discarding an unsaved draft."
+    },
+    {
+      "path": "src/renderer/src/components/editor/editor-panel-content-types.ts",
+      "sha256": "2c01442a1dac3bb05955ebcf80f4187073da43b7e8ed210b683514eac989cd04",
+      "reason": "Type the conflict Reload acceptance callback carried by the editor file read."
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts",
-      "sha256": "411f7b36210af4fc4b2a5e729e3471e0a919737d19e352c0c723489ced15dabd",
-      "reason": "Reconcile completed saves with file, preview and diff reads belonging to the saved record."
+      "sha256": "ada3db679ca8ae3f04551a5acfe9c901fe5955e00d5ee374e4f7a8d27852c76f",
+      "reason": "Reconcile saved views and carry the watch receipt into queued refreshes so later dirty targets preserve newer conflict Reloads."
     },
     {
       "path": "src/renderer/src/components/editor/EditorContent.tsx",
-      "sha256": "a54f9e81ddc17c66ba26573ad8f89bce710a3d105716d79bfddfa9fb24505712",
+      "sha256": "70d44052fbe8daaf1fa8c12071e926ca1bdb0941f13f1fd23cb0b4489ea79063",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/components/editor/EditorEditFileSurface.tsx",
-      "sha256": "09174e6ffcee32c2d1a629c9c5e6e19ffed22ec41df1a70f5036bd995a5f02dd",
+      "sha256": "ac6763e9d0207cf4aa1bb37628e4e14a5442f308bbbe374f7409e95c073b584f",
       "reason": "Ash ED-04/ED-08: keep a restored unsaved text draft copyable if its current disk file reads as binary; ordinary text, error and binary viewers keep their existing behavior."
     },
     {
@@ -2668,7 +2678,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "981af01c0d02a2156115c89185e21f01702f44fb75af594d6ef9c9c2f2af58b6",
+      "sha256": "270db42499c52b50f36824022919e47a87a724fd7e23f4a1aa208c5ab75571be",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4533,8 +4543,13 @@
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeBanner.tsx",
-      "sha256": "bc7887aa2ad3d686981692d871ecaf42bddcb59fa6aa4801657d6255e4be1c7a",
-      "reason": "Keep and Reload preserve shared drafts; Reload Undo expires with its original clean buffer or a subsequent editing decision."
+      "sha256": "4d3042dac4675418f2cbd1408f662b5450e95d35c3d8286b5e0d1de161cb9ae0",
+      "reason": "Keep and Reload preserve shared drafts; Reload discards only after an accepted text read and keeps Undo tied to its original buffer."
+    },
+    {
+      "path": "src/renderer/src/components/editor/external-changes/editor-changed-on-disk-mark.ts",
+      "sha256": "adc16894780cf875746ddd994c778d88910def82f94a6815d4295964611fa2d6",
+      "reason": "Retire in-flight conflict Reloads on unfenced live marks without invalidating a newer retry during deferred watcher verification."
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-disk-precondition.ts",
@@ -5270,6 +5285,31 @@
       "path": "src/renderer/src/components/window-close-request-coordinator.ts",
       "sha256": "a54148cca158db87abbe5713743d2e1d6b2baf4ddd0a5414f15bec715e19e9e3",
       "reason": "Ash: Report App-level guard or checkpoint refusal for the exact main-owned request."
+    },
+    {
+      "path": "src/renderer/src/components/editor/autosave/editor-autosave.ts",
+      "sha256": "e7eff5b3752615d55b168e82a84b3fadecfe5395539af2483d56f8cdaafcb053",
+      "reason": "Carry the original watcher fence through delayed path notifications so an older event cannot cancel a newer Reload."
+    },
+    {
+      "path": "src/renderer/src/components/editor/external-changes/editor-external-change-tab-reset.ts",
+      "sha256": "3d4499ee9e94fa5e590af44ee50aa3f77e8c8ac047f4e797c01aa96e5bc93a09",
+      "reason": "Reuse the watcher receipt fence when a dirty record is marked from the later debounced notification."
+    },
+    {
+      "path": "src/renderer/src/hooks/editor-external-watch-disk-verification.ts",
+      "sha256": "bd20f23ade321504ec9e9e355055b71cd27a01e2414a67bd4de2cad896081485",
+      "reason": "Preserve the receipt fence across asynchronous self-write echo classification before applying a live conflict mark."
+    },
+    {
+      "path": "src/renderer/src/hooks/editor-external-watch-event-reconciliation.ts",
+      "sha256": "33c580dd66d38d1a3a841e848249f637559db1ed0a2b8cbef0c793e3e69d5918",
+      "reason": "Fence pending conflict Reloads at scoped filesystem event receipt before classifying update echoes or debouncing deletions."
+    },
+    {
+      "path": "src/renderer/src/hooks/editor-external-watch-overflow.ts",
+      "sha256": "7ece5b5abe2a3e7cfc216ec7805bfcc083ff38a50df7c51540eff26fc870c557",
+      "reason": "Retire older conflict reads for affected dirty buffers when watch events have been lost or the watch resyncs."
     }
   ]
 }

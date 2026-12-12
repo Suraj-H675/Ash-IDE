@@ -37,7 +37,8 @@ export function createEditorExternalChangeTabReset(store: AppStoreApi): (event: 
         if (!hasRecentSelfWrite(file.filePath, file.runtimeEnvironmentId)) {
           markFileChangedOnDisk(state, file, {
             connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
-            origin: 'live'
+            origin: 'live',
+            reloadFencedAtWatchReceipt: detail.reloadFencedAtWatchReceipt
           })
         }
         continue

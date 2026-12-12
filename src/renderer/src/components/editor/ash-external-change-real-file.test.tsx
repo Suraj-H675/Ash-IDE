@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { act } from 'react'
@@ -20,9 +20,14 @@ import { discardEditorFileChangesAndClose } from './save/flush/discard-editor-fi
 import { ExternalFileChangeBanner } from './external-changes/ExternalFileChangeBanner'
 import { waitForModelBaselineRestamps } from './save/queue/editor-keep-baseline'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
-import { writeLocalTextFileWithDiskPrecondition } from '../../../../main/ipc/filesystem/local-disk-write-precondition'
-import type { FileWriteDiskPrecondition } from '../../../../shared/file-write-disk-precondition'
-import { makeWorktree, TEST_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
+import {
+  clickFixtureButton,
+  deliverSecondFixtureConflict,
+  holdNextFixtureRead,
+  installFixtureFileBridge,
+  openTestFileInWorkspace,
+  waitForFixtureText
+} from './ash-external-change-real-file.test-fixture'
 
 // Monaco rendering is outside this source-level test; assert the actual comparison inputs.
 vi.mock('./diff/monaco-view/DiffViewer', () => ({
@@ -88,51 +93,10 @@ describe('external changes preserve real file and editor draft', () => {
     dir = await mkdtemp(join(tmpdir(), 'ash-ed04-'))
     path = join(dir, 'notes.txt')
     await writeFile(path, baseline)
-    store.setState(store.getInitialState(), true)
-    store.setState({
-      activeWorktreeId: 'wt-1',
-      repos: [{ ...TEST_REPO, id: 'repo-1', path: dir }],
-      worktreesByRepo: {
-        'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: dir, hostId: 'local' })]
-      },
-      openFiles: [
-        {
-          id,
-          filePath: path,
-          relativePath: 'notes.txt',
-          worktreeId: 'wt-1',
-          language: 'plaintext',
-          mode: 'edit',
-          isDirty: false,
-          lastKnownDiskSignature: getDiskBaselineSignature(baseline)
-        }
-      ]
-    })
-    // Bridge only the disposable fixture to the actual main-process guarded writer.
+    openTestFileInWorkspace({ id, dir, path, baseline })
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: {
-        fs: {
-          readFile: async ({ filePath }: { filePath: string }) => {
-            expect(filePath).toBe(path)
-            return { content: await disk(), isBinary: false }
-          },
-          writeFile: async ({
-            filePath,
-            content,
-            diskPrecondition
-          }: {
-            filePath: string
-            content: string
-            diskPrecondition?: FileWriteDiskPrecondition
-          }) => {
-            expect(filePath).toBe(path)
-            writeAttempts += 1
-            return writeLocalTextFileWithDiskPrecondition(filePath, content, diskPrecondition)
-          }
-        }
-      }
+    installFixtureFileBridge(path, () => {
+      writeAttempts += 1
     })
     detach = attachEditorAutosaveController(store)
     store.getState().setEditorDraft(id, draft)
@@ -167,44 +131,16 @@ describe('external changes preserve real file and editor draft', () => {
     await act(async () => {
       await vi.waitFor(() => expect(live().operationProvenance).toBeDefined())
     })
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(external)
-    })
+    await waitForFixtureText(host, 'loaded', external)
   }
-  async function click(label: string) {
-    const button = [...host.querySelectorAll('button')].find(
-      (node) => node.textContent?.trim() === label
-    )
-    expect(button).toBeDefined()
-    await act(async () =>
-      button!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    )
-  }
-  // Capture the bytes at read time, then control when the renderer receives them.
-  function holdNextDiskRead() {
-    const captured = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
-    vi.spyOn(window.api.fs, 'readFile').mockImplementationOnce(async () => {
-      const content = await disk()
-      captured.resolve()
-      await release.promise
-      return { content, isBinary: false }
-    })
-    return { captured: captured.promise, release: release.resolve }
-  }
-  async function notifySecondConflict() {
-    await writeFile(path, 'second external version\n')
-    await act(async () => {
-      notifyEditorExternalFileChange({
-        worktreeId: 'wt-1',
-        worktreePath: dir,
-        relativePath: 'notes.txt'
-      })
-    })
+  const click = (label: string) => clickFixtureButton(host, label)
+  const holdNextDiskRead = () => holdNextFixtureRead(disk)
+  async function notifySecondConflict(
+    route: Parameters<typeof deliverSecondFixtureConflict>[3] = 'watcher notice'
+  ) {
+    const release = await deliverSecondFixtureConflict(dir, path, id, route)
     expect(live().externalMutation).toBe('changed')
+    return release
   }
   it('rejects a stale save and compares without changing either version', async () => {
     await act(async () => {
@@ -218,14 +154,7 @@ describe('external changes preserve real file and editor draft', () => {
         expect(document.body.textContent).toContain('Disk version on the left')
       )
     })
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(document.querySelector('[data-testid="comparison"]')?.textContent).toBe(
-        `${external} | ${draft}`
-      )
-    })
+    await waitForFixtureText(document, 'comparison', `${external} | ${draft}`)
     await assertPreserved()
   })
   function PanelWithToasts({ showPanel = true }: { showPanel?: boolean }) {
@@ -302,22 +231,146 @@ describe('external changes preserve real file and editor draft', () => {
     await showConflict()
     const latest = 'latest disk\n'
     await writeFile(path, latest)
+    const read = vi.spyOn(window.api.fs, 'readFile')
     await act(async () => {
       await click('Reload from Disk')
       await vi.waitFor(() =>
         expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(latest))
       )
     })
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(latest)
-    })
+    await waitForFixtureText(host, 'loaded', latest)
     expect(store.getState().editorDrafts[id]).toBeUndefined()
     expect(live().isDirty).toBe(false)
     expect(await disk()).toBe(latest)
+    expect(read).toHaveBeenCalledTimes(1)
   })
+  it.each(['missing', 'directory', 'binary'] as const)(
+    'keeps the draft and the conflict if Reload no longer reads text: %s',
+    async (replacement) => {
+      await showConflictWithToasts()
+      await rm(path)
+      if (replacement === 'directory') {
+        await mkdir(path)
+      } else if (replacement === 'binary') {
+        await writeFile(path, Buffer.from([0, 65, 10]))
+      }
+      await click('Reload from Disk')
+      await vi.waitFor(() => expect(host.textContent).toContain('Could not reload from disk'))
+      expect(host.textContent).not.toContain('Reloaded from disk')
+      expect(store.getState().editorDrafts[id]).toBe(draft)
+      expect(live().isDirty).toBe(true)
+      expect(live().externalMutation).toBe('changed')
+      expect(writeAttempts).toBe(0)
+
+      if (replacement !== 'missing') {
+        await rm(path, replacement === 'directory' ? { recursive: true } : undefined)
+      }
+      const restored = 'readable again\n'
+      await writeFile(path, restored)
+      await click('Reload from Disk')
+      await vi.waitFor(() =>
+        expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(restored)
+      )
+      expect(store.getState().editorDrafts[id]).toBeUndefined()
+      expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(restored))
+      expect(await disk()).toBe(restored)
+      expect(writeAttempts).toBe(0)
+    }
+  )
+
+  it.each([
+    'edit',
+    'watcher notice',
+    'dirty file watcher',
+    'self-write watcher',
+    'self-move watcher',
+    'delete watcher',
+    'overflow watcher',
+    'Keep My Edits'
+  ] as const)('preserves a newer %s while an older conflict Reload is reading', async (newer) => {
+    await showConflictWithToasts()
+    const priorSignature = live().lastKnownDiskSignature
+    const read = holdNextDiskRead()
+    await click('Reload from Disk')
+    await read.captured
+    await assertPreserved()
+    expect(undoButtons()).toHaveLength(0)
+    let latest = draft
+    const watched = newer !== 'edit' && newer !== 'Keep My Edits'
+    let releaseEcho: (() => Promise<void>) | undefined
+    if (newer === 'edit') {
+      latest = 'a later edit'
+      await act(async () => store.getState().setEditorDraft(id, latest))
+    } else if (watched) {
+      releaseEcho = await notifySecondConflict(newer)
+    } else {
+      await click('Keep My Edits')
+      await waitForModelBaselineRestamps(store.getState(), id)
+    }
+    try {
+      await act(async () => read.release())
+      expect(store.getState().editorDrafts[id]).toBe(latest)
+      expect(live().isDirty).toBe(true)
+      expect(undoButtons()).toHaveLength(0)
+      expect(writeAttempts).toBe(0)
+      if (watched) {
+        expect(live().lastKnownDiskSignature).toBe(priorSignature)
+        expect(await disk()).toBe('second external version\n')
+        expect(live().externalMutation).toBe('changed')
+        const retry = releaseEcho && holdNextDiskRead()
+        await click('Reload from Disk')
+        await retry?.captured
+        await releaseEcho?.()
+        await act(async () => retry?.release())
+        await waitForFixtureText(host, 'loaded', 'second external version\n')
+        expect(store.getState().editorDrafts[id]).toBeUndefined()
+      }
+    } finally {
+      await releaseEcho?.()
+    }
+  })
+
+  it('uses only the latest explicit Reload when two reads overlap', async () => {
+    await showConflictWithToasts()
+    const olderRead = holdNextDiskRead()
+    await click('Reload from Disk')
+    await olderRead.captured
+    await assertPreserved()
+
+    const latest = 'new bytes for the second Reload\n'
+    await writeFile(path, latest)
+    await click('Reload from Disk')
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(latest)
+    )
+    await act(async () => olderRead.release())
+
+    expect(host.querySelector('[data-testid="loaded"]')?.textContent).toBe(latest)
+    expect(live().lastKnownDiskSignature).toBe(getDiskBaselineSignature(latest))
+    expect(store.getState().editorDrafts[id]).toBeUndefined()
+    expect(undoButtons()).toHaveLength(1)
+    expect(await disk()).toBe(latest)
+    expect(writeAttempts).toBe(0)
+  })
+
+  it('cannot discard a draft when the Reload panel retires during its read', async () => {
+    await showConflictWithToasts()
+    const read = holdNextDiskRead()
+    await click('Reload from Disk')
+    await read.captured
+    await act(async () => root.render(<PanelWithToasts showPanel={false} />))
+    await act(async () => read.release())
+
+    await assertPreserved()
+    expect(live().externalMutation).toBe('changed')
+    expect(undoButtons()).toHaveLength(0)
+    expect(writeAttempts).toBe(0)
+    await act(async () => root.render(<PanelWithToasts />))
+    await click('Reload from Disk')
+    await vi.waitFor(() => expect(undoButtons()).toHaveLength(1))
+    expect(store.getState().editorDrafts[id]).toBeUndefined()
+  })
+
   it.each(['mounted', 'unmounted'] as const)(
     'a slow watcher read cannot undo a save (%s panel)',
     async (panel) => {
