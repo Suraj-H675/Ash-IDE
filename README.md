@@ -74,6 +74,18 @@ node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
 
 Before the first Git commit only, `ASH_ALLOW_UNCOMMITTED_BUILD=1` permits a bootstrap smoke build with a zero revision placeholder. Normal builds require a real Git HEAD. A successful bundle build alone does not prove a release-ready desktop package.
 
+### Build an AppImage locally
+
+For a Linux x86-64 test package, start from a clean checkout with no previous build output. Use the Node and pnpm versions pinned in the [Foundation workflow](.github/workflows/foundation.yml), a writable pnpm store, binutils, and Docker for the Wayland clipboard helper. After installing from the lockfile as above, run:
+
+```sh
+git rev-parse HEAD &&
+  pnpm run build:linux:appimage &&
+  sha256sum dist/ash-ide-linux.AppImage
+```
+
+The normal build checks that the packaged daemon can serve a real PTY in a disposable test environment. Keep the source commit and AppImage hash with any test result. This produces a local QA build, not a signed release or update. Test native Wayland and X11 separately before making platform claims.
+
 ## Verification status
 
 The first public foundation commit has passed GitHub Actions source-provenance, workspace-package, TypeScript, runtime-test, CLI-build and Electron-build checks. Subsequent provider-boundary work is independently tested before integration. Packaged AppImage/Windows/macOS release validation, complete excluded-feature removal, real Claude close/reopen testing, and independent multi-window behavior are not yet accepted.
