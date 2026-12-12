@@ -1,8 +1,9 @@
 /** App owns the close subscription even without Terminal mounted (#5144); run unsaved-work guards, then rich confirmation or the landing-page fallback. */
 
 import { showShutdownCheckpointFailureToast } from '@/lib/shutdown-checkpoint-failure-toast'
+import type { WindowCloseRequest } from '../../../shared/window-close-request'
 
-export type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
+export type WindowCloseRequestHandler = (request: WindowCloseRequest) => void
 
 export type WindowCloseGuard = () => boolean | Promise<boolean>
 
@@ -52,28 +53,34 @@ async function runWindowCloseGuards(): Promise<boolean> {
 }
 
 /** Run pre-close guards, then the mounted rich handler; with no workbench, confirm directly because no tabs need protection (#5144). */
-export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }): Promise<void> {
+export async function dispatchWindowCloseRequest(request: WindowCloseRequest): Promise<void> {
   if (closeInFlight) {
     return
   }
   closeInFlight = true
   try {
     if (!(await runWindowCloseGuards())) {
+      window.api.ui.cancelWindowClose(request.requestId)
       return
     }
+  } catch {
+    window.api.ui.cancelWindowClose(request.requestId)
+    showShutdownCheckpointFailureToast()
+    return
   } finally {
     closeInFlight = false
   }
   if (activeHandler) {
-    activeHandler(data)
+    activeHandler(request)
     return
   }
   const accepted = runWithWindowCloseCheckpointScope(() =>
     window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
   )
   if (accepted) {
-    window.api.ui.confirmWindowClose()
+    window.api.ui.confirmWindowClose(request.requestId)
     return
   }
+  window.api.ui.cancelWindowClose(request.requestId)
   showShutdownCheckpointFailureToast()
 }

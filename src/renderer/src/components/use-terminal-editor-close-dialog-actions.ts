@@ -149,7 +149,11 @@ export function useTerminalEditorCloseDialogActions(
     isClosingRef.current = true
     pendingEditorCloseQueueRef.current = []
     closedReactionsRef.current.clear()
+    const request = windowCloseAfterDirtyRef.current
     windowCloseAfterDirtyRef.current = null
+    if (request) {
+      window.api.ui.cancelWindowClose(request.requestId)
+    }
     setSaveDialogFileId(null)
     releaseCloseDialogGuardAfterDebounce()
   }, [

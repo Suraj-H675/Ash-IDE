@@ -12,6 +12,10 @@ import type { TerminalSurfaceCloseTarget } from '../../shared/workspace-layout/t
 import type { ClipboardImageThumbnail } from '../../shared/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../shared/clipboard-text'
 import type { PreloadApi } from '../api-types'
+import type { WindowCloseRequest } from '../../shared/window-close-request'
+
+// This preload belongs to one document; retries still ACK but never re-open a dialog.
+let lastDeliveredCloseRequestId = 0
 
 export const uiClipboardAndWindowControlsApi = {
   onOpenDiffFromMobile: (
@@ -207,20 +211,45 @@ export const uiClipboardAndWindowControlsApi = {
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
   },
-  onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { isQuitting: boolean; requestId?: number }
-    ): void => {
+  onWindowCloseRequested: (callback: (request: WindowCloseRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: WindowCloseRequest): void => {
+      if (!Number.isSafeInteger(request?.requestId) || request.requestId < 1) {
+        return
+      }
       // Acknowledge before callbacks: a frozen renderer can block main from reaching will-quit.
-      ipcRenderer.send('window:close-request-received', data?.requestId)
-      callback({ isQuitting: data?.isQuitting ?? false })
+      ipcRenderer.send('window:close-request-received', request.requestId)
+      if (request.requestId <= lastDeliveredCloseRequestId) {
+        return
+      }
+      lastDeliveredCloseRequestId = request.requestId
+      callback({ isQuitting: request.isQuitting, requestId: request.requestId })
+    }
+    const receiptListener = (
+      _event: Electron.IpcRendererEvent,
+      probe?: { requestId: number; receiptId: number }
+    ): void => {
+      if (
+        probe &&
+        Number.isSafeInteger(probe.requestId) &&
+        Number.isSafeInteger(probe.receiptId) &&
+        probe.requestId > 0 &&
+        probe.receiptId > probe.requestId
+      ) {
+        ipcRenderer.send('window:close-request-received', probe.requestId, probe.receiptId)
+      }
     }
     ipcRenderer.on('window:close-requested', listener)
-    return () => ipcRenderer.removeListener('window:close-requested', listener)
+    ipcRenderer.on('window:close-receipt-requested', receiptListener)
+    return () => {
+      ipcRenderer.removeListener('window:close-requested', listener)
+      ipcRenderer.removeListener('window:close-receipt-requested', receiptListener)
+    }
   },
-  confirmWindowClose: (): void => {
-    ipcRenderer.send('window:confirm-close')
+  confirmWindowClose: (requestId: number): void => {
+    ipcRenderer.send('window:confirm-close', requestId)
+  },
+  cancelWindowClose: (requestId: number): void => {
+    ipcRenderer.send('window:cancel-close', requestId)
   },
   notifyWindowRevealed: (): void => {
     ipcRenderer.send('ui:window-revealed')

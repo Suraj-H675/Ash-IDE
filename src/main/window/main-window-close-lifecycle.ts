@@ -1,5 +1,6 @@
-import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
+import { ipcMain, Menu, Notification, type BrowserWindow, type WebFrameMain } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../shared/quit-teardown-deadline'
+import type { WindowCloseRequest } from '../../shared/window-close-request'
 import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
 import { resolveWindowCloseAction } from './window-close-decision'
@@ -24,8 +25,14 @@ export function installMainWindowCloseLifecycle(args: {
   // Renderer confirms save/process guards through window:confirm-close.
   let windowCloseConfirmed = false
   const confirmCloseChannel = 'window:confirm-close'
+  const cancelCloseChannel = 'window:cancel-close'
   const closeRequestReceivedChannel = 'window:close-request-received'
   let closeRequestSequence = 0
+  let pendingClose: {
+    request: WindowCloseRequest
+    frame: WebFrameMain | null
+    acknowledged: boolean
+  } | null = null
   let quitRendererAckRequestId: number | null = null
   let quitRendererAckTimer: ReturnType<typeof setTimeout> | null = null
   const clearQuitRendererAckTimer = (): void => {
@@ -44,6 +51,7 @@ export function installMainWindowCloseLifecycle(args: {
     quitRendererAckTimer = setTimeout(() => {
       quitRendererAckTimer = null
       quitRendererAckRequestId = null
+      pendingClose = null
       if (mainWindow.isDestroyed()) {
         return
       }
@@ -53,11 +61,94 @@ export function installMainWindowCloseLifecycle(args: {
     }, WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS)
     quitRendererAckTimer.unref?.()
   }
-  const onCloseRequestReceived = (event: Electron.IpcMainEvent, requestId: number): void => {
-    if (event.sender.id === rendererWebContentsId && requestId === quitRendererAckRequestId) {
-      clearQuitRendererAckTimer()
+  const onCloseRequestReceived = (
+    event: Electron.IpcMainEvent,
+    requestId: number,
+    receiptId = requestId
+  ): void => {
+    if (pendingClose && isCurrentCloseReply(event, requestId)) {
+      if (receiptId === requestId) {
+        pendingClose.acknowledged = true
+      }
+      if (receiptId === quitRendererAckRequestId) {
+        clearQuitRendererAckTimer()
+      }
     }
   }
+  const resumeAfterCloseVeto = (): void => {
+    state.resumeBoundsPersistence()
+    resumeDashboardPopoutBoundsPersistence()
+    opts?.onQuitAborted?.()
+  }
+
+  const abortPendingClose = (): void => {
+    pendingClose = null
+    clearQuitRendererAckTimer()
+    resumeAfterCloseVeto()
+  }
+
+  const requestRendererClose = (isQuitting: boolean, userQuit: boolean): void => {
+    if (pendingClose) {
+      if (isQuitting && !pendingClose.request.isQuitting) {
+        // Do not upgrade an existing Close dialog into consent to Quit the app.
+        resumeAfterCloseVeto()
+        return
+      }
+      if (isQuitting || userQuit) {
+        // Repeated Quit wants a liveness receipt, not a second Close dialog.
+        const { requestId } = pendingClose.request
+        if (quitRendererAckRequestId === null) {
+          armQuitRendererAckTimer(++closeRequestSequence)
+        }
+        if (quitRendererAckRequestId !== requestId) {
+          // Retry the original receipt if the observer missed it, without moving its deadline.
+          mainWindow.webContents.send('window:close-receipt-requested', {
+            requestId,
+            receiptId: quitRendererAckRequestId
+          })
+        }
+      }
+      // App's close observer might not have mounted on the first send. Retry the ID, not the dialog.
+      if (!pendingClose.acknowledged) {
+        mainWindow.webContents.send('window:close-requested', pendingClose.request)
+      }
+      return
+    }
+    const request: WindowCloseRequest = { isQuitting, requestId: ++closeRequestSequence }
+    pendingClose = {
+      request,
+      frame: mainWindow.webContents.mainFrame ?? null,
+      acknowledged: false
+    }
+    if (isQuitting || userQuit) {
+      armQuitRendererAckTimer(request.requestId)
+    }
+    // App owns this subscription even before a workspace exists.
+    mainWindow.webContents.send('window:close-requested', request)
+  }
+
+  function isCurrentCloseReply(event: Electron.IpcMainEvent, requestId: unknown): boolean {
+    const frame = pendingClose?.frame
+    return Boolean(
+      frame &&
+      requestId === pendingClose?.request.requestId &&
+      !mainWindow.isDestroyed() &&
+      event.sender.id === rendererWebContentsId &&
+      event.sender === mainWindow.webContents &&
+      event.senderFrame === frame &&
+      event.sender.mainFrame === frame &&
+      !frame.detached &&
+      !focus.isRendererProcessGone()
+    )
+  }
+
+  const retireDocumentClose = (): void => {
+    if (pendingClose) {
+      abortPendingClose()
+    }
+  }
+  // Committed top-level navigation excludes in-page changes. A replacement must ask again.
+  mainWindow.webContents.on('did-navigate', retireDocumentClose)
 
   // Windows tray minimization owns close when enabled; callers must skip their normal close path.
   const hideToTrayIfEnabled = (): boolean => {
@@ -109,37 +200,38 @@ export function installMainWindowCloseLifecycle(args: {
       if (closeAction === 'allow-confirmed') {
         windowCloseConfirmed = false
       }
+      pendingClose = null
+      clearQuitRendererAckTimer()
       // Freeze remembered bounds before teardown resize/move/unmaximize events can overwrite them.
       state.freezeBoundsOnQuit(closeAction === 'allow-confirmed')
       return
     }
     e.preventDefault()
-    const isQuitting = opts?.getIsQuitting?.() ?? false
-    const requestId = ++closeRequestSequence
     // User Quit on serve closes windows without quitting the host; still bound frozen-renderer acknowledgement.
-    if (isQuitting || userQuitClose) {
-      armQuitRendererAckTimer(requestId)
-    }
-    // The always-mounted App subscription can confirm even before a workspace exists (#5144).
-    mainWindow.webContents.send('window:close-requested', {
-      isQuitting,
-      requestId
-    })
+    requestRendererClose(opts?.getIsQuitting?.() ?? false, userQuitClose)
   })
   mainWindow.webContents.on('will-prevent-unload', () => {
-    // A veto cancels quit; resume bounds persistence for subsequent user resizing.
-    state.resumeBoundsPersistence()
-    resumeDashboardPopoutBoundsPersistence()
-    clearQuitRendererAckTimer()
-    opts?.onQuitAborted?.()
+    // While our Close is only a dialog, a separate Reload can hit beforeunload.
+    // No native Close has been accepted yet; keep the renderer's exact dialog request.
+    if (!pendingClose) {
+      abortPendingClose()
+    }
     mainWindow.webContents.send('window:unload-prevented')
   })
 
-  const onConfirmClose = (): void => {
+  const onConfirmClose = (event: Electron.IpcMainEvent, requestId: unknown): void => {
+    if (!isCurrentCloseReply(event, requestId)) {
+      return
+    }
+    pendingClose = null
     clearQuitRendererAckTimer()
     windowCloseConfirmed = true
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.close()
+    mainWindow.close()
+  }
+
+  const onCancelClose = (event: Electron.IpcMainEvent, requestId: unknown): void => {
+    if (isCurrentCloseReply(event, requestId)) {
+      abortPendingClose()
     }
   }
   const trafficLightChannel = 'ui:sync-traffic-lights'
@@ -176,7 +268,7 @@ export function installMainWindowCloseLifecycle(args: {
     if (hideToTrayIfEnabled()) {
       return
     }
-    mainWindow.webContents.send('window:close-requested', { isQuitting: false })
+    requestRendererClose(opts?.getIsQuitting?.() ?? false, false)
   }
   // Custom titlebar menu replaces Alt reveal of the hidden Windows/Linux menu.
   const popupMenuChannel = 'menu:popup'
@@ -195,9 +287,11 @@ export function installMainWindowCloseLifecycle(args: {
   ipcMain.handle(isMaximizedChannel, onIsMaximized)
 
   ipcMain.on(confirmCloseChannel, onConfirmClose)
+  ipcMain.on(cancelCloseChannel, onCancelClose)
   ipcMain.on(closeRequestReceivedChannel, onCloseRequestReceived)
 
   const dispose = (): void => {
+    pendingClose = null
     clearQuitRendererAckTimer()
     ipcMain.removeListener(trafficLightChannel, onSyncTrafficLights)
     ipcMain.removeListener(minimizeChannel, onMinimize)
@@ -206,6 +300,7 @@ export function installMainWindowCloseLifecycle(args: {
     ipcMain.removeListener(popupMenuChannel, onPopupMenu)
     ipcMain.removeHandler(isMaximizedChannel)
     ipcMain.removeListener(confirmCloseChannel, onConfirmClose)
+    ipcMain.removeListener(cancelCloseChannel, onCancelClose)
     ipcMain.removeListener(closeRequestReceivedChannel, onCloseRequestReceived)
   }
   return { dispose }

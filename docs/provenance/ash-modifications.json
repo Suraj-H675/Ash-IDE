@@ -2908,8 +2908,8 @@
     },
     {
       "path": "src/renderer/src/web/preload-api/web-ui-api.ts",
-      "sha256": "32ac42441325f3b9e33d8dc965ff659afacb957d6f65c5300205053655a58067",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "f4b6f03897d8940e299a4ee0a7a2497da545f46f923dd26ec43d66332a8a54f2",
+      "reason": "Ash: Represent desktop-only cancel as an intentional no-op in the web UI adapter."
     },
     {
       "path": "src/renderer/src/web/web-preload-api.ts",
@@ -5213,8 +5213,63 @@
     },
     {
       "path": "src/main/window/main-window-close-lifecycle.ts",
-      "sha256": "249dfa2f7269929c5441f9549cdc237e8a12c72feddbde7028ef085931f710f3",
-      "reason": "Ash: persist pending workbench bounds only on confirmed close and resume both windows when quit is vetoed."
+      "sha256": "0bb760305287481f08088a454abc1b0e0438973a57926affbb2dc523690de4a6",
+      "reason": "Ash: Own a single exact close request, accept only its live workbench reply and thaw quit paths on cancellation."
+    },
+    {
+      "path": "src/main/window/createMainWindow-close-confirmation.test.ts",
+      "sha256": "2f80b2fa420723e6368225225876ccb6ac1d0bddfbd4d0520c31c12df506ef74",
+      "reason": "Ash: Verify exact live-frame quit acknowledgments and confirmed teardown."
+    },
+    {
+      "path": "src/main/window/createMainWindow-tray-minimize-close.test.ts",
+      "sha256": "f441543d5be4fcb10db2b4a2afc575f7ae8c8f80df2aef89e08f764f85d41bb7",
+      "reason": "Ash: Expect the ordinary custom titlebar close to carry a request identity."
+    },
+    {
+      "path": "src/main/window/createMainWindow-user-quit-close.test.ts",
+      "sha256": "9d0dbaa186e57c2a75b9f666325d876f2479c566969e817ed84277aac253b885",
+      "reason": "Ash: Cover explicit cancel, request reuse, subsequent confirm, top-level replacement, and separation of Close from Quit."
+    },
+    {
+      "path": "src/preload/api/ui-bridge-clipboard-and-window-controls.ts",
+      "sha256": "0e024af881974ed7ce11202f5b37167326645542027718a0325db3d5f6b8cd2a",
+      "reason": "Ash: Carry the exact close request ID through preload acknowledgments and outcomes."
+    },
+    {
+      "path": "src/preload/api/ui-window-api.ts",
+      "sha256": "435bba114ecb67cb1d2290d5f6f30d098b45afdd9c63839090b702e1f3fe85a0",
+      "reason": "Ash: Preserve the typed identity for confirm/cancel through the UI bridge."
+    },
+    {
+      "path": "src/renderer/src/components/TerminalWorkspaceDialogs.tsx",
+      "sha256": "102558e6cb8bb10ed9a14883c71f6df1bda6720ff2f1366956c829f36130cc01",
+      "reason": "Ash: Send the user Cancel or dismiss outcome for the matching window close."
+    },
+    {
+      "path": "src/renderer/src/components/use-terminal-editor-close-dialog-actions.ts",
+      "sha256": "619ddd0c2ab6e07072f834194562ccd35468fa6390fde16254643363cad34b36",
+      "reason": "Ash: An ordinary editor-tab Cancel stays local; an enclosing window close sends its exact cancellation."
+    },
+    {
+      "path": "src/renderer/src/components/use-terminal-editor-close-foundation.ts",
+      "sha256": "cb2c0755589b2a409f897cc1042131856777234546a18570f2fef67ee877a8e9",
+      "reason": "Ash: Retain exact close intent through running-work assessment and report checkpoint refusal."
+    },
+    {
+      "path": "src/renderer/src/components/use-terminal-editor-close-queue.ts",
+      "sha256": "9f302d6479563ddaf736194d8f20ec22fac6440475efd86fad1acd396b863051",
+      "reason": "Ash: Use the same close request identity after dirty editor handling."
+    },
+    {
+      "path": "src/renderer/src/components/use-terminal-window-lifecycle.ts",
+      "sha256": "cdca6ea4db6e58bae8ecf83128611c99d2095c4e5b068d23d3f4ee03a189894d",
+      "reason": "Ash: Retain the original close request through asynchronous editor flushes and restart handling."
+    },
+    {
+      "path": "src/renderer/src/components/window-close-request-coordinator.ts",
+      "sha256": "a54148cca158db87abbe5713743d2e1d6b2baf4ddd0a5414f15bec715e19e9e3",
+      "reason": "Ash: Report App-level guard or checkpoint refusal for the exact main-owned request."
     }
   ]
 }

@@ -83,14 +83,7 @@ describe('createMainWindow', () => {
 
     createMainWindow(null, { getIsQuitting: () => true, onQuitAborted })
 
-    const preventDefault = vi.fn()
-    windowHandlers.close({ preventDefault } as never)
-    expect(preventDefault).toHaveBeenCalledTimes(1)
-    expect(webContents.send).toHaveBeenCalledWith('window:close-requested', {
-      isQuitting: true,
-      requestId: expect.any(Number)
-    })
-
+    // This is an actual native unload veto, with no pre-confirmation dialog outstanding.
     windowHandlers['will-prevent-unload']()
     expect(onQuitAborted).toHaveBeenCalledTimes(1)
     expect(webContents.send).toHaveBeenCalledWith('window:unload-prevented')
@@ -156,7 +149,9 @@ describe('createMainWindow', () => {
   it('does not notify the crash recorder when renderer teardown follows a confirmed window close', () => {
     const windowHandlers: Record<string, (...args: any[]) => void> = {}
     const ipcHandlers: Record<string, (...args: any[]) => void> = {}
+    const mainFrame = { detached: false }
     const webContents = {
+      mainFrame,
       on: vi.fn((event, handler) => {
         windowHandlers[event] = handler
       }),
@@ -198,7 +193,14 @@ describe('createMainWindow', () => {
 
     createMainWindow(null, { onRendererProcessGone })
 
-    ipcHandlers['window:confirm-close']?.()
+    windowHandlers.close({ preventDefault: vi.fn() } as never)
+    const request = vi
+      .mocked(webContents.send)
+      .mock.calls.find(([channel]) => channel === 'window:close-requested')?.[1]
+    ipcHandlers['window:confirm-close']?.(
+      { sender: webContents, senderFrame: mainFrame },
+      request.requestId
+    )
     windowHandlers['render-process-gone']?.(
       {} as never,
       {
@@ -476,8 +478,10 @@ describe('createMainWindow', () => {
       ipcHandlers[channel] = handler as (...args: any[]) => void
       return ipcMain
     })
+    const mainFrame = { detached: false }
     const webContents = {
       id: 42,
+      mainFrame,
       on: vi.fn((event, handler) => {
         windowHandlers[event] = handler
       }),
@@ -511,6 +515,13 @@ describe('createMainWindow', () => {
     createMainWindow(null, { getIsQuitting: () => true })
 
     windowHandlers.close({ preventDefault: vi.fn() } as never)
+    const firstRequest = vi
+      .mocked(webContents.send)
+      .mock.calls.find(([channel]) => channel === 'window:close-requested')?.[1]
+    ipcHandlers['window:cancel-close']?.(
+      { sender: webContents, senderFrame: mainFrame },
+      firstRequest.requestId
+    )
     windowHandlers.close({ preventDefault: vi.fn() } as never)
     const closeRequests = vi
       .mocked(webContents.send)
@@ -518,11 +529,15 @@ describe('createMainWindow', () => {
       .map(([, request]) => request as { requestId: number })
     expect(closeRequests).toHaveLength(2)
     const [staleRequest, currentRequest] = closeRequests
-    ipcHandlers['window:close-request-received']?.({ sender: { id: 99 } }, currentRequest.requestId)
-    ipcHandlers['window:close-request-received']?.({ sender: { id: 42 } }, staleRequest.requestId)
+    ipcHandlers['window:close-request-received']?.(
+      { sender: { id: 99 }, senderFrame: mainFrame },
+      currentRequest.requestId
+    )
+    const reply = { sender: webContents, senderFrame: mainFrame }
+    ipcHandlers['window:close-request-received']?.(reply, staleRequest.requestId)
     await vi.advanceTimersByTimeAsync(WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS - 1)
     expect(destroy).not.toHaveBeenCalled()
-    ipcHandlers['window:close-request-received']?.({ sender: { id: 42 } }, currentRequest.requestId)
+    ipcHandlers['window:close-request-received']?.(reply, currentRequest.requestId)
     await vi.advanceTimersByTimeAsync(1)
 
     expect(destroy).not.toHaveBeenCalled()

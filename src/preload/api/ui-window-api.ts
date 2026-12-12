@@ -1,6 +1,7 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../shared/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../shared/clipboard-text'
+import type { WindowCloseRequest } from '../../shared/window-close-request'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -67,7 +68,8 @@ export type UiWindowApi = {
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
-  onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
-  confirmWindowClose: () => void
+  onWindowCloseRequested: (callback: (request: WindowCloseRequest) => void) => () => void
+  confirmWindowClose: (requestId: number) => void
+  cancelWindowClose: (requestId: number) => void
   notifyWindowRevealed: () => void
 }

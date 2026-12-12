@@ -50,9 +50,9 @@ export function useTerminalWindowLifecycle(
   }, [])
 
   useEffect(() => {
-    setWindowCloseRequestHandler(({ isQuitting }) => {
+    setWindowCloseRequestHandler((request) => {
       if (isIntentionalAppRestartInProgress()) {
-        window.api.ui.confirmWindowClose()
+        window.api.ui.confirmWindowClose(request.requestId)
         return
       }
       if (windowCloseAfterDirtyRef.current) {
@@ -60,7 +60,7 @@ export function useTerminalWindowLifecycle(
       }
       const state = useAppStore.getState()
       // Claimed before the flush so repeat requests are ignored; a cancel clears it and voids this one.
-      const pendingClose = { isQuitting }
+      const pendingClose = request
       windowCloseAfterDirtyRef.current = pendingClose
       // Why: a custom editor frame may still hold debounced edits the dirty check must see.
       runAfterEditorFramesFlush(
@@ -79,7 +79,7 @@ export function useTerminalWindowLifecycle(
             return
           }
           windowCloseAfterDirtyRef.current = null
-          proceedToNativeWindowClose(isQuitting)
+          proceedToNativeWindowClose(request)
         }
       )
     })

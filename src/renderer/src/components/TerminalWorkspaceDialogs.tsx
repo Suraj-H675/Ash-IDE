@@ -17,13 +17,13 @@ export function TerminalWorkspaceDialogs({
   controller: TerminalController
 }): React.JSX.Element {
   const {
+    cancelNativeWindowClose,
     confirmNativeWindowClose,
     handleSaveDialogCancel,
     handleSaveDialogDiscard,
     handleSaveDialogSave,
     saveDialogFile,
     saveDialogFileId,
-    setWindowCloseDialogOpen,
     windowCloseDialogKind,
     windowCloseDialogOpen
   } = controller
@@ -73,7 +73,7 @@ export function TerminalWorkspaceDialogs({
         open={windowCloseDialogOpen}
         onOpenChange={(open) => {
           if (!open) {
-            setWindowCloseDialogOpen(false)
+            cancelNativeWindowClose()
           }
         }}
       >
@@ -95,12 +95,7 @@ export function TerminalWorkspaceDialogs({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setWindowCloseDialogOpen(false)}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={cancelNativeWindowClose}>
               {translate('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>
             <Button
@@ -108,10 +103,7 @@ export function TerminalWorkspaceDialogs({
               variant="destructive"
               size="sm"
               autoFocus
-              onClick={() => {
-                setWindowCloseDialogOpen(false)
-                confirmNativeWindowClose()
-              }}
+              onClick={confirmNativeWindowClose}
             >
               {translate('auto.components.Terminal.73768427cf', 'Close')}
             </Button>

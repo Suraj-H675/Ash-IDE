@@ -6,6 +6,7 @@ import { appendUniqueOpenFileIds } from './terminal/unsaved-close-queue'
 import { isPinnedActiveEditorTab } from './terminal-workspace-model'
 import { selectWorkspaceSurface } from '@/lib/workspace-surface-reveal'
 import type { TerminalEditorCloseFoundation } from './use-terminal-editor-close-foundation'
+import type { WindowCloseRequest } from '../../../shared/window-close-request'
 
 export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFoundation) {
   const {
@@ -95,7 +96,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
     const pendingWindowClose = windowCloseAfterDirtyRef.current
     if (pendingWindowClose) {
       windowCloseAfterDirtyRef.current = null
-      proceedToNativeWindowClose(pendingWindowClose.isQuitting)
+      proceedToNativeWindowClose(pendingWindowClose)
     }
   }, [
     getNextQueuedEditorClose,
@@ -107,7 +108,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
   ])
 
   const queueEditorCloseRequests = useCallback(
-    (fileIds: string[], pendingWindowClose?: { isQuitting: boolean }) => {
+    (fileIds: string[], pendingWindowClose?: WindowCloseRequest) => {
       if (pendingWindowClose) {
         windowCloseAfterDirtyRef.current = pendingWindowClose
       }
