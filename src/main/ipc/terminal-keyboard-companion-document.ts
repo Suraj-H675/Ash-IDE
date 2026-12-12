@@ -1,30 +1,25 @@
 import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
-import type {
-  TerminalCompanionEvent,
-  TerminalCompanionFrame
-} from '../../shared/terminal/replay/terminal-keyboard-companion'
+import type { TerminalCompanionFrame } from '../../shared/terminal/replay/terminal-keyboard-companion'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyKeyboardCompanion } from '../providers/pty-provider-contract'
 import { ptySizes } from './pty/delivery/visibility-state'
 import { observeAcceptedLocalPtyResize } from './pty/delivery/local-pty-resize-observer'
-import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import {
   dispatchDesktopHumanInput,
   takeDesktopCompanionLease,
   type DesktopCompanionLease
 } from './pty/ipc/desktop-human-input'
+import {
+  sameGrid,
+  trackCompanionStartupGrid,
+  type Grid
+} from './terminal-keyboard-companion-startup-grid'
+import { bindCompanionRenderer } from './terminal-keyboard-companion-renderer'
 
 const SAMPLE_DELAY_MS = 75
 const CONTROL_PAINT_TIMEOUT_MS = 2_000
 
-export type CompanionDocument = {
-  matches(event: IpcMainInvokeEvent): boolean
-  painted(id: number): void
-  take(): Promise<boolean>
-  release(): void
-  key(data: string, event: IpcMainInvokeEvent): Promise<boolean>
-  dispose(): void
-}
+export type CompanionDocument = NonNullable<ReturnType<typeof startCompanionDocument>>
 
 export function startCompanionDocument(
   runtime: OrcaRuntimeService,
@@ -34,29 +29,19 @@ export function startCompanionDocument(
   source: { ptyId: string; signal: AbortSignal },
   currentSource: () => boolean,
   grant: PtyKeyboardCompanion,
-  onDispose: () => void
-): CompanionDocument | null {
-  const lifetime = abortWhenRendererGone(contents)
-  const currentDocument = () =>
-    !lifetime.signal.aborted &&
-    !contents.isDestroyed() &&
-    !frame.detached &&
-    contents.mainFrame === frame &&
-    frame.url === url
-  const matches = (event: IpcMainInvokeEvent) =>
-    currentDocument() && event.sender === contents && event.senderFrame === frame
-  const send = (result: TerminalCompanionEvent) => {
-    if (currentDocument()) {
-      try {
-        frame.send('keyboardCompanion:update', result)
-      } catch {
-        dispose()
-      }
-    }
-  }
+  onDispose: () => void,
+  earlyResize?: Grid
+) {
+  const { lifetime, currentDocument, matches, send } = bindCompanionRenderer(
+    contents,
+    frame,
+    url,
+    () => dispose()
+  )
   const cleanups = [lifetime.dispose]
   let closed = false
   let lease: DesktopCompanionLease | null = null
+  const grid = trackCompanionStartupGrid(grant.firstFrame)
   let controlAttempt = 0
   let taking = false
   let requestInFlight = false
@@ -64,7 +49,7 @@ export function startCompanionDocument(
   let paintTimer: ReturnType<typeof setTimeout> | undefined
   let paintDeadline = Infinity
   let dirty = false
-  let awaiting: { id: number; frame: TerminalCompanionFrame } | undefined
+  let awaiting: { id: number; frame: TerminalCompanionFrame; refresh?: Grid } | undefined
   let rendered: TerminalCompanionFrame | undefined
   let nextId = 0
   let failedSamples = 0
@@ -113,10 +98,8 @@ export function startCompanionDocument(
     dispose()
     send({ type: 'control', state: 'unavailable' })
   }
-  const fixedGrid = (value: Pick<TerminalCompanionFrame, 'cols' | 'rows'>) =>
-    value.cols === grant.firstFrame.cols && value.rows === grant.firstFrame.rows
   const show = (value: TerminalCompanionFrame) => {
-    const pending = { id: ++nextId, frame: value }
+    const pending = { id: ++nextId, frame: value, refresh: grid.pending }
     awaiting = pending
     const authority = lease
     if (authority?.current()) {
@@ -131,23 +114,34 @@ export function startCompanionDocument(
     } else {
       authority?.release()
     }
-    send({ type: 'frame', ...pending })
+    send({ type: 'frame', id: pending.id, frame: value })
+  }
+  const beginGridRefresh = (size: Grid) => {
+    failedSamples = 0
+    controlAttempt++
+    if (grid.refresh(size)) {
+      send({ type: 'control', state: 'refreshing-grid' })
+    }
   }
   const sample = async () => {
     timer = undefined
     dirty = false
     requestInFlight = true
+    const requestedGrid = grid.pending
     const value = await grant.read()
     requestInFlight = false
     if (closed) {
       return
     }
-    if (!currentSource() || (value && !fixedGrid(value))) {
-      unavailable()
+    if (!currentSource() || (value && grid.fixed && !sameGrid(value, grid.size))) {
+      return unavailable()
+    }
+    if (requestedGrid !== grid.pending) {
+      invalidate()
       return
     }
-    if (!value) {
-      // A moved parser cursor may interrupt a sample. Bound retries without idle polling.
+    if (!value || (requestedGrid && !sameGrid(value, requestedGrid))) {
+      // The parser or daemon resize can lag. Bound retries; never paint the old grid as current.
       if (++failedSamples === 3) {
         unavailable()
       } else {
@@ -168,6 +162,9 @@ export function startCompanionDocument(
       dirty = true
       return
     }
+    if (!grid.pending && !sameGrid(value, grid.size)) {
+      beginGridRefresh(value)
+    }
     show(value)
   }
   const invalidate = (verifyOnly = false) => {
@@ -182,34 +179,45 @@ export function startCompanionDocument(
       invalidate(true)
     }
   }
-  const changedGrid = (size?: Pick<TerminalCompanionFrame, 'cols' | 'rows'>) => {
-    if (size && fixedGrid(size)) {
+  const changedGrid = (size?: Grid) => {
+    if (size && sameGrid(size, grid.pending ?? grid.size)) {
       return
     }
-    // B never negotiates resize or writes while a new grid is being sampled.
-    if (lease) {
+    if (size && grid.fixed) {
+      return unavailable()
+    }
+    if (size) {
+      beginGridRefresh(size)
+    } else if (lease) {
       release()
     }
     invalidate()
   }
-  const document: CompanionDocument = {
+  const document = {
     dispose,
     matches,
-    painted(id) {
+    painted(id: number) {
       if (awaiting?.id === id) {
         if (performance.now() >= paintDeadline) {
           lease?.release()
         }
         clearPaintTimeout()
-        rendered = awaiting.frame
+        const painted = awaiting
         awaiting = undefined
+        const result = grid.painted(painted.frame, painted.refresh)
+        if (result !== 'stale') {
+          rendered = painted.frame
+        }
+        if (result === 'refreshed') {
+          send({ type: 'control', state: 'viewing' })
+        }
         if (dirty) {
           invalidate()
         }
       }
     },
     async take() {
-      if (taking || lease || !ownsInput() || !rendered?.keyboard || awaiting) {
+      if (taking || lease || grid.pending || !ownsInput() || !rendered?.keyboard || awaiting) {
         return false
       }
       const painted = rendered
@@ -220,15 +228,16 @@ export function startCompanionDocument(
       const latest = await grant.read().finally(() => {
         taking = false
       })
+      if (!ownsInput() || attempt !== controlAttempt || lease || rendered !== painted || awaiting) {
+        return false
+      }
+      if (latest && !sameGrid(latest, grid.size)) {
+        changedGrid(latest)
+        return false
+      }
       if (
-        !ownsInput() ||
-        attempt !== controlAttempt ||
-        lease ||
-        rendered !== painted ||
-        awaiting ||
         !latest?.keyboard ||
         latest.sequence !== painted.sequence ||
-        !fixedGrid(latest) ||
         latest.keyboard.applicationCursor !== keyboard.applicationCursor ||
         latest.keyboard.applicationKeypad !== keyboard.applicationKeypad
       ) {
@@ -241,12 +250,13 @@ export function startCompanionDocument(
         onLeaseRelease
       )
       if (lease) {
+        grid.lock()
         send({ type: 'control', state: 'controlling' })
       }
       return !!lease
     },
     release,
-    async key(data, event) {
+    async key(data: string, event: IpcMainInvokeEvent) {
       const authority = lease
       const painted = rendered
       if (!authority?.current()) {
@@ -279,7 +289,8 @@ export function startCompanionDocument(
     () => source.signal.removeEventListener('abort', unavailable),
     grant.onEndpointLost(unavailable),
     runtime.registerPassiveTerminalMirror(source.ptyId, {
-      isCurrent: () => !closed && currentDocument() && currentSource() && !!rendered,
+      isCurrent: () =>
+        !closed && currentDocument() && currentSource() && !grid.pending && !!rendered,
       reportCursorPosition: grant.reportCursorPosition
     }),
     runtime.subscribeToTerminalData(source.ptyId, () => invalidate()),
@@ -287,6 +298,11 @@ export function startCompanionDocument(
     observeAcceptedLocalPtyResize(source.ptyId, () => changedGrid(ptySizes.get(source.ptyId))),
     runtime.subscribeToPtyExit(source.ptyId, unavailable)
   )
-  show(grant.firstFrame)
+  if (earlyResize) {
+    beginGridRefresh(earlyResize)
+    invalidate()
+  } else {
+    show(grant.firstFrame)
+  }
   return closed ? null : document
 }

@@ -25,11 +25,16 @@ if (api && screen && status && take && release) {
   let painting = false
   let supported = false
   let taking = false
+  let gridRefreshes = 0
   let note: string | undefined
   const renderControls = () => {
     take.disabled = !opened || painting || !supported || taking || state !== 'viewing'
     release.disabled = state !== 'controlling'
     terminal.options.disableStdin = state !== 'controlling' || painting || !supported
+    if (state === 'refreshing-grid') {
+      status.textContent = 'Viewing only. Waiting for the terminal grid to settle.'
+      return
+    }
     status.textContent =
       state === 'unavailable'
         ? 'The connection or grid changed. Close this companion and reopen it from the main terminal.'
@@ -71,12 +76,18 @@ if (api && screen && status && take && release) {
   const off = api.onUpdate((update) => {
     if (update.type === 'control') {
       state = update.state
+      if (state === 'refreshing-grid') {
+        gridRefreshes++
+        note = undefined
+      }
       renderControls()
       return
     }
     painting = true
-    if (!opened) {
+    if (terminal.cols !== update.frame.cols || terminal.rows !== update.frame.rows) {
       terminal.resize(update.frame.cols, update.frame.rows)
+    }
+    if (!opened) {
       screen.hidden = false
       terminal.open(screen)
       opened = true
@@ -95,6 +106,7 @@ if (api && screen && status && take && release) {
       return
     }
     taking = true
+    const attemptedGrid = gridRefreshes
     note = undefined
     renderControls()
     void api
@@ -102,7 +114,7 @@ if (api && screen && status && take && release) {
       .catch(() => false)
       .then((accepted) => {
         taking = false
-        if (!accepted) {
+        if (!accepted && state === 'viewing' && attemptedGrid === gridRefreshes) {
           note = 'Control is not available yet. Wait for the terminal or paste, then try again.'
         }
         renderControls()

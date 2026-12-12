@@ -10,6 +10,8 @@ import {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { getLocalPtyProvider, resolvePtyExecutionHost } from './pty/provider/registry'
 import { isValidPaneKey } from './pty/pane/key-state'
+import { observeAcceptedLocalPtyResize } from './pty/delivery/local-pty-resize-observer'
+import { ptySizes } from './pty/delivery/visibility-state'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import { isRegisteredWorkbenchMainFrameEvent } from './ui'
 /** One Linux keyboard companion. Its open authority and input document never follow focus or a pane. */
@@ -42,6 +44,12 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
       return false
     }
     const opener = abortWhenRendererGone(event.sender)
+    // The workbench can resize while the daemon grant is in flight or while the
+    // compositor maps the new window, before its document installs subscriptions.
+    let earlyResize: ReturnType<typeof ptySizes.get>
+    const stopWatchingEarlyResize = observeAcceptedLocalPtyResize(source.ptyId, () => {
+      earlyResize = ptySizes.get(source.ptyId)
+    })
     opening = true
     const grant = await provider
       .captureKeyboardCompanion(source.ptyId, source.incarnationId)
@@ -59,6 +67,7 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
       opener.signal.aborted ||
       !isRegisteredWorkbenchMainFrameEvent(event)
     ) {
+      stopWatchingEarlyResize()
       return false
     }
 
@@ -67,7 +76,7 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
     const url = dev
       ? new URL('terminal-keyboard-companion.html', `${dev.replace(/\/$/, '')}/`).href
       : pathToFileURL(path).href
-    const surface = new BrowserWindow({
+    const windowOptions: Electron.BrowserWindowConstructorOptions = {
       title: 'Ash IDE · Terminal keyboard companion',
       width: 820,
       height: 520,
@@ -82,7 +91,14 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
         webviewTag: false,
         devTools: false
       }
-    })
+    }
+    let surface: BrowserWindow
+    try {
+      surface = new BrowserWindow(windowOptions)
+    } catch (error) {
+      stopWatchingEarlyResize()
+      throw error
+    }
     active = surface
     const contents = surface.webContents
     surface.removeMenu()
@@ -104,6 +120,7 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
       active = undefined
     })
     // Retire even before the renderer starts. A deliberate Open must validate a fresh document.
+    surface.once('closed', stopWatchingEarlyResize)
     contents.once('render-process-gone', retire)
     surface.once('ready-to-show', () => surface.showInactive())
     pending = {
@@ -120,6 +137,8 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
           return false
         }
         pending = undefined
+        surface.off('closed', stopWatchingEarlyResize)
+        stopWatchingEarlyResize()
         document =
           startCompanionDocument(
             runtime,
@@ -131,7 +150,8 @@ export function registerTerminalKeyboardCompanionHandlers(runtime: OrcaRuntimeSe
             grant,
             () => {
               document = undefined
-            }
+            },
+            earlyResize
           ) ?? undefined
         return document !== undefined
       }

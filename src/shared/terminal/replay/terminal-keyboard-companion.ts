@@ -13,7 +13,12 @@ export type TerminalCompanionFrame = {
   keyboard: TerminalCompanionKeyboard | null
 }
 
-export type TerminalCompanionState = 'viewing' | 'controlling' | 'releasing' | 'unavailable'
+export type TerminalCompanionState =
+  | 'viewing'
+  | 'refreshing-grid'
+  | 'controlling'
+  | 'releasing'
+  | 'unavailable'
 
 /** Common host-local deadline. The wait for a receipt is intentionally longer. */
 export const COMPANION_KEY_MAX_AGE_MS = 1_500

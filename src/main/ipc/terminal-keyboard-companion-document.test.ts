@@ -1,11 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
-import { afterEach, expect, it, vi, type Mock } from 'vitest'
-import type {
-  TerminalCompanionEvent,
-  TerminalCompanionFrame
-} from '../../shared/terminal/replay/terminal-keyboard-companion'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { TerminalCompanionFrame } from '../../shared/terminal/replay/terminal-keyboard-companion'
 import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../shared/terminal/input/terminal-input'
 import {
   WRITE_ACCEPTED,
@@ -14,21 +11,31 @@ import {
 import type { TerminalPreviewConnectResult } from '../../shared/terminal/replay/terminal-preview'
 import type { DesktopInputEndpoint, IPtyProvider } from '../providers/pty-provider-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { ptySizes } from './pty/delivery/visibility-state'
+import { installPtyResizeVisibilityIpc } from './pty/ipc/resize-visibility'
 import { installPtyWriteIpcHandlers } from './pty/ipc/write'
 import { setPtyHostBindings, type PtyIpcSurface } from './pty/pty-host-bindings'
 import { ptyIncarnationById, ptyOwnership } from './pty/provider/ownership-state'
-import type { PtyRendererDelivery } from './pty/session'
+import { createPtyIpcSession, type PtyRendererDelivery } from './pty/session'
 import { registerTerminalPreviewHandlers } from './terminal-preview'
 import { startCompanionDocument } from './terminal-keyboard-companion-document'
 import { registerTerminalKeyboardCompanionHandlers } from './terminal-keyboard-companion'
 import { registerTerminalMirrorHandlers } from './terminal-mirror'
-
-type FakeCompanionWindow = EventEmitter & {
-  renderer: ReturnType<typeof contentsFor>
-  destroy: Mock<() => void>
-  isDestroyed(): boolean
-}
-
+import {
+  companionTestPtyId as id,
+  companionTestScreen as screen,
+  companionTestTiledScreen as tiled,
+  companionTestUrl as url,
+  contentsFor,
+  held,
+  noopUnsubscribe,
+  openCompanion,
+  primaryResize,
+  sentControls,
+  sentFrames,
+  showCompanionWithResize,
+  type FakeCompanionWindow
+} from './terminal-keyboard-companion-test-support'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: never[]) => unknown>(),
   events: new Map<string, (...args: never[]) => void>(),
@@ -67,6 +74,9 @@ vi.mock('electron', () => ({
     isDestroyed() {
       return this.#destroyed
     }
+    showInactive() {
+      this.emit('shown-inactive')
+    }
     removeMenu() {}
   }
 }))
@@ -74,6 +84,9 @@ vi.mock('./pty/provider/registry', () => ({
   tryGetProviderForPty: () => mocks.provider,
   getLocalPtyProvider: () => mocks.provider,
   resolvePtyExecutionHost: () => 'local'
+}))
+vi.mock('./pty/ipc/terminal-view-attributes-ipc', () => ({
+  installTerminalViewAttributesIpc: vi.fn()
 }))
 vi.mock('../window/dashboard-popout-window', () => ({
   isDashboardPopoutRenderer: (source: WebContents) => source.id === 2
@@ -83,54 +96,8 @@ vi.mock('./ui', () => ({
   isRegisteredWorkbenchMainFrameEvent: (event: unknown) => event === mocks.trusted
 }))
 
-const id = 'synthetic-companion-pty'
-const url = 'file:///synthetic-companion.html'
-const screen: TerminalCompanionFrame = {
-  cols: 80,
-  rows: 24,
-  data: '',
-  sequence: 0,
-  keyboard: { applicationCursor: true, applicationKeypad: true }
-}
-const noopUnsubscribe = () => () => {}
-
-function contentsFor(id: number) {
-  const send = vi.fn<(channel: string, payload: TerminalCompanionEvent) => void>()
-  const frame = { detached: false, url, send }
-  const sender = Object.assign(new EventEmitter(), {
-    id,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    send
-  }) as unknown as WebContents
-  const invokeEvent = {
-    sender,
-    senderFrame: frame,
-    frameId: 0,
-    processId: id
-  } as unknown as IpcMainInvokeEvent
-  return { frame, sender, invokeEvent, send }
-}
-
-function held<T>() {
-  let started!: () => void
-  let settle!: (value: T) => void
-  const began = new Promise<void>((resolve) => {
-    started = resolve
-  })
-  return {
-    began,
-    capture: () => {
-      started()
-      return new Promise<T>((resolve) => {
-        settle = resolve
-      })
-    },
-    settle: (value: T) => settle?.(value)
-  }
-}
-
 afterEach(() => {
+  ptySizes.delete(id)
   ptyOwnership.clear()
   ptyIncarnationById.clear()
   mocks.handlers.clear()
@@ -148,6 +115,7 @@ function setupDesktopInput() {
   const dashboard = contentsFor(2)
   const emitted: string[] = []
   const outputListeners = new Set<() => void>()
+  const ptyEvents = new Map<string, Parameters<PtyIpcSurface['on']>[1]>()
   let driver: 'desktop' | 'mobile' = 'desktop'
   const settle = vi.fn<(data: string) => WriteSettlement | Promise<WriteSettlement>>((data) => {
     emitted.push(data)
@@ -195,13 +163,13 @@ function setupDesktopInput() {
         mocks.handlers.set(name, fn)
       },
       on: (name, fn) => {
-        mocks.events.set(name, fn)
+        ptyEvents.set(name, fn)
       },
       removeHandler: (name) => {
         mocks.handlers.delete(name)
       },
       removeAllListeners: (name) => {
-        mocks.events.delete(name)
+        ptyEvents.delete(name)
       }
     } satisfies PtyIpcSurface
   })
@@ -223,6 +191,7 @@ function setupDesktopInput() {
     write,
     workbenchKey,
     invoke,
+    ptyEvents,
     output: () => {
       for (const notify of outputListeners) {
         notify()
@@ -368,57 +337,6 @@ it('keeps one actual Main input lane across explicit take, primary close, and a 
   }
 })
 
-function sentFrames(companion: ReturnType<typeof contentsFor>) {
-  return companion.send.mock.calls
-    .map(([, event]) => event)
-    .filter((event) => event.type === 'frame')
-}
-
-function sentControls(companion: ReturnType<typeof contentsFor>) {
-  return companion.send.mock.calls
-    .map(([, event]) => event)
-    .filter((event) => event.type === 'control')
-    .map((event) => event.state)
-}
-
-function openCompanion(fixture: ReturnType<typeof setupDesktopInput>, rendererId: number) {
-  const companion = contentsFor(rendererId)
-  const source = new AbortController()
-  const endpoints = new EventEmitter()
-  let connected = true
-  const read = vi.fn(async () => screen)
-  const doc = startCompanionDocument(
-    fixture.runtime,
-    companion.sender,
-    companion.frame as unknown as WebFrameMain,
-    url,
-    { ptyId: id, signal: source.signal },
-    () => connected,
-    {
-      firstFrame: screen,
-      isCurrent: () => connected,
-      read,
-      write: fixture.write,
-      reportCursorPosition: vi.fn(),
-      onEndpointLost: (listener) => {
-        endpoints.on('disconnect', listener)
-        return () => endpoints.off('disconnect', listener)
-      }
-    },
-    vi.fn()
-  )!
-  doc.painted(sentFrames(companion)[0].id)
-  return {
-    doc,
-    companion,
-    read,
-    loseEndpoint: () => {
-      connected = false
-      endpoints.emit('disconnect')
-    }
-  }
-}
-
 it('expires authority for one unpainted refresh, without dropping the painted frame or overtaking a held key', async () => {
   vi.useFakeTimers()
   const fixture = setupDesktopInput()
@@ -558,7 +476,7 @@ it('stops control at the original endpoint loss; a replacement cannot acquire un
 
 function setupCompanionWindows() {
   const fixture = setupDesktopInput()
-  const { primary, runtime, invoke, write } = fixture
+  const { primary, runtime, invoke, ptyEvents, write } = fixture
   mocks.trusted = primary.invokeEvent
   const pane = 'tab-a:4ac42075-c0ee-4bdc-9b2e-f50a99e98813'
   const lifetime = new AbortController()
@@ -572,12 +490,18 @@ function setupCompanionWindows() {
         }
       : null
   )
-  Object.assign(runtime, { captureLocalTerminalMirrorSource: captureSource })
+  Object.assign(runtime, {
+    captureLocalTerminalMirrorSource: captureSource,
+    isResizeSuppressed: () => false,
+    onExternalPtyResize: vi.fn()
+  })
   const disposeEndpoint = vi.fn()
+  const read = vi.fn<() => Promise<TerminalCompanionFrame | null>>(async () => screen)
+  const resize = vi.fn()
   const capture = vi.fn(async () => ({
     firstFrame: screen,
     isCurrent: () => !lifetime.signal.aborted,
-    read: async () => screen,
+    read,
     write,
     reportCursorPosition: vi.fn(),
     onEndpointLost: () => disposeEndpoint
@@ -585,10 +509,14 @@ function setupCompanionWindows() {
   const readMirror = vi.fn(async () => ({ attachmentId: 'same-pair-and-grant', screen }))
   Object.assign(mocks.provider!, {
     captureKeyboardCompanion: capture,
-    getAttachedLiveScreen: readMirror
+    getAttachedLiveScreen: readMirror,
+    resize
   })
   registerTerminalKeyboardCompanionHandlers(runtime)
   registerTerminalMirrorHandlers(runtime)
+  installPtyResizeVisibilityIpc(createPtyIpcSession({ runtime }))
+
+  const resizePrimary = primaryResize(ptyEvents, primary.invokeEvent)
 
   const open = (event = primary.invokeEvent, expected = id) =>
     invoke('keyboardCompanion:open', event, pane, expected)
@@ -609,6 +537,12 @@ function setupCompanionWindows() {
     ...fixture,
     lifetime,
     capture,
+    read,
+    resize,
+    resizePrimary,
+    resizeWhenShown(window: FakeCompanionWindow, frame: TerminalCompanionFrame) {
+      showCompanionWithResize(window, frame, resizePrimary)
+    },
     disposeEndpoint,
     open,
     openMirror: () => invoke('terminalMirror:open', primary.invokeEvent, pane, id),
@@ -620,6 +554,149 @@ function setupCompanionWindows() {
     paint
   }
 }
+
+it('settles the tiled grid on the original PTY before granting the first keyboard lease', async () => {
+  vi.useFakeTimers()
+  const f = setupCompanionWindows()
+  expect(await f.open()).toBe(true)
+  const companion = mocks.windows[0]
+  expect(f.start(companion)).toBe(true)
+  f.paint(companion)
+  const oldTake = held<TerminalCompanionFrame>()
+  f.read.mockImplementationOnce(oldTake.capture)
+  const taking = f.take(companion)
+  await oldTake.began
+  try {
+    f.resizeWhenShown(companion, tiled)
+    expect(f.resize).toHaveBeenCalledExactlyOnceWith(id, tiled.cols, tiled.rows)
+    oldTake.settle(screen)
+    expect(await taking).toBe(false)
+    // The resize IPC is fire-and-forget. An old daemon sample must not reopen the keyboard.
+    f.read.mockResolvedValueOnce(screen).mockResolvedValue(tiled)
+    await vi.advanceTimersByTimeAsync(75)
+    expect(sentFrames(companion.renderer)).toHaveLength(1)
+    expect(await f.take(companion)).toBe(false)
+    await vi.runAllTimersAsync()
+    expect(sentFrames(companion.renderer).at(-1)?.frame).toEqual(tiled)
+    f.send(companion, 'keyboardCompanion:painted', 1)
+    expect(await f.take(companion)).toBe(false)
+    expect(await f.key(companion, 'x')).toBe(false)
+    expect(f.emitted).toEqual([])
+    f.paint(companion)
+    expect(await f.take(companion)).toBe(true)
+    expect(await f.workbenchKey('refused')).toBe(false)
+    expect(await f.key(companion, 'c')).toBe(true)
+    f.send(companion, 'keyboardCompanion:releaseControl')
+    expect(await f.workbenchKey('main')).toBe(true)
+    expect(f.capture.mock.calls).toEqual([[id, 'same-physical-owner']])
+    expect(f.write).toHaveBeenCalledExactlyOnceWith(tiled, 'c')
+    expect(f.emitted).toEqual(['c', 'main'])
+    const retake = held<TerminalCompanionFrame>()
+    f.read.mockImplementationOnce(retake.capture)
+    const retaking = f.take(companion)
+    await retake.began
+    f.resizePrimary(60, 16)
+    retake.settle(tiled) // Daemon still has the formerly locked grid, but the second Take must fail.
+    expect(await retaking).toBe(false)
+    expect(sentControls(companion.renderer).at(-1)).toBe('unavailable')
+    expect(await f.take(companion)).toBe(false)
+  } finally {
+    oldTake.settle(screen)
+    companion.destroy()
+  }
+})
+
+it('fences an accepted resize while the initial daemon grant is still in flight', async () => {
+  vi.useFakeTimers()
+  const f = setupCompanionWindows()
+  const capture = f.capture.getMockImplementation()!
+  const gate = held<void>()
+  f.capture.mockImplementationOnce(async () => {
+    await gate.capture()
+    return capture()
+  })
+  const opening = f.open()
+  await gate.began
+  f.resizePrimary(tiled.cols, tiled.rows)
+  gate.settle(undefined)
+  expect(await opening).toBe(true)
+  const companion = mocks.windows[0]
+  try {
+    expect(f.start(companion)).toBe(true)
+    expect(sentFrames(companion.renderer)).toEqual([])
+    expect(await f.take(companion)).toBe(false)
+    f.read.mockResolvedValue(tiled)
+    await vi.runAllTimersAsync()
+    f.paint(companion)
+    expect(await f.take(companion)).toBe(true)
+    expect(f.capture).toHaveBeenCalledOnce()
+  } finally {
+    companion.destroy()
+  }
+})
+
+it.each(['before-start', 'before-first-paint'])(
+  'recovers when tiling resizes the main PTY (%s)',
+  async (phase) => {
+    vi.useFakeTimers()
+    const f = setupCompanionWindows()
+    expect(await f.open()).toBe(true)
+    const companion = mocks.windows[0]
+    try {
+      const started = phase === 'before-first-paint'
+      if (started) {
+        expect(f.start(companion)).toBe(true)
+      }
+      f.resizeWhenShown(companion, tiled)
+      f.read.mockResolvedValue(tiled)
+      if (started) {
+        f.paint(companion)
+      } else {
+        expect(f.start(companion)).toBe(true)
+      }
+      await vi.runAllTimersAsync()
+      expect(sentFrames(companion.renderer).at(-1)?.frame).toEqual(tiled)
+      expect(sentControls(companion.renderer)).not.toContain('unavailable')
+      expect(await f.take(companion)).toBe(false)
+      f.paint(companion)
+      expect(await f.take(companion)).toBe(true)
+    } finally {
+      companion.destroy()
+    }
+  }
+)
+
+it.each(['source-retired', 'attachment-rotated'])(
+  'fails closed while waiting for the tiled grid (%s)',
+  async (loss) => {
+    vi.useFakeTimers()
+    const f = setupCompanionWindows()
+    expect(await f.open()).toBe(true)
+    const companion = mocks.windows[0]
+    const sample = held<TerminalCompanionFrame | null>()
+    try {
+      f.resizeWhenShown(companion, tiled)
+      expect(f.start(companion)).toBe(true)
+      f.read.mockImplementationOnce(sample.capture).mockResolvedValue(null)
+      await vi.advanceTimersByTimeAsync(75)
+      expect(f.read).toHaveBeenCalledTimes(1)
+      if (loss === 'source-retired') {
+        f.lifetime.abort()
+      }
+      sample.settle(loss === 'source-retired' ? tiled : null)
+      await vi.runAllTimersAsync()
+      expect(sentFrames(companion.renderer)).toEqual([])
+      expect(sentControls(companion.renderer).at(-1)).toBe('unavailable')
+      expect(await f.take(companion)).toBe(false)
+      expect(await f.key(companion, 'x')).toBe(false)
+      expect(f.capture).toHaveBeenCalledOnce()
+      expect(f.emitted).toEqual([])
+    } finally {
+      sample.settle(null)
+      companion.destroy()
+    }
+  }
+)
 
 it('retires a keyboard companion that crashes before its renderer starts', async () => {
   const f = setupCompanionWindows()
