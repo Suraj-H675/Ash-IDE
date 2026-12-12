@@ -32,7 +32,7 @@ For keyboard control on Linux, choose **Open keyboard companion** from a support
 
 If a companion window crashes, reopen it from the original terminal’s menu. Closing a companion does not stop the terminal. A reopened keyboard companion starts in viewing mode; choose **Take control** again if you want to type.
 
-On Linux, when Ash restores a local single-pane tab saved at quit with no terminal ID, it keeps the agent in history instead of starting it automatically. Open **Agents** to review the session and choose **Resume** if available.
+On Linux, Ash checks the saved terminal before reconnecting a local single-pane agent tab after quit. If there's no terminal ID or the host can't confirm the terminal is running, Ash keeps the agent in history instead of starting it automatically. Open **Agents** to review the session and choose **Resume** if available.
 
 When a local worker starts in a folder already assigned to another supervised
 worker, Ash can warn in the start receipt after the task is delivered. The

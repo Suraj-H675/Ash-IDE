@@ -1,7 +1,9 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { useAppStore } from '@/store'
 import { showHistoryOnlyQuitPane } from '@/lib/pane-spawn-deferral-registry'
+import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { getEagerPtyBufferHandle } from '../pty-dispatcher'
 
@@ -12,7 +14,11 @@ import {
 } from './pty-connect-limits'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { startDeferredSessionReattachUnlessHiddenAgentResume } from './hidden-agent-resume-deferral'
+import {
+  probeRestoredTerminal,
+  startDeferredSessionReattachUnlessHiddenAgentResume
+} from './hidden-agent-resume-deferral'
+import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
@@ -22,9 +28,50 @@ function keepSavedHistory(session: ConnectPanePtySession): void {
   session.waitTeardowns.push(showHistoryOnlyQuitPane(session.cacheKey, session.pane.terminal))
 }
 
+/** A liveness result is a prerequisite for trying the existing reattach path,
+ * not proof of physical ownership. Never use a stale answer for a new pane. */
+function probeSavedAgent(session: ConnectPanePtySession, id: string | null): void {
+  if (!id || isRemoteRuntimePtyId(id)) {
+    keepSavedHistory(session)
+    return
+  }
+  const saved = useAppStore.getState().sleepingAgentSessionsByPaneKey[session.cacheKey]
+  probeRestoredTerminal(session, id, (live) => {
+    const state = useAppStore.getState()
+    const current = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    if (!current || session.transport.getPtyId() || !shouldGuardSavedAgentRestore(current, state)) {
+      return
+    }
+    const { worktreeId, tabId } = session.deps
+    const tab = state.tabsByWorktree[worktreeId]?.find((item) => item.id === tabId)
+    if (
+      !tab ||
+      (tab.generation ?? 0) !== session.tabGeneration ||
+      current.worktreeId !== worktreeId ||
+      current.paneKey !== session.cacheKey
+    ) {
+      return
+    }
+    const leafPtyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId]
+    // Heartbeats can replace a quit note while the same agent keeps running.
+    if (
+      live !== true ||
+      !saved ||
+      current.agent !== saved.agent ||
+      !agentProviderSessionsEqual(current.agent, current.providerSession, saved.providerSession) ||
+      (leafPtyId ?? tab.ptyId) !== id ||
+      (tab.ptyId && tab.ptyId !== id)
+    ) {
+      keepSavedHistory(session)
+      return
+    }
+    startDeferredSessionReattach(session, id)
+  })
+}
+
 export function runDeferredSessionReattachChoice(
   session: ConnectPanePtySession,
-  ifUnbound: 'history' | 'start' = 'start'
+  whenUnavailable: 'history' | 'start' = 'start'
 ): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId) {
@@ -85,7 +132,7 @@ export function runDeferredSessionReattachChoice(
   const sleptRemoteColdRestoreStartup = sleptRemoteRuntimeSessionId
     ? session.buildColdRestoreAgentResumeStartup()
     : null
-  if (sleptRemoteRuntimeSessionId) {
+  if (sleptRemoteRuntimeSessionId && whenUnavailable === 'start') {
     session.syncPanePtyLayoutBinding(null)
     session.deps.clearTabPtyId(session.deps.tabId, sleptRemoteRuntimeSessionId)
   }
@@ -123,6 +170,10 @@ export function runDeferredSessionReattachChoice(
     `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedRemoteLeafPtyId ?? detachedLivePtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
   )
 
+  if (whenUnavailable === 'history' && candidateReattachSessionId && !eagerLivePtyId) {
+    probeSavedAgent(session, deferredReattachSessionId)
+    return
+  }
   if (deferredReattachSessionId) {
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
@@ -151,6 +202,10 @@ export function runDeferredSessionReattachChoice(
       }
     } catch (err) {
       session.reportError(err instanceof Error ? err.message : String(err))
+      if (whenUnavailable === 'history') {
+        keepSavedHistory(session)
+        return
+      }
       session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
       session.startFreshSpawn()
     }
@@ -161,7 +216,7 @@ export function runDeferredSessionReattachChoice(
     const stale = pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration
     // A remounted pane may still join its own in-flight start. A stale or failed
     // start does not authorize a second process for a saved agent.
-    if (ifUnbound === 'history' && (!pendingSpawn || stale)) {
+    if (whenUnavailable === 'history' && (!pendingSpawn || stale)) {
       keepSavedHistory(session)
       return
     }
@@ -182,7 +237,7 @@ export function runDeferredSessionReattachChoice(
             return
           }
           if (!spawnedPtyId) {
-            if (ifUnbound === 'history') {
+            if (whenUnavailable === 'history') {
               keepSavedHistory(session)
               return
             }

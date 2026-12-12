@@ -4,7 +4,7 @@ import { isWorktreeRemovalFenceError } from '../../../../../shared/worktree/remo
 import { safeFit } from '@/lib/pane-manager/pane-tree-ops'
 import { getWindowParkVisible, subscribeWindowParkVisibility } from '@/lib/window-park-visibility'
 import { useAppStore } from '@/store'
-import { shouldKeepUnboundAgentInHistory } from '@/lib/sleeping-agent-pane-ownership'
+import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
 import { createCodexBackfillErrorDetector } from '../codex-backfill-error-detector'
 import { hasWorktreeSleepIntent, onWorktreeSleepIntentCleared } from '@/lib/worktree-sleep-intent'
 
@@ -139,7 +139,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     }
     const state = useAppStore.getState()
     const saved = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
-    const historyOnly =
+    const passiveRestore =
       saved &&
       saved.worktreeId === session.deps.worktreeId &&
       session.ownerContext.executionHostId === 'local' &&
@@ -149,14 +149,9 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       !session.paneStartup &&
       !session.pendingReplacedPtyId &&
       !session.legacyRelayBridgePtyId &&
-      !session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] &&
-      !(
-        session.deps.restoredLeafId &&
-        session.deps.restoredPtyIdByLeafId?.[session.deps.restoredLeafId]
-      ) &&
       !session.transport.getPtyId() &&
-      shouldKeepUnboundAgentInHistory(saved, state)
-    if (!historyOnly && defersToMainPaneStart(session, session.runDeferredConnect)) {
+      shouldGuardSavedAgentRestore(saved, state)
+    if (!passiveRestore && defersToMainPaneStart(session, session.runDeferredConnect)) {
       session.cancelScheduledConnectFrame()
       if (session.connectFallbackTimer !== null) {
         clearTimeout(session.connectFallbackTimer)
@@ -227,7 +222,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenRestoreState(session)
     bindParkRevealSnapshotVerdictActions(session)
     bindHandleReattachResult(session)
-    runDeferredSessionAttach(session, historyOnly ? 'history' : 'start')
+    runDeferredSessionAttach(session, passiveRestore ? 'history' : 'start')
   }
 
   // Why: Wayland/CI compositors can starve rAF while timers/CDP stay responsive; the terminal must still start its PTY once.

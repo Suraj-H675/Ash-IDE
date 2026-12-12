@@ -87,6 +87,27 @@ export function noteHiddenAgentResumePtyEnded(session: ConnectPanePtySession): v
   }
 }
 
+/** An IPC answer only belongs to the mount and stream that asked the question. */
+export function probeRestoredTerminal(
+  session: ConnectPanePtySession,
+  sessionId: string,
+  onResult: (live: boolean | null) => void
+): void {
+  const generation = session.transportStreamGeneration
+  void Promise.resolve()
+    .then(() => window.api.pty.hasPty(sessionId))
+    .catch(() => null)
+    .then((live) => {
+      if (
+        !session.disposed &&
+        generation === session.transportStreamGeneration &&
+        session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport
+      ) {
+        onResult(live)
+      }
+    })
+}
+
 /** Wait for reveal only when the host proves a hidden session gone; live and unverifiable sessions still reattach. */
 export function startDeferredSessionReattachUnlessHiddenAgentResume(
   session: ConnectPanePtySession,
@@ -104,26 +125,16 @@ export function startDeferredSessionReattachUnlessHiddenAgentResume(
     reattach()
     return
   }
-  const generation = session.transportStreamGeneration
-  void Promise.resolve(window.api.pty.hasPty(sessionId))
-    .catch(() => null)
-    .then((isLive) => {
-      if (
-        session.disposed ||
-        generation !== session.transportStreamGeneration ||
-        session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
-      ) {
-        return
-      }
-      // Why only false: a live or unverifiable session must attach, and only the host's "exited" may hold it.
-      const deferred =
-        isLive === false &&
-        deferHiddenAgentResume(session, session.buildColdRestoreAgentResumeStartup(), () => {
-          reattach()
-          return Promise.resolve(sessionId)
-        })
-      if (!deferred) {
+  probeRestoredTerminal(session, sessionId, (isLive) => {
+    // Why only false: a live or unverifiable session must attach, and only the host's "exited" may hold it.
+    const deferred =
+      isLive === false &&
+      deferHiddenAgentResume(session, session.buildColdRestoreAgentResumeStartup(), () => {
         reattach()
-      }
-    })
+        return Promise.resolve(sessionId)
+      })
+    if (!deferred) {
+      reattach()
+    }
+  })
 }

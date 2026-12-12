@@ -5,7 +5,7 @@ import { startDeferredSessionReattach } from './deferred-session-reattach-connec
 
 export function runDeferredSessionAttach(
   session: ConnectPanePtySession,
-  ifUnbound: 'history' | 'start'
+  whenUnavailable: 'history' | 'start'
 ): void {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): reattach the relay-era terminal it still runs.
   if (session.legacyRelayBridgePtyId && !session.pendingReplacedPtyId) {
@@ -16,5 +16,5 @@ export function runDeferredSessionAttach(
     connectUnservedSshPaneTarget(session, session.unservedSshTargetId)
     return
   }
-  runDeferredSessionReattachChoice(session, ifUnbound)
+  runDeferredSessionReattachChoice(session, whenUnavailable)
 }

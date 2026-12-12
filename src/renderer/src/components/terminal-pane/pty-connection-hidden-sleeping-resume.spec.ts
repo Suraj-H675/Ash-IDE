@@ -136,6 +136,23 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
     vi.mocked(window.api.pty.hasPty).mockResolvedValue(isLive)
   }
 
+  async function advertiseSavedTerminal(): Promise<void> {
+    const { useAppStore } = await import('@/store')
+    const { createWorkspaceTerminalReconnectActions } =
+      await import('@/store/terminals/workspace-terminal-reconnect')
+    Object.assign(mockStoreState, {
+      pendingReconnectWorktreeIds: ['wt-1'],
+      pendingReconnectTabByWorktree: { 'wt-1': ['tab-1'] },
+      pendingReconnectPtyIdByTabId: { 'tab-1': DEAD_SESSION_ID }
+    })
+    await createWorkspaceTerminalReconnectActions(
+      (patch) => Object.assign(mockStoreState, patch),
+      useAppStore.getState
+    ).reconnectPersistedTerminals()
+    expect(mockStoreState.ptyIdsByTabId?.['tab-1']).toEqual([DEAD_SESSION_ID])
+    expect(window.api.pty.hasPty).not.toHaveBeenCalled()
+  }
+
   function resumeCommands(transport: MockTransport): (string | undefined)[] {
     return transport.connect.mock.calls.map((call) => call[0]?.command)
   }
@@ -368,6 +385,157 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
         } else {
           expect(transport.connect).toHaveBeenCalledOnce()
           expect(resumeCommands(transport)).toEqual([undefined])
+        }
+      }
+    )
+
+    it.each(
+      [true, false].flatMap((advertised) =>
+        [true, false].flatMap((visible) =>
+          [false, null].map((live) => ({ advertised, visible, live }))
+        )
+      )
+    )(
+      'keeps a saved Linux terminal in history without a confirmed live target (advertised=$advertised, visible=$visible, live=$live)',
+      async ({ advertised, visible, live }) => {
+        await useLinuxPlatform()
+        seedSleepingPane(DEAD_SESSION_ID)
+        if (advertised) {
+          await advertiseSavedTerminal()
+        }
+        setHostLiveness(live)
+        const original = mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]
+        const prior = makePaneKey('prior-tab', LEAF_2)
+        mockStoreState.sleepingAgentSessionsByPaneKey[prior] = {
+          ...original!,
+          paneKey: prior,
+          tabId: 'prior-tab'
+        }
+        mockStoreState.pendingStartupByTabId = {}
+        mockStoreState.automaticAgentResumeClaimsByTabId = {}
+        const launcher = await import('@/lib/sleeping-agent-session-launch')
+        const { resumeSleepingAgentSessionsForWorktree } =
+          await import('@/lib/resume-sleeping-agent-session')
+        const start = vi.spyOn(launcher, 'launchSleepingAgentSession').mockReturnValue(true)
+        try {
+          expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(0)
+          expect(start).not.toHaveBeenCalled()
+        } finally {
+          start.mockRestore()
+        }
+        const pane = createPane(2)
+        const { transport, binding, isVisibleRef } = connectHiddenPane(
+          DEAD_SESSION_ID,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          visible,
+          pane
+        )
+        try {
+          await flushAsyncTicks(15)
+          isVisibleRef.current = true
+          binding.noteVisibilityResume()
+          await flushAsyncTicks(10)
+          expectNoWindowStart(transport, mockStoreState)
+          expect(transport.connect).not.toHaveBeenCalled()
+          expect(transport.attach).not.toHaveBeenCalled()
+          expect(window.api.pty.hasPty).toHaveBeenCalledExactlyOnceWith(DEAD_SESSION_ID)
+          expect(pane.terminal.options.disableStdin).toBe(true)
+          expect(transport.abandonPreconnectInput).toHaveBeenCalledOnce()
+          expect(mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(original)
+          expect(mockStoreState.tabsByWorktree['wt-1']![0]!.ptyId).toBe(DEAD_SESSION_ID)
+          expect(mockStoreState.sleepingAgentSessionsByPaneKey[prior]).toBeDefined()
+        } finally {
+          binding.dispose()
+        }
+      }
+    )
+
+    it('adopts an existing eager Linux terminal without issuing a launch or host probe', async () => {
+      await useLinuxPlatform()
+      seedSleepingPane(DEAD_SESSION_ID)
+      await advertiseSavedTerminal()
+      const { getEagerPtyBufferHandle } = await import('./pty-dispatcher')
+      vi.mocked(getEagerPtyBufferHandle).mockReturnValueOnce({ flush: () => '', dispose: () => {} })
+      const { transport, binding } = connectHiddenPane(
+        DEAD_SESSION_ID,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        await flushAsyncTicks(15)
+        expect(window.api.pty.hasPty).not.toHaveBeenCalled()
+        expect(transport.attach).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ existingPtyId: DEAD_SESSION_ID })
+        )
+        expect(transport.connect).not.toHaveBeenCalled()
+      } finally {
+        binding.dispose()
+      }
+    })
+
+    it.each([
+      'dispose',
+      'new record',
+      'new terminal',
+      'new generation',
+      'probe failure',
+      'heartbeat'
+    ] as const)(
+      'applies Linux restore liveness only to the same pane and provider session (%s)',
+      async (race) => {
+        await useLinuxPlatform()
+        seedSleepingPane(DEAD_SESSION_ID)
+        const probe = createDeferred<boolean | null>()
+        vi.mocked(window.api.pty.hasPty).mockReturnValueOnce(probe.promise)
+        const pane = createPane(2)
+        const { transport, binding } = connectHiddenPane(
+          DEAD_SESSION_ID,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          true,
+          pane
+        )
+        try {
+          await flushAsyncTicks(10)
+          expect(window.api.pty.hasPty).toHaveBeenCalledExactlyOnceWith(DEAD_SESSION_ID)
+          expect(transport.connect).not.toHaveBeenCalled()
+          if (race === 'dispose') {
+            binding.dispose()
+          } else if (race === 'new record') {
+            seedSleepingPane(DEAD_SESSION_ID, {
+              providerSession: { key: 'session_id', id: 'another-session' }
+            })
+          } else if (race === 'new terminal') {
+            mockStoreState.tabsByWorktree['wt-1']![0]!.ptyId = 'wt-1@@replacement'
+          } else if (race === 'new generation') {
+            mockStoreState.tabsByWorktree['wt-1']![0]!.generation = 1
+          } else if (race === 'heartbeat') {
+            const original = mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]!
+            mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY] = { ...original, updatedAt: 2 }
+          }
+          if (race === 'probe failure') {
+            probe.reject(new Error('host unavailable'))
+          } else {
+            probe.resolve(true)
+          }
+          await flushAsyncTicks(15)
+          if (race === 'heartbeat') {
+            expect(transport.connect).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({ sessionId: DEAD_SESSION_ID })
+            )
+            expect(pane.terminal.options.disableStdin).not.toBe(true)
+            return
+          }
+          expectNoWindowStart(transport, mockStoreState)
+          expect(transport.connect).not.toHaveBeenCalled()
+          expect(transport.attach).not.toHaveBeenCalled()
+          expect(mockStoreState.clearSleepingAgentSession).not.toHaveBeenCalled()
+          expect(pane.terminal.options.disableStdin === true).toBe(
+            race !== 'dispose' && race !== 'new generation'
+          )
+        } finally {
+          if (race !== 'dispose') {
+            binding.dispose()
+          }
         }
       }
     )

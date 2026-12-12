@@ -136,6 +136,39 @@ describe('a restored pane main starts (layout-owner build)', () => {
     await restoreTerminalTestGlobals()
   })
 
+  it.each(['starting', 'resuming', 'failed'] as const)(
+    "keeps main's %s state ahead of a Linux quit-note liveness check",
+    async (status) => {
+      vi.mocked(window.api.platform.get).mockReturnValue({
+        ...window.api.platform.get(),
+        platform: 'linux',
+        osRelease: '6'
+      })
+      const { resetRendererAppPlatformCacheForTests } = await import('@/lib/renderer-app-platform')
+      resetRendererAppPlatformCacheForTests()
+      mockStoreState.ptyIdsByTabId = { [TAB]: ['pty-old'] }
+      mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY] = {
+        paneKey: PANE_KEY,
+        tabId: TAB,
+        worktreeId: 'wt-1',
+        agent: 'codex',
+        providerSession: { key: 'session_id', id: 'saved-session' },
+        origin: 'quit',
+        state: 'working'
+      }
+      const { transport, connection } = await connectBound({ status })
+      try {
+        await flushAsyncTicks(15)
+        expect(window.api.pty.hasPty).not.toHaveBeenCalled()
+        expect(transport.connect).not.toHaveBeenCalled()
+        expect(transport.attach).not.toHaveBeenCalled()
+        expect(startPaneCommands()).toEqual([])
+      } finally {
+        connection.dispose()
+      }
+    }
+  )
+
   it("ptyId + sleeping doesn't attach; a later live bind does", async () => {
     const { transport } = await connectBound({ status: 'sleeping' })
 

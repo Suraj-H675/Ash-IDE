@@ -12,6 +12,7 @@ import type {
   TerminalTab
 } from '../../../shared/workspace-layout/terminal-tab-types'
 import { parseAppSshPtyId } from '../../../shared/ssh-pty-id'
+import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   parseLegacyNumericPaneKey,
   parsePaneKey
@@ -165,7 +166,7 @@ export function isStrandedWorkspaceSleepRecord(
   )
 }
 
-function isUnboundLocalAgentPane(
+function isPassiveLocalAgentPane(
   record: SleepingAgentSessionRecord,
   state: AppStoreState
 ): boolean {
@@ -182,6 +183,8 @@ function isUnboundLocalAgentPane(
   }
   const tab = state.tabsByWorktree[record.worktreeId]?.find((item) => item.id === pane.tabId)
   const layout = state.terminalLayoutsByTabId[pane.tabId]
+  const savedId = layout?.ptyIdsByLeafId?.[pane.leafId] ?? tab?.ptyId
+  const start = state.terminalPaneStartsByPaneKey?.[record.paneKey]?.status
   const unifiedTab = state.unifiedTabsByWorktree[record.worktreeId]?.find(
     (item) => item.contentType === 'terminal' && item.entityId === pane.tabId
   )
@@ -189,11 +192,15 @@ function isUnboundLocalAgentPane(
     tab &&
     layout?.root?.type === 'leaf' &&
     layout.root.leafId === pane.leafId &&
-    !tab.ptyId &&
-    !layout.ptyIdsByLeafId?.[pane.leafId] &&
-    !state.ptyIdsByTabId[pane.tabId]?.length &&
+    // reconnectPersistedTerminals advertises saved IDs in the live list
+    // before mount. A matching entry is still only a reconnect hint.
+    ![tab.ptyId, layout.ptyIdsByLeafId?.[pane.leafId]].some(
+      (id) => id && (isRemoteRuntimePtyId(id) || parseAppSshPtyId(id))
+    ) &&
+    !state.ptyIdsByTabId[pane.tabId]?.some((id) => id !== savedId) &&
     !state.pendingStartupByTabId?.[pane.tabId] &&
-    state.terminalPaneStartsByPaneKey?.[record.paneKey]?.status !== 'starting' &&
+    start !== 'starting' &&
+    !(ORCA_LAYOUT_OWNER_IS_MAIN && (start === 'resuming' || start === 'failed')) &&
     (!unifiedTab?.executionHostId || unifiedTab.executionHostId === 'local') &&
     sleepingRecordHasLocalWorkspace(record, state)
   )
@@ -203,7 +210,7 @@ function isUnboundLocalAgentPane(
  * the eligible quit notes once per sweep, not once per tab in the workspace. */
 export function getHistoryOnlyAgentClaims(state: AppStoreState) {
   const quitNotes = Object.values(state.sleepingAgentSessionsByPaneKey).filter(
-    (note) => note.origin === 'quit' && isUnboundLocalAgentPane(note, state)
+    (note) => note.origin === 'quit' && isPassiveLocalAgentPane(note, state)
   )
   return (record: SleepingAgentSessionRecord): boolean =>
     quitNotes.some(
@@ -217,13 +224,13 @@ export function getHistoryOnlyAgentClaims(state: AppStoreState) {
 }
 
 /** Passive pane mount runs independently of the activation sweep. */
-export function shouldKeepUnboundAgentInHistory(
+export function shouldGuardSavedAgentRestore(
   record: SleepingAgentSessionRecord,
   state: AppStoreState
 ): boolean {
   return (
     !isWorkspaceSleepRecord(record) &&
-    isUnboundLocalAgentPane(record, state) &&
+    isPassiveLocalAgentPane(record, state) &&
     (record.origin === 'quit' || getHistoryOnlyAgentClaims(state)(record))
   )
 }
@@ -253,7 +260,7 @@ export function recordPaneIsOwnedByPreservedPane(
     // Deferred panes own resume without PTYs; launching elsewhere would put two --resume writers on one transcript.
     if (
       isPaneSpawnDeferred(record.paneKey) ||
-      (record.origin === 'quit' && isUnboundLocalAgentPane(record, state))
+      (record.origin === 'quit' && isPassiveLocalAgentPane(record, state))
     ) {
       return true
     }
