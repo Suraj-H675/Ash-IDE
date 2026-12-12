@@ -156,6 +156,7 @@ function openSplitPane(
   updateMultiPaneState(args.getDragCallbacks())
   // Forward creation hints to inherit local cwd or adopt the runtime-spawned PTY in web splits.
   args.publishPaneCreated(newPane, {
+    ...(!args.opts?.leafId && !args.opts?.ptyId ? { newSplitLeaf: true } : {}),
     ...(cwd ? { cwd } : {}),
     ...(args.opts?.cwdPromise ? { cwdPromise: args.opts.cwdPromise } : {}),
     ...(args.opts?.ptyId ? { ptyId: args.opts.ptyId } : {}),

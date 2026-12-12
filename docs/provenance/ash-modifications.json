@@ -5023,8 +5023,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection-hidden-sleeping-resume.spec.ts",
-      "sha256": "b1dd7222fbbb430652275fc8ea102939c457b7ae917dcba2a0744c07606d9c3a",
-      "reason": "Ash RT-07: Register stale-probe and warm-adoption checks against restored Linux panes."
+      "sha256": "3fb32694298ac1ce980cb0d2ce40257776727da22978fc7b5135158f249a477a",
+      "reason": "Ash RT-07: Exercise fresh split reuse separately from restored and sleeping panes."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection-test-pane-fixtures.ts",
@@ -5038,13 +5038,13 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-choice.ts",
-      "sha256": "462e2050c05ec49573349196e3c1df922483e05c49d9c4c0e07da6dbc4da3a2a",
-      "reason": "Ash RT-07: Respect saved split leaf ownership in both directions before tab fallback or eager attach, and recheck identity after probing."
+      "sha256": "926245b92643ccb8182ea4a2f1e3860817a45346b0a05fe602f3d718632708d9",
+      "reason": "Ash RT-07: Share the history-only outcome between initial mount and delayed host status replay."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts",
-      "sha256": "b6f3b6dd0c53ed7cf708b4486f9bbef9db26b6d8e3f9839a379c74fd43d331e7",
-      "reason": "Ash RT-07: A quit note pointing to a previous worktree must not let the pane fall through to a fresh launch."
+      "sha256": "d6933cac7227e58fc6ba178ad75b271f98b83bff75aea75c03119cb4fc798d38",
+      "reason": "Ash RT-07: Consider numbered quit notes as well as stable pane records before waking a local agent."
     },
     {
       "path": "src/renderer/src/lib/pane-spawn-deferral-registry.ts",
@@ -5058,8 +5058,8 @@
     },
     {
       "path": "src/renderer/src/lib/sleeping-agent-pane-ownership.ts",
-      "sha256": "8b653a8a11ae354d0f35d288c6df527104bf927e38ef35c4076ec4b364544a37",
-      "reason": "Ash RT-07: Use the current owner to keep local saved split agents in history even when a sibling is live or a prior workspace is stale."
+      "sha256": "30102a1fd72e9c9ed58956692836f2b005de8cf184fc1fe5671bbdcdc24b9012",
+      "reason": "Ash RT-07: Keep numbered Linux quit records in history without suppressing a later explicit workspace wake."
     },
     {
       "path": "src/renderer/src/lib/sleeping-record-execution-host-scope.ts",
@@ -5148,8 +5148,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-connect.ts",
-      "sha256": "4787d96a8755bb1bbd1155f5e6a20b71c0419152d8e204508c32cc16c403976b",
-      "reason": "Ash RT-07: Keep saved agents in history after terminal loss instead of reissuing startup."
+      "sha256": "31138504884cb9ad5d117d69d2de623f25a027badb1dfb5481c9ca8a1e63450c",
+      "reason": "Ash RT-07: Check numbered quit claims again after host replay before attaching or launching."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-transport-types.ts",
@@ -5160,6 +5160,41 @@
       "path": "src/shared/pane-attach-only-view.ts",
       "sha256": "49229b73219562d2ee85e1bda897e1a0dd4ed644504a8e66e47842f8c3393e0a",
       "reason": "Ash RT-07: Allow a split view only with unique leaf and terminal ownership in the saved layout."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection-types.ts",
+      "sha256": "149600528d77c4955dd1406f089c62c3251e6205123c242a8ffe31bd66c2fe9e",
+      "reason": "Ash RT-07: Carry fresh split intent to saved-session lookup."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/cold-restore-resume-startup.ts",
+      "sha256": "df28ad4dcc4e690fb42eed01d766acd7840e34593a5afef10b734a3724cb5993",
+      "reason": "Ash RT-07: Withhold an automatic resume command when local agent status names a numbered quit transcript."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/sleeping-record-access.ts",
+      "sha256": "35cd4449de839c261984c5b00c999d1298504af9d4ae98d80ee03be3c4594c5f",
+      "reason": "Ash RT-07: Keep numbered sessions separate from advertised shells and preserve foreign-host notes during duplicate cleanup."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-frame-reconciliation.test.ts",
+      "sha256": "9a0ec33c8992666c43f34d1e71859813890d543450a68a61ccc7ee6cd01777ae",
+      "reason": "Ash RT-07: Distinguish freshly allocated splits from layout replay or adopting an existing terminal."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-pane-created.ts",
+      "sha256": "5fcd1e176a934655758d96a62231b7ce80d2a4d1619624c810f87077226e5a42",
+      "reason": "Ash RT-07: Preserve new split intent through a deferred inherited directory lookup."
+    },
+    {
+      "path": "src/renderer/src/lib/pane-manager/pane-manager-types.ts",
+      "sha256": "faf8be1f11a5d25e56da77dbfb2229eb959fd783b2ed33a1660792aa03389ebd",
+      "reason": "Ash RT-07: Keep fresh split identity in one-shot creation hints, not in persisted terminal state."
+    },
+    {
+      "path": "src/renderer/src/lib/pane-manager/pane-split-close.ts",
+      "sha256": "5707cf5fe0d41980ab6fa4e78621d856cfca6f46bd9ed375e89259930d52cea8",
+      "reason": "Ash RT-07: Mark newly allocated split leaves so a recycled pane number does not claim a new shell."
     }
   ]
 }

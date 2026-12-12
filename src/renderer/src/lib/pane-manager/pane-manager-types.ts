@@ -21,11 +21,13 @@ export type PaneSpawnHints = {
   cwd?: string
   cwdPromise?: Promise<string>
   ptyId?: string
+  /** The split allocated a new leaf, rather than replaying or adopting one. */
+  newSplitLeaf?: true
   /** Where the pane's leaf sits; main reads it only for a leaf it does not know yet. */
   placement?: TerminalPanePlacement
 }
 
-export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement'> & {
+export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement' | 'newSplitLeaf'> & {
   ratio?: number
   leafId?: string
 }

@@ -1,4 +1,9 @@
-import { NOT_REOPENED, reopenPaneAfterMissingReattach } from './cold-restore-resume-startup'
+import {
+  NOT_REOPENED,
+  keepSavedHistory,
+  statusHasNumberedQuitClaim,
+  reopenPaneAfterMissingReattach
+} from './cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from './startup-cwd-fallback-notice'
 import { armPaneOwnerRetry } from './pane-owner-recovery'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -41,6 +46,16 @@ function connectDeferredSessionReattach(
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
+  // Recheck after awaiting initial agent status and on automatic retries.
+  if (
+    !options.userAct &&
+    !options.afterMainStart &&
+    !options.savedView &&
+    statusHasNumberedQuitClaim(session)
+  ) {
+    keepSavedHistory(session)
+    return Promise.resolve(NOT_REOPENED)
+  }
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
   const mainStartAttach = options.afterMainStart || options.savedView ? {} : null
   session.mainStartAttach = mainStartAttach

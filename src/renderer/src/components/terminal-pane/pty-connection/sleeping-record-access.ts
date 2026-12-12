@@ -4,6 +4,12 @@ import { useAppStore } from '@/store/index'
 import type { PtyConnectResult } from '../pty-transport-types'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { findLegacyNumericSleepingRecord } from '../../../../../shared/sleeping-record-legacy-pane-key'
+import { parseLegacyNumericPaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
+import {
+  sleepingRecordHostAllowsSessionClaim,
+  sleepingRecordNamesAnotherExecutionHost
+} from '@/lib/sleeping-record-execution-host-scope'
 import { neutralTerminalTitle } from '../../../../../shared/workspace-layout/terminal-pane-title-reset'
 import {
   agentProviderSessionsEqual,
@@ -34,6 +40,20 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
       { tabId: session.deps.tabId, numericPaneId: String(session.pane.id) },
       (record) => record.worktreeId === session.deps.worktreeId
     )
+    if (legacy && shouldGuardSavedAgentRestore(legacy.record, state)) {
+      // A numbered quit note cannot override a terminal saved by leaf,
+      // or every other shell in a split. Nor may it supply their command.
+      const layout = state.terminalLayoutsByTabId?.[session.deps.tabId]
+      const leafPtyId = layout?.ptyIdsByLeafId?.[session.pane.leafId]
+      if (
+        session.deps.newSplitLeaf ||
+        (leafPtyId && state.ptyIdsByTabId[session.deps.tabId]?.includes(leafPtyId)) ||
+        (layout?.root?.type === 'split' &&
+          parseLegacyNumericPaneKey(legacy.paneKey)?.numericPaneId !== String(session.pane.id))
+      ) {
+        return null
+      }
+    }
     return legacy ? { paneKey: legacy.paneKey, record: legacy.record } : null
   }
   session.clearSleepingRecordProviderDuplicates = (
@@ -50,6 +70,8 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         paneKey !== keepPaneKey &&
         record.worktreeId === consumed.record.worktreeId &&
         record.agent === consumed.record.agent &&
+        !sleepingRecordNamesAnotherExecutionHost(record, state) &&
+        sleepingRecordHostAllowsSessionClaim(record, consumed.record, state) &&
         agentProviderSessionsEqual(
           record.agent,
           record.providerSession,

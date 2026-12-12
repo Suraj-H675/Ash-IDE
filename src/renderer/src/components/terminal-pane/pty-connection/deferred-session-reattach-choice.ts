@@ -2,7 +2,7 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { useAppStore } from '@/store'
-import { showHistoryOnlyQuitPane } from '@/lib/pane-spawn-deferral-registry'
+import { keepSavedHistory } from './cold-restore-resume-startup'
 import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
 import { ownsSavedAgentPty } from '../../../../../shared/pane-attach-only-view'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -22,12 +22,6 @@ import {
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
-
-function keepSavedHistory(session: ConnectPanePtySession): void {
-  // Do not erase existing screen contents or send queued input to a future terminal.
-  session.transport.abandonPreconnectInput?.()
-  session.waitTeardowns.push(showHistoryOnlyQuitPane(session.cacheKey, session.pane.terminal))
-}
 
 /** A liveness result is a prerequisite for trying the existing reattach path,
  * not proof of physical ownership. Never use a stale answer for a new pane. */

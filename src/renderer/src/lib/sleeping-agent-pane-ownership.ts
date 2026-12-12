@@ -170,7 +170,7 @@ function isPassiveLocalAgentPane(
   record: SleepingAgentSessionRecord,
   state: AppStoreState
 ): boolean {
-  const pane = parsePaneKey(record.paneKey)
+  const pane = parsePaneKey(record.paneKey) ?? parseLegacyNumericPaneKey(record.paneKey)
   if (
     getRendererAppPlatform() !== 'linux' ||
     !pane ||
@@ -180,6 +180,11 @@ function isPassiveLocalAgentPane(
     !normalizeAgentProviderSession(record.providerSession)
   ) {
     return false
+  }
+  if ('numericPaneId' in pane) {
+    // Old renderer pane numbers are reusable. They can reserve a quit
+    // transcript for history but never prove which terminal to reconnect.
+    return sleepingRecordHasLocalWorkspace(record, state)
   }
   // A moved tab can still have a quit note naming its old workspace. Use
   // the preserved tab for retention only; reattachment needs an exact match.
@@ -226,6 +231,13 @@ export function getHistoryOnlyAgentClaims(state: AppStoreState) {
       (note) =>
         note === record ||
         (note.agent === record.agent &&
+          // A later explicit sleep has its own recovery contract. A
+          // numbered quit note cannot veto that wake as a terminal owner.
+          !(
+            isWorkspaceSleepRecord(record) &&
+            note.capturedAt < record.capturedAt &&
+            parseLegacyNumericPaneKey(note.paneKey)
+          ) &&
           agentProviderSessionsEqual(record.agent, note.providerSession, record.providerSession) &&
           sleepingRecordHasLocalWorkspace(record, state) &&
           sleepingRecordHostAllowsSessionClaim(note, record, state))

@@ -5,6 +5,10 @@ import {
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 import { useAppStore } from '@/store/index'
+import { showHistoryOnlyQuitPane } from '@/lib/pane-spawn-deferral-registry'
+import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
+import { parseLegacyNumericPaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isWorkspaceSleepRecord } from '../../../../../shared/workspace-sleep'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
@@ -33,12 +37,57 @@ export const NOT_REOPENED: HeldPaneReopenOutcome = { reopened: false, agentResum
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
+export function keepSavedHistory(session: ConnectPanePtySession): void {
+  // Do not erase existing screen contents or send queued input to a future terminal.
+  session.transport.abandonPreconnectInput?.()
+  session.waitTeardowns.push(showHistoryOnlyQuitPane(session.cacheKey, session.pane.terminal))
+}
+
+/** The host may replay a conversation after pane selection. Compare the
+ * actual transcript, not an arbitrary numbered split or its startup hint. */
+export function statusHasNumberedQuitClaim(
+  session: ConnectPanePtySession,
+  snapshot?: AppState
+): boolean {
+  if (
+    session.ownerContext?.executionHostId !== 'local' ||
+    session.ownerContext.connectionId ||
+    session.runtimeEnvironmentId ||
+    session.unservedSshTargetId ||
+    session.paneStartup ||
+    session.pendingReplacedPtyId ||
+    session.legacyRelayBridgePtyId
+  ) {
+    return false
+  }
+  const state = snapshot ?? useAppStore.getState()
+  const status = state.agentStatusByPaneKey?.[session.cacheKey]
+  if (!status?.providerSession || status.connectionId || status.state === 'done') {
+    return false
+  }
+  const saved = session.getSleepingRecordForPane(state)?.record
+  if (saved && isWorkspaceSleepRecord(saved)) {
+    return false
+  }
+  return Object.values(state.sleepingAgentSessionsByPaneKey).some(
+    (note) =>
+      note.origin === 'quit' &&
+      note.agent === status.agentType &&
+      parseLegacyNumericPaneKey(note.paneKey) &&
+      agentProviderSessionsEqual(note.agent, note.providerSession, status.providerSession) &&
+      shouldGuardSavedAgentRestore(note, state)
+  )
+}
+
 /** The agent session a cold restore of this pane would resume; read-only, so pre-spawn checks can share it. */
 export function findColdRestoreResumeSource(session: ConnectPanePtySession, state: AppState) {
   const entry = state.agentStatusByPaneKey[session.cacheKey]
   const sleepingRecordEntry = session.getSleepingRecordForPane(state)
   const sleepingRecord = sleepingRecordEntry?.record
   const liveEntry = entry && entry.state !== 'done' ? entry : null
+  if (liveEntry && statusHasNumberedQuitClaim(session, state)) {
+    return null
+  }
   const agent = liveEntry ? liveEntry.agentType : sleepingRecord?.agent
   if (!agent || !isResumableTuiAgent(agent)) {
     return null

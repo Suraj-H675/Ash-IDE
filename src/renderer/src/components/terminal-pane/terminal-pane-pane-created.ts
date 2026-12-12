@@ -180,6 +180,8 @@ export function createTerminalPaneCreatedHandler(
     )
     const panePtyBinding = connectPanePty(pane, manager, {
       ...ptyDeps,
+      // An inherited-cwd lookup can carry a new split across a remount.
+      newSplitLeaf: Boolean(effectiveSpawnHints?.newSplitLeaf || claimedDeferredSplitHandoff),
       ...(onQueuedStartupSpawned ? { onQueuedStartupSpawned } : {}),
       ...(effectiveSpawnHints?.cwdPromise
         ? {

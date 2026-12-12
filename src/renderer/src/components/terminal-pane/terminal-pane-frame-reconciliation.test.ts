@@ -80,6 +80,20 @@ describe('reconcileMountedPanesToLayout', () => {
     vi.unstubAllGlobals()
   })
 
+  it('distinguishes a new local split from replay and PTY adoption', () => {
+    const source = manager.getPanes()[0]!
+    manager.splitPane(source.id, 'vertical', { cwd: '/project' })
+    manager.splitPane(source.id, 'vertical', { cwdPromise: Promise.resolve('/project') })
+    manager.splitPane(source.id, 'vertical', { leafId: C })
+    manager.splitPane(source.id, 'vertical', { ptyId: 'server-pty' })
+    expect(onPaneCreated.mock.calls.map(([, hints]) => hints?.newSplitLeaf)).toEqual([
+      true,
+      true,
+      undefined,
+      undefined
+    ])
+  })
+
   it('mounts a pane main is starting where main placed it, starting nothing of its own', () => {
     const layout = split('vertical', leaf(A), split('horizontal', leaf(B), leaf(C), 0.4), 0.3)
 

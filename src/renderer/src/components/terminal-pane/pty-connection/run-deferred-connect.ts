@@ -14,7 +14,10 @@ import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
-import { bindBuildColdRestoreAgentResumeStartup } from './cold-restore-resume-startup'
+import {
+  bindBuildColdRestoreAgentResumeStartup,
+  statusHasNumberedQuitClaim
+} from './cold-restore-resume-startup'
 
 import { bindForegroundOutputRefresh } from './foreground-output-refresh'
 import { bindRegisterPaneSerializer } from './pane-serializer-register'
@@ -138,9 +141,8 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       return
     }
     const state = useAppStore.getState()
-    const saved = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    const saved = session.getSleepingRecordForPane(state)?.record
     const passiveRestore =
-      saved &&
       session.ownerContext.executionHostId === 'local' &&
       !session.ownerContext.connectionId &&
       !session.unservedSshTargetId &&
@@ -149,7 +151,8 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       !session.pendingReplacedPtyId &&
       !session.legacyRelayBridgePtyId &&
       !session.transport.getPtyId() &&
-      shouldGuardSavedAgentRestore(saved, state)
+      ((saved && shouldGuardSavedAgentRestore(saved, state)) ||
+        statusHasNumberedQuitClaim(session, state))
     if (!passiveRestore && defersToMainPaneStart(session, session.runDeferredConnect)) {
       session.cancelScheduledConnectFrame()
       if (session.connectFallbackTimer !== null) {

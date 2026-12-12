@@ -93,7 +93,8 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
     restoredPtyId: string | null,
     agentTitleMocks: PtyConnectionAgentTitleMocks,
     initiallyVisible = false,
-    pane = createPane(2)
+    pane = createPane(2),
+    newSplitLeaf = false
   ): {
     transport: MockTransport
     binding: HiddenPaneBinding
@@ -105,6 +106,7 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
     const isVisibleRef = { current: initiallyVisible }
     const deps = buildPaneConnectionDeps(() => mockStoreState, {
       restoredLeafId: LEAF_2,
+      newSplitLeaf,
       restoredPtyIdByLeafId: restoredPtyId ? { [LEAF_2]: restoredPtyId } : {},
       isVisibleRef
     })

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { StoreState } from './pty-connection-test-store-state'
 import {
   createPane,
@@ -9,7 +10,10 @@ import {
   type MockPane,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import { expectNoWindowStart } from './pty-connection-test-main-pane-start-fixtures'
+import {
+  expectNoWindowStart,
+  expectWindowStartAskedMain
+} from './pty-connection-test-main-pane-start-fixtures'
 import type { PtyConnectionAgentTitleMocks } from './pty-connection-test-deps'
 import { flushAsyncTicks } from './pty-connection-test-async'
 
@@ -34,7 +38,8 @@ export function registerSavedAgentViewTests({
     id: string | null,
     mocks: PtyConnectionAgentTitleMocks,
     visible: boolean,
-    pane?: MockPane
+    pane?: MockPane,
+    newSplitLeaf?: boolean
   ) => {
     transport: MockTransport
     binding: { dispose: () => void; noteVisibilityResume: () => void }
@@ -61,6 +66,303 @@ export function registerSavedAgentViewTests({
     }
     return snapshot
   }
+
+  function seedNumberedQuit(key: string) {
+    const state = getState()
+    const note = { ...state.sleepingAgentSessionsByPaneKey[PANE_KEY]!, paneKey: key }
+    state.sleepingAgentSessionsByPaneKey = { [key]: note }
+    return note
+  }
+
+  it.each(['tab-1:2', 'tab-1:9'])(
+    'keeps a numbered Linux quit note through workspace activation (%s)',
+    async (key) => {
+      await useLinuxPlatform()
+      seedSplit(null, null)
+      const note = seedNumberedQuit(key)
+      const state = getState()
+      const launcher = await import('@/lib/sleeping-agent-session-launch')
+      const start = vi.spyOn(launcher, 'launchSleepingAgentSession').mockReturnValue(true)
+      const { resumeSleepingAgentSessionsForWorktree } =
+        await import('@/lib/resume-sleeping-agent-session')
+      try {
+        expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(0)
+        expect(start).not.toHaveBeenCalled()
+        expect(state.clearSleepingAgentSession).not.toHaveBeenCalled()
+        expect(state.sleepingAgentSessionsByPaneKey[key]).toBe(note)
+      } finally {
+        start.mockRestore()
+      }
+    }
+  )
+
+  it.each([
+    { key: 'tab-1:2', split: true, id: null },
+    { key: 'tab-1:9', split: false, id: null },
+    { key: 'tab-1:2', split: true, id: DEAD_SESSION_ID },
+    { key: 'tab-1:9', split: false, id: DEAD_SESSION_ID }
+  ])(
+    'does not treat a numbered Linux quit note as terminal ownership ($key, $id)',
+    async ({ key, split, id }) => {
+      await useLinuxPlatform()
+      if (split) {
+        seedSplit(id, sibling)
+      } else {
+        seedSleepingPane(id)
+      }
+      const note = seedNumberedQuit(key)
+      const { transport, binding } = connectHiddenPane(
+        id,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        await flushAsyncTicks(20)
+        expect(transport.connect).not.toHaveBeenCalled()
+        expect(transport.attach).not.toHaveBeenCalled()
+        expect(transport.abandonPreconnectInput).toHaveBeenCalledOnce()
+        expectNoWindowStart(transport, getState())
+        expect(getState().sleepingAgentSessionsByPaneKey[key]).toBe(note)
+      } finally {
+        binding.dispose()
+      }
+    }
+  )
+
+  it.each([false, true])(
+    'reserves a numbered Linux quit alias only on the same host (remote=$0)',
+    async (remote) => {
+      await useLinuxPlatform()
+      seedSleepingPane(null)
+      const state = getState()
+      const saved = seedNumberedQuit('tab-1:2')
+      const alias = {
+        ...saved,
+        connectionId: remote ? 'ssh-1' : null
+      }
+      state.sleepingAgentSessionsByPaneKey['tab-1:2'] = alias
+      const live = { ...saved, paneKey: PANE_KEY, origin: 'live' }
+      state.sleepingAgentSessionsByPaneKey[PANE_KEY] = live
+      const { transport, binding } = connectHiddenPane(
+        null,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        await flushAsyncTicks(20)
+        if (remote && ORCA_LAYOUT_OWNER_IS_MAIN) {
+          await expectWindowStartAskedMain(transport, PANE_KEY, state)
+        } else if (remote) {
+          expect(transport.connect.mock.calls[0]?.[0]?.command).toContain(
+            "'resume' 'codex-session-1'"
+          )
+        } else {
+          expect(transport.connect).not.toHaveBeenCalled()
+          expect(state.sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(live)
+        }
+        expect(state.sleepingAgentSessionsByPaneKey['tab-1:2']).toBe(alias)
+      } finally {
+        binding.dispose()
+      }
+    }
+  )
+
+  it.each([true, false])(
+    'does not claim a shell with its own stable terminal on a recycled numbered Linux quit slot (split=$0)',
+    async (split) => {
+      await useLinuxPlatform()
+      const shell = 'wt-1@@my-shell'
+      if (split) {
+        seedSplit(shell, sibling)
+      } else {
+        seedSleepingPane(shell)
+      }
+      const note = seedNumberedQuit('tab-1:2')
+      getState().ptyIdsByTabId!['tab-1']!.push(shell)
+      setHostLiveness(true)
+      const { transport, binding } = connectHiddenPane(
+        shell,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        await flushAsyncTicks(20)
+        expect(transport.connect).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ sessionId: shell })
+        )
+        expect(transport.connect.mock.calls[0]?.[0]?.command).toBeUndefined()
+        expect(transport.connect.mock.calls[0]?.[0]?.passiveRestore).toBeUndefined()
+        expect(getState().sleepingAgentSessionsByPaneKey['tab-1:2']).toBe(note)
+      } finally {
+        binding.dispose()
+      }
+    }
+  )
+
+  it('starts a fresh shell on a reused numbered Linux quit slot without consuming history', async () => {
+    await useLinuxPlatform()
+    seedSplit(null, sibling)
+    const note = seedNumberedQuit('tab-1:2')
+    const { transport, binding } = connectHiddenPane(
+      null,
+      await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+      true,
+      createPane(2),
+      true
+    )
+    try {
+      await flushAsyncTicks(20)
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        await expectWindowStartAskedMain(transport, PANE_KEY, getState())
+      } else {
+        expect(transport.connect).toHaveBeenCalledOnce()
+        const request = transport.connect.mock.calls[0]?.[0]
+        expect(request?.command).toBeUndefined()
+        expect(request?.sessionId).toBeFalsy()
+      }
+      expect(getState().sleepingAgentSessionsByPaneKey['tab-1:2']).toBe(note)
+      expect(getState().clearSleepingAgentSession).not.toHaveBeenCalled()
+    } finally {
+      binding.dispose()
+    }
+  })
+
+  it('does not launch a live status alias of a numbered Linux quit record in a different split slot', async () => {
+    await useLinuxPlatform()
+    seedSplit(DEAD_SESSION_ID, sibling)
+    const note = seedNumberedQuit('tab-1:1')
+    getState().ptyIdsByTabId!['tab-1']!.push(DEAD_SESSION_ID)
+    getState().agentStatusByPaneKey[PANE_KEY] = {
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { key: 'session_id', id: 'codex-session-1' }
+    }
+    const { transport, binding } = connectHiddenPane(
+      DEAD_SESSION_ID,
+      await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+      true
+    )
+    try {
+      await flushAsyncTicks(20)
+      expect(transport.connect).not.toHaveBeenCalled()
+      expect(transport.attach).not.toHaveBeenCalled()
+      expect(getState().sleepingAgentSessionsByPaneKey['tab-1:1']).toBe(note)
+    } finally {
+      binding.dispose()
+    }
+  })
+
+  it.each([false, true])(
+    'does not relaunch a numbered Linux quit conversation from status replay (late=$0)',
+    async (late) => {
+      await useLinuxPlatform()
+      seedSplit(DEAD_SESSION_ID, sibling)
+      const state = getState()
+      const key = late ? 'tab-1:2' : 'tab-1:1'
+      const note = seedNumberedQuit(key)
+      const status = {
+        agentType: 'codex',
+        state: 'working',
+        providerSession: { key: 'session_id', id: 'codex-session-1' }
+      }
+      if (!late) {
+        state.sleepingAgentSessionsByPaneKey['tab-1:3'] = {
+          ...note,
+          paneKey: 'tab-1:3',
+          providerSession: { key: 'session_id', id: 'other' }
+        }
+        state.agentStatusByPaneKey[PANE_KEY] = status
+      }
+      state.ptyIdsByTabId!['tab-1']!.push(DEAD_SESSION_ID)
+      const { registerAgentStatusStartupSnapshot } =
+        await import('@/hooks/ipc-events/agent-status-startup-snapshot')
+      const snapshot = registerAgentStatusStartupSnapshot()
+      if (!late) {
+        snapshot.settle()
+      }
+      const { transport, binding } = connectHiddenPane(
+        DEAD_SESSION_ID,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        if (late) {
+          await flushAsyncTicks(10)
+          expect(transport.connect).not.toHaveBeenCalled()
+          state.agentStatusByPaneKey[PANE_KEY] = status
+          snapshot.settle()
+        }
+        await flushAsyncTicks(20)
+        expect(transport.connect).not.toHaveBeenCalled()
+        expect(transport.attach).not.toHaveBeenCalled()
+        expect(transport.abandonPreconnectInput).toHaveBeenCalledOnce()
+        expect(state.sleepingAgentSessionsByPaneKey[key]).toBe(note)
+      } finally {
+        binding.dispose()
+        snapshot.dispose()
+      }
+    }
+  )
+
+  it('an old numbered Linux quit alias does not suppress a newer stranded workspace wake', async () => {
+    await useLinuxPlatform()
+    seedSplit(null, null)
+    const prior = seedNumberedQuit('tab-1:2')
+    const key = makePaneKey('closed-tab', LEAF_2)
+    const sleep = {
+      ...prior,
+      paneKey: key,
+      tabId: 'closed-tab',
+      origin: 'worktree-sleep',
+      updatedAt: 2,
+      capturedAt: 2
+    }
+    getState().sleepingAgentSessionsByPaneKey[key] = sleep
+    const launcher = await import('@/lib/sleeping-agent-session-launch')
+    const start = vi.spyOn(launcher, 'launchSleepingAgentSession').mockReturnValue(true)
+    const { resumeSleepingAgentSessionsForWorktree } =
+      await import('@/lib/resume-sleeping-agent-session')
+    try {
+      expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(1)
+      expect(start).toHaveBeenCalledExactlyOnceWith(sleep, undefined)
+      expect(getState().sleepingAgentSessionsByPaneKey['tab-1:2']).toBe(prior)
+    } finally {
+      start.mockRestore()
+    }
+  })
+
+  it.each([false, true])(
+    'keeps an independent shell in a split with another numbered Linux quit note (ambiguous=$0)',
+    async (ambiguous) => {
+      await useLinuxPlatform()
+      seedSplit(null, null)
+      const note = seedNumberedQuit('tab-1:1')
+      if (ambiguous) {
+        getState().sleepingAgentSessionsByPaneKey['tab-1:3'] = {
+          ...note,
+          paneKey: 'tab-1:3',
+          providerSession: { key: 'session_id', id: 'other' }
+        }
+      }
+      const { transport, binding } = connectHiddenPane(
+        null,
+        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+        true
+      )
+      try {
+        await flushAsyncTicks(20)
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          await expectWindowStartAskedMain(transport, PANE_KEY, getState())
+        } else {
+          expect(transport.connect).toHaveBeenCalledOnce()
+          expect(transport.connect.mock.calls[0]?.[0]?.command).toBeUndefined()
+        }
+        expect(getState().sleepingAgentSessionsByPaneKey['tab-1:1']).toBe(note)
+      } finally {
+        binding.dispose()
+      }
+    }
+  )
 
   it.each([
     { id: null, siblingId: null },
