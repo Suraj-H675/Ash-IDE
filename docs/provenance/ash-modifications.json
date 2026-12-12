@@ -5310,6 +5310,26 @@
       "path": "src/renderer/src/hooks/editor-external-watch-overflow.ts",
       "sha256": "7ece5b5abe2a3e7cfc216ec7805bfcc083ff38a50df7c51540eff26fc870c557",
       "reason": "Retire older conflict reads for affected dirty buffers when watch events have been lost or the watch resyncs."
+    },
+    {
+      "path": "src/cli/handlers/terminal-set-pane-title.test.ts",
+      "sha256": "ecaf5a7a173dc555cedca3d918708f28199fd5d969927db361ab08f2c623c5b3",
+      "reason": "Expect the real Ash IDE CLI usage in the pane title command test."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/terminal/terminal-query-methods.ts",
+      "sha256": "4d50ba00f19342251aaa67640abe3e74377927479288a5f3d2b95185c7efb4c9",
+      "reason": "Pass the RPC cancellation signal through to a pane title waiting for its exact window binding."
+    },
+    {
+      "path": "src/main/runtime/terminal/title/runtime-terminal-names.ts",
+      "sha256": "1f54ded6f5fcb27cfe844d88036d672242897fdba9df236aed93c82d89c161db",
+      "reason": "Wait briefly for the original local pane to bind after a successful launch without retargeting a replacement pane."
+    },
+    {
+      "path": "src/main/runtime/rpc/server/runtime-rpc-request-admission.ts",
+      "sha256": "37bb6804f0d66d1e11d216d0b7ddf2fd87f785a7b157fb5bb4a87a95fc5a7f55",
+      "reason": "Cancel a pending local pane-title write on CLI socket disconnect without adding long-poll behavior."
     }
   ]
 }
