@@ -76,17 +76,8 @@ function installBeforeQuitHandler(): void {
     }
     state.isQuitting = true
     flushUnsavedCloudSessions()
-    desktopConnectorCloud()?.fence()
-    state.unsubscribeAgentAwakeStatusChanges?.()
-    state.unsubscribeAgentAwakeStatusChanges = null
-    state.agentAwakeService?.dispose()
-    state.agentAwakeService = null
     // Beforeunload may veto; wait for ref locks now but uninstall only after committed quit. isQuitting already blocks new attempts.
     state.repoMaintenanceShutdown = awaitPackedRefsLockRelease()
-    // Delay PTY cleanup until scrollback capture; exit events otherwise unmount the renderer callbacks.
-    state.rateLimits?.stop()
-    // History GC is idempotent and rescheduled next launch; a vetoed quit costs only a deferred sweep.
-    cancelHistoryGc()
   })
 }
 
@@ -100,6 +91,16 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    // Window unload handlers can still veto before will-quit. Do not tear down
+    // runtime services during that earlier, reversible phase.
+    desktopConnectorCloud()?.fence()
+    state.unsubscribeAgentAwakeStatusChanges?.()
+    state.unsubscribeAgentAwakeStatusChanges = null
+    state.agentAwakeService?.dispose()
+    state.agentAwakeService = null
+    state.rateLimits?.stop()
+    cancelHistoryGc()
+
     // Include pane grids still inside their write burst in final save.
     const paneGridFlush = state.runtime?.flushPaneGrids() ?? null
     markHostShuttingDown()

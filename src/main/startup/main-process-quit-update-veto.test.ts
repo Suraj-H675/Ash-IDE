@@ -48,12 +48,14 @@ const dependencyExports: [string, string[]][] = [
   ['../persistence/loading-store/user-data-path', ['getCanonicalUserDataPath']]
 ]
 
-it('keeps startup services live when the updater has vetoed before-quit', async () => {
+it('keeps startup services live while either updater or renderer can still veto quit', async () => {
   vi.resetModules()
   const app = new EventEmitter()
   const unsubscribeAgentAwakeStatusChanges = vi.fn()
   const dispose = vi.fn()
   const stop = vi.fn()
+  const fence = vi.fn()
+  const cancelHistoryGc = vi.fn()
   const state = {
     isQuitting: false,
     unsubscribeAgentAwakeStatusChanges,
@@ -65,6 +67,10 @@ it('keeps startup services live when the updater has vetoed before-quit', async 
   for (const [moduleName, exports] of dependencyExports) {
     vi.doMock(moduleName, () => Object.fromEntries(exports.map((name) => [name, vi.fn()])))
   }
+  vi.doMock('./main-process-connector-startup', () => ({
+    desktopConnectorCloud: () => ({ fence })
+  }))
+  vi.doMock('../pty/history/terminal-history-gc', () => ({ cancelHistoryGc }))
   const exitListenersBefore = process.listeners('exit')
   const { installMainProcessQuitHandlers } = await import('./main-process-quit')
   installMainProcessQuitHandlers()
@@ -81,9 +87,13 @@ it('keeps startup services live when the updater has vetoed before-quit', async 
   app.emit('before-quit', { defaultPrevented: false })
 
   expect(state.isQuitting).toBe(true)
-  expect(unsubscribeAgentAwakeStatusChanges).toHaveBeenCalledOnce()
-  expect(dispose).toHaveBeenCalledOnce()
-  expect(stop).toHaveBeenCalledOnce()
+  expect(unsubscribeAgentAwakeStatusChanges).not.toHaveBeenCalled()
+  expect(dispose).not.toHaveBeenCalled()
+  expect(stop).not.toHaveBeenCalled()
+  expect(fence).not.toHaveBeenCalled()
+  expect(cancelHistoryGc).not.toHaveBeenCalled()
+  expect(state.agentAwakeService).toEqual({ dispose })
+  expect(state.unsubscribeAgentAwakeStatusChanges).toBe(unsubscribeAgentAwakeStatusChanges)
   for (const listener of process.listeners('exit')) {
     if (!exitListenersBefore.includes(listener)) {
       process.removeListener('exit', listener)
@@ -93,6 +103,7 @@ it('keeps startup services live when the updater has vetoed before-quit', async 
 
 afterEach(() => {
   vi.doUnmock('electron')
+  vi.doUnmock('./main-process-connector-startup')
   vi.doUnmock('./main-process-state')
   for (const [moduleName] of dependencyExports) {
     vi.doUnmock(moduleName)

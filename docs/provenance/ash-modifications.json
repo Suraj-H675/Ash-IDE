@@ -1388,18 +1388,18 @@
     },
     {
       "path": "src/main/startup/main-process-quit-pending-writer.test.ts",
-      "sha256": "ecf40f7f9c8aa511950f03b057699cfe3a5695487a91b3c39e75a0c321bd3565",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "243cf34e34f1d1af3bd445200eb5d4825e24e60cd05a5ca4041643f0ae8a8cfc",
+      "reason": "Ash: verify live services stop once after committed quit without changing final profile write ordering."
     },
     {
       "path": "src/main/startup/main-process-quit-update-veto.test.ts",
-      "sha256": "576266f2716cfcd7c87a7fab11c45882656345c9982bc0faff3429cf0cf9abc3",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "e6279dcf705d0acb6f71d1c274a130bc4dfbf7a4d1a8226c3b01e41708e13a34",
+      "reason": "Ash: verify no live service teardown while updater or renderer can still veto quit."
     },
     {
       "path": "src/main/startup/main-process-quit.ts",
-      "sha256": "c4f86e7a6822b341a0615e0bce758243145b9973f10eafba5e528a1a0808a460",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "6423830d58abef23c2c0918e785bb662320652052f6d25fdcbd19c16b779a624",
+      "reason": "Ash: keep live services available during the reversible quit phase, deferring one-shot teardown to committed will-quit."
     },
     {
       "path": "src/main/startup/main-process-ready-duplicate-pty-repair.test.ts",

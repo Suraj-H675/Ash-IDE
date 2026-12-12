@@ -8,6 +8,8 @@ const stopAgentHookServer = idle()
 const stopStructuredAgentSessionRuntime = settled()
 const beginSshShutdown = settled()
 const killAllPty = idle()
+const fenceDesktopConnector = idle()
+const cancelHistoryGc = idle()
 /** Final-save calls seen by the first microtask after the SSH shutdown began. */
 let flushesByNextMicrotask = -1
 
@@ -22,7 +24,9 @@ const dependencies: Record<string, Record<string, unknown>> = {
     shutdownDaemon: settled()
   },
   '../ipc/ssh/ssh-shutdown-drain': { beginSshShutdown },
-  './main-process-connector-startup': { desktopConnectorCloud: () => null },
+  './main-process-connector-startup': {
+    desktopConnectorCloud: () => ({ fence: fenceDesktopConnector })
+  },
   '../agent-hooks/server': { agentHookServer: { stop: stopAgentHookServer } },
   '../agent-hooks/wsl-hook-relay-manager': { wslHookRelayManager: { disposeAll: idle() } },
   '../agent-hooks/managed-agent-hook-controls': {
@@ -59,7 +63,7 @@ const dependencies: Record<string, Record<string, unknown>> = {
   '../updater': { isQuittingForUpdate: vi.fn(() => false) },
   '../updater-lifecycle-diagnostics': { recordUpdaterLifecycle: idle() },
   '../macos-permissions/macos-tcc-prompt-notice': { stopTccPromptNotice: idle() },
-  '../pty/history/terminal-history-gc': { cancelHistoryGc: idle() },
+  '../pty/history/terminal-history-gc': { cancelHistoryGc },
   './window-all-closed-quit-policy': { shouldQuitWhenAllWindowsClosed: vi.fn(() => false) },
   './configure-process': { isDevParentShutdownRequested: vi.fn(() => false) },
   '../persistence/loading-store/user-data-path': {
@@ -84,6 +88,8 @@ async function startQuit(
 ) {
   beginSshShutdown.mockClear()
   killAllPty.mockClear()
+  fenceDesktopConnector.mockClear()
+  cancelHistoryGc.mockClear()
   flushesByNextMicrotask = -1
   vi.resetModules()
   vi.useFakeTimers()
@@ -141,6 +147,26 @@ it('releases admission only after the final flush and freeze complete', async ()
   await vi.advanceTimersByTimeAsync(0)
   expect(store.freezeWritesAsync).toHaveBeenCalledOnce()
   expect(admission.release).toHaveBeenCalledOnce()
+  expect(app.quit).toHaveBeenCalledOnce()
+})
+
+it('stops live startup services once quit is committed, never twice', async () => {
+  const unsubscribeAgentAwakeStatusChanges = idle()
+  const dispose = idle()
+  const stop = idle()
+  const { app } = await startQuit(async () => {}, {
+    unsubscribeAgentAwakeStatusChanges,
+    agentAwakeService: { dispose },
+    rateLimits: { stop }
+  })
+  // A second will-quit while the final save is pending must join, not stop everything again.
+  app.emit('will-quit', { preventDefault: vi.fn() })
+  expect(fenceDesktopConnector).toHaveBeenCalledOnce()
+  expect(unsubscribeAgentAwakeStatusChanges).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(stop).toHaveBeenCalledOnce()
+  expect(cancelHistoryGc).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(0)
   expect(app.quit).toHaveBeenCalledOnce()
 })
 
