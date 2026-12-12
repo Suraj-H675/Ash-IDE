@@ -4,7 +4,7 @@ import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
-import type { SavedAgentView } from '../../../../shared/pane-attach-only-view'
+import { ownsSavedAgentPty, type SavedAgentView } from '../../../../shared/pane-attach-only-view'
 import {
   agentProviderSessionsEqual,
   isResumableTuiAgent,
@@ -49,10 +49,7 @@ async function restoreSavedAgent(deps: PtySpawnIpcDeps, request: SavedAgentView)
     const tab = session?.tabsByWorktree?.[worktreeId]?.find((item) => item.id === tabId)
     return (
       tab?.worktreeId === worktreeId &&
-      (!tab.ptyId || tab.ptyId === sessionId) &&
-      layout?.root?.type === 'leaf' &&
-      layout.root.leafId === leafId &&
-      layout.ptyIdsByLeafId?.[leafId] === sessionId &&
+      ownsSavedAgentPty(layout, tab.ptyId, leafId, sessionId) &&
       session?.terminalPtyIncarnationsByPaneKey?.[key] === incarnationId &&
       (saved?.origin === 'quit' || saved?.origin === 'live') &&
       !saved.connectionId &&

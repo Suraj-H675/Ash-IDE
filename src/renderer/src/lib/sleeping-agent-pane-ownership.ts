@@ -174,35 +174,44 @@ function isPassiveLocalAgentPane(
   if (
     getRendererAppPlatform() !== 'linux' ||
     !pane ||
-    (record.tabId && record.tabId !== pane.tabId) ||
+    (record.origin !== 'quit' && record.tabId && record.tabId !== pane.tabId) ||
     isWebTerminalSurfaceTabId(pane.tabId) ||
     !isResumableTuiAgent(record.agent) ||
     !normalizeAgentProviderSession(record.providerSession)
   ) {
     return false
   }
-  const tab = state.tabsByWorktree[record.worktreeId]?.find((item) => item.id === pane.tabId)
+  // A moved tab can still have a quit note naming its old workspace. Use
+  // the preserved tab for retention only; reattachment needs an exact match.
+  const owner = findPreservedTabOwner(state, record.worktreeId, pane.tabId)
+  if (!owner || (record.origin !== 'quit' && owner.worktreeId !== record.worktreeId)) {
+    return false
+  }
+  const { tab, worktreeId } = owner
   const layout = state.terminalLayoutsByTabId[pane.tabId]
-  const savedId = layout?.ptyIdsByLeafId?.[pane.leafId] ?? tab?.ptyId
+  const split = layout?.root?.type === 'split'
+  const leafPtyId = layout?.ptyIdsByLeafId?.[pane.leafId]
+  const savedId = leafPtyId ?? (split ? null : tab?.ptyId)
   const start = state.terminalPaneStartsByPaneKey?.[record.paneKey]?.status
-  const unifiedTab = state.unifiedTabsByWorktree[record.worktreeId]?.find(
+  const unifiedTab = state.unifiedTabsByWorktree[worktreeId]?.find(
     (item) => item.contentType === 'terminal' && item.entityId === pane.tabId
   )
   return Boolean(
-    tab &&
-    layout?.root?.type === 'leaf' &&
-    layout.root.leafId === pane.leafId &&
+    layoutContainsLeaf(layout?.root, pane.leafId) &&
     // reconnectPersistedTerminals advertises saved IDs in the live list
     // before mount. A matching entry is still only a reconnect hint.
-    ![tab.ptyId, layout.ptyIdsByLeafId?.[pane.leafId]].some(
+    ![split ? null : tab.ptyId, leafPtyId].some(
       (id) => id && (isRemoteRuntimePtyId(id) || parseAppSshPtyId(id))
     ) &&
-    !state.ptyIdsByTabId[pane.tabId]?.some((id) => id !== savedId) &&
-    !state.pendingStartupByTabId?.[pane.tabId] &&
+    // A split's other panes can already be running or have a pending startup.
+    // Only this pane's explicit start can authorize a new agent.
+    (split ||
+      (!state.ptyIdsByTabId[pane.tabId]?.some((id) => id !== savedId) &&
+        !state.pendingStartupByTabId?.[pane.tabId])) &&
     start !== 'starting' &&
     !(ORCA_LAYOUT_OWNER_IS_MAIN && (start === 'resuming' || start === 'failed')) &&
     (!unifiedTab?.executionHostId || unifiedTab.executionHostId === 'local') &&
-    sleepingRecordHasLocalWorkspace(record, state)
+    sleepingRecordHasLocalWorkspace({ ...record, worktreeId }, state)
   )
 }
 

@@ -4,6 +4,7 @@ import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { useAppStore } from '@/store'
 import { showHistoryOnlyQuitPane } from '@/lib/pane-spawn-deferral-registry'
 import { shouldGuardSavedAgentRestore } from '@/lib/sleeping-agent-pane-ownership'
+import { ownsSavedAgentPty } from '../../../../../shared/pane-attach-only-view'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { getEagerPtyBufferHandle } from '../pty-dispatcher'
 
@@ -44,23 +45,20 @@ function probeSavedAgent(session: ConnectPanePtySession, id: string | null): voi
     }
     const { worktreeId, tabId } = session.deps
     const tab = state.tabsByWorktree[worktreeId]?.find((item) => item.id === tabId)
-    if (
-      !tab ||
-      (tab.generation ?? 0) !== session.tabGeneration ||
-      current.worktreeId !== worktreeId ||
-      current.paneKey !== session.cacheKey
-    ) {
+    if (!tab || (tab.generation ?? 0) !== session.tabGeneration) {
       return
     }
-    const leafPtyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId]
+    const layout = state.terminalLayoutsByTabId[tabId]
     // Heartbeats can replace a quit note while the same agent keeps running.
     if (
       live !== true ||
       !saved ||
+      current.worktreeId !== worktreeId ||
+      (current.tabId && current.tabId !== tabId) ||
+      current.paneKey !== session.cacheKey ||
       current.agent !== saved.agent ||
       !agentProviderSessionsEqual(current.agent, current.providerSession, saved.providerSession) ||
-      (leafPtyId ?? tab.ptyId) !== id ||
-      (tab.ptyId && tab.ptyId !== id)
+      !ownsSavedAgentPty(layout, tab.ptyId, session.pane.leafId, id)
     ) {
       keepSavedHistory(session)
       return
@@ -92,14 +90,45 @@ export function runDeferredSessionReattachChoice(
   const existingPtyId = storeSnapshot.tabsByWorktree[session.deps.worktreeId]?.find(
     (t) => t.id === session.deps.tabId
   )?.ptyId
+  const layout = storeSnapshot.terminalLayoutsByTabId?.[session.deps.tabId]
+  // Resolve the saved leaf before considering a tab fallback, pending launch
+  // or eager buffer. Any of those could belong to a sibling.
+  if (whenUnavailable === 'history') {
+    const note = storeSnapshot.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    if (
+      !layout?.root ||
+      note?.worktreeId !== session.deps.worktreeId ||
+      (note.tabId && note.tabId !== session.deps.tabId) ||
+      note.paneKey !== session.cacheKey
+    ) {
+      keepSavedHistory(session)
+      return
+    }
+    if (layout.root.type === 'split') {
+      const exactTarget =
+        restoredPtyId &&
+        session.deps.restoredLeafId === session.pane.leafId &&
+        isSessionOwnedByWorktree(restoredPtyId, session.deps.worktreeId) &&
+        ownsSavedAgentPty(layout, existingPtyId, session.pane.leafId, restoredPtyId)
+      probeSavedAgent(session, exactTarget ? restoredPtyId : null)
+      return
+    }
+  }
   // Why: the host owns a mirrored tab's agent liveness and answers it at connect; a client note must not divert its start.
   const resumesFromSleepingNote =
     !isWebTerminalSurfaceTabId(session.deps.tabId) &&
     Boolean(session.getSleepingRecordForPane(storeSnapshot))
 
-  // Why: the tab-level fallback must not steal a PTY a setup sibling already published while the main pane waited for split geometry.
+  // A sibling can own this PTY before its transport mounts. Neither the
+  // tab fallback nor a stale mount-time hint outranks the current layout.
+  const belongsToSibling = (id: string) =>
+    layout?.root?.type === 'split' &&
+    Object.entries(layout.ptyIdsByLeafId ?? {}).some(
+      ([leaf, owner]) => leaf !== session.pane.leafId && owner === id
+    )
   const tabFallbackPtyId =
     existingPtyId &&
+    !belongsToSibling(existingPtyId) &&
     !Array.from(session.deps.paneTransportsRef.current.entries()).some(
       ([candidatePaneId, candidateTransport]) =>
         candidatePaneId !== session.pane.id && candidateTransport.getPtyId() === existingPtyId
@@ -107,7 +136,7 @@ export function runDeferredSessionReattachChoice(
       ? existingPtyId
       : null
 
-  const restoredSessionId = restoredPtyId ?? null
+  const restoredSessionId = restoredPtyId && !belongsToSibling(restoredPtyId) ? restoredPtyId : null
   const sleptRemoteRuntimeSessionId =
     restoredSessionId && isRemoteRuntimePtyId(restoredSessionId) && resumesFromSleepingNote
       ? restoredSessionId

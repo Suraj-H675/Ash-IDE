@@ -141,7 +141,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     const saved = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
     const passiveRestore =
       saved &&
-      saved.worktreeId === session.deps.worktreeId &&
       session.ownerContext.executionHostId === 'local' &&
       !session.ownerContext.connectionId &&
       !session.unservedSshTargetId &&

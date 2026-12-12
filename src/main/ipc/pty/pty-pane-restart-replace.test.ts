@@ -128,6 +128,48 @@ describe('pty:spawn replacing a pane owner', () => {
     expect(shutdown).not.toHaveBeenCalled()
   })
 
+  it.each(['separate', 'same pty', 'same leaf', 'unknown tab owner'] as const)(
+    'checks exact persisted split ownership before passive reconnect (%s)',
+    async (ownership) => {
+      const { restore, providerSpawn, store, shutdown } = passiveHarness()
+      const session = store.getWorkspaceSession()
+      const layout = session.terminalLayoutsByTabId[tabId]
+      const siblingLeaf = '34343434-3434-4434-8434-343434343434'
+      const siblingPty = ownership === 'same pty' ? 'pty-old' : 'pty-sibling'
+      Object.assign(layout, {
+        root: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', leafId: ownership === 'same leaf' ? leafId : siblingLeaf },
+          second: layout.root
+        }
+      })
+      layout.ptyIdsByLeafId[siblingLeaf] = siblingPty
+      session.tabsByWorktree[worktreeId][0].ptyId =
+        ownership === 'unknown tab owner' ? 'pty-other' : siblingPty
+      if (ownership === 'separate') {
+        await expect(restore()).resolves.toMatchObject({ id: 'pty-old', isReattach: true })
+        expect(providerSpawn).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            attachOnly: true,
+            passiveRestore: true,
+            sessionId: 'pty-old',
+            expectedIncarnationId: 'inc-old'
+          })
+        )
+        expect(store.getWorkspaceSession().terminalLayoutsByTabId[tabId].ptyIdsByLeafId).toEqual({
+          [leafId]: 'pty-old',
+          [siblingLeaf]: 'pty-sibling'
+        })
+        expect(store.getWorkspaceSession().tabsByWorktree[worktreeId][0].ptyId).toBe('pty-sibling')
+      } else {
+        await expect(restore()).rejects.toThrow('terminal_pane_owner_changed')
+        expect(providerSpawn).not.toHaveBeenCalled()
+      }
+      expect(shutdown).not.toHaveBeenCalled()
+    }
+  )
+
   it('never starts a replacement or removes the saved binding if the terminal vanished after the probe', async () => {
     const { restore, providerSpawn, store, shutdown } = passiveHarness(true)
     await expect(restore()).rejects.toThrow('terminal_pane_not_live')

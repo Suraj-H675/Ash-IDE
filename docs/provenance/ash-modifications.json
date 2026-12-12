@@ -5038,13 +5038,13 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-choice.ts",
-      "sha256": "cdaf6c4a209ce36b5fcb887e8c011b8184479f8bd4b207da6896cc0312f5f3d9",
-      "reason": "Ash RT-07: Carry the exact saved session identity beyond the host probe."
+      "sha256": "462e2050c05ec49573349196e3c1df922483e05c49d9c4c0e07da6dbc4da3a2a",
+      "reason": "Ash RT-07: Respect saved split leaf ownership in both directions before tab fallback or eager attach, and recheck identity after probing."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts",
-      "sha256": "d8ccfa08cf39b1e7667099e0ce3da40aa23f951b272cfb4417f82e29b4eb454a",
-      "reason": "Ash RT-07: Separate saved local quit records from explicit and remote launches."
+      "sha256": "b6f3b6dd0c53ed7cf708b4486f9bbef9db26b6d8e3f9839a379c74fd43d331e7",
+      "reason": "Ash RT-07: A quit note pointing to a previous worktree must not let the pane fall through to a fresh launch."
     },
     {
       "path": "src/renderer/src/lib/pane-spawn-deferral-registry.ts",
@@ -5058,8 +5058,8 @@
     },
     {
       "path": "src/renderer/src/lib/sleeping-agent-pane-ownership.ts",
-      "sha256": "a74b1f015657c01a70303ae5bb6171232efa01ddc7b583e0f0dbfa8f5a0b12cf",
-      "reason": "Ash RT-07: Protect single-pane Linux quit records from duplicate activation, including saved IDs."
+      "sha256": "8b653a8a11ae354d0f35d288c6df527104bf927e38ef35c4076ec4b364544a37",
+      "reason": "Ash RT-07: Use the current owner to keep local saved split agents in history even when a sibling is live or a prior workspace is stale."
     },
     {
       "path": "src/renderer/src/lib/sleeping-record-execution-host-scope.ts",
@@ -5093,8 +5093,8 @@
     },
     {
       "path": "src/main/ipc/pty/ipc/spawn.ts",
-      "sha256": "63f4afe731ef8c72f91e2fcf962e560aa1c280194e5f77d7b061e9618ac5b613",
-      "reason": "Ash RT-07: Admit Linux saved views only against the original single local pane and provider record."
+      "sha256": "e632022fa89cd59bb6246183292f373870392c18b58bd32c3e597a69ef89947e",
+      "reason": "Ash RT-07: Require one exact saved split terminal and a recognized tab owner before and during passive adoption."
     },
     {
       "path": "src/main/ipc/pty/pane/adopt-stable.ts",
@@ -5118,8 +5118,8 @@
     },
     {
       "path": "src/main/ipc/pty/pty-pane-restart-replace.test.ts",
-      "sha256": "aa08baea4f64e3b3276f74cb2377d0b5c8a3e2747c59d4f3eebb6385dfd83ec4",
-      "reason": "Ash RT-07: Exercise real saved-view IPC ownership, contention and disappearance paths over a fake provider."
+      "sha256": "f8cda212e121031ca9c6b8b242480570c42c0f0317769180673769ceb2704ecc",
+      "reason": "Ash RT-07: Cover saved split adoption, sibling preservation and ambiguous or duplicate split owners."
     },
     {
       "path": "src/main/ipc/pty/register-handlers.ts",
@@ -5158,8 +5158,8 @@
     },
     {
       "path": "src/shared/pane-attach-only-view.ts",
-      "sha256": "3844bf8382c214ed079f9d51d1de801549320e0cb839a4f499ed11bb9b5404f6",
-      "reason": "Ash RT-07: Define the narrow saved-view contract without any launch instructions."
+      "sha256": "49229b73219562d2ee85e1bda897e1a0dd4ed644504a8e66e47842f8c3393e0a",
+      "reason": "Ash RT-07: Allow a split view only with unique leaf and terminal ownership in the saved layout."
     }
   ]
 }
