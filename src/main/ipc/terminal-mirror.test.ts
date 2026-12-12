@@ -121,6 +121,10 @@ function fixture() {
       reportCursorPosition: mocks.report
     })
     expect(await open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+    return currentWindow()
+  }
+
+  function currentWindow() {
     return mocks.windows.at(-1) as EventEmitter & {
       focus: ReturnType<typeof vi.fn>
       isDestroyed(): boolean
@@ -137,6 +141,7 @@ function fixture() {
     start,
     painted,
     openMirror,
+    currentWindow,
     data: () => notifyData()
   }
 }
@@ -227,6 +232,91 @@ it('refuses an attachment replaced before first paint, even for the same process
   expect(f.releaseRaw).toHaveBeenCalledOnce()
   expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-a')
   expect(mocks.read).toHaveBeenCalledTimes(2)
+})
+
+async function mountUnavailableMirror(f: ReturnType<typeof fixture>) {
+  const old = await f.openMirror()
+  const event = { sender: old.webContents, senderFrame: old.webContents.mainFrame }
+  const first = { data: 'old live frame', cols: 80, rows: 24 }
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-a', screen: first })
+  expect(f.start(event)).toBe(true)
+  await vi.runAllTimersAsync()
+  expect(old.webContents.mainFrame.send).toHaveBeenCalledWith('terminalMirror:update', {
+    type: 'screen',
+    id: 1,
+    screen: first
+  })
+  f.painted(event, 1)
+
+  // Same physical PTY, different attachment. The old grant cannot read the successor.
+  mocks.read.mockResolvedValueOnce(null)
+  f.data()
+  await vi.runAllTimersAsync()
+  expect(old.webContents.mainFrame.send).toHaveBeenLastCalledWith('terminalMirror:update', {
+    type: 'unavailable'
+  })
+  expect(f.releaseRaw).toHaveBeenCalledOnce()
+  expect(old.isDestroyed()).toBe(false)
+  return { old, event }
+}
+
+it('acquires a new grant before replacing an unavailable mirror of the same terminal', async () => {
+  const f = fixture()
+  const { old, event } = await mountUnavailableMirror(f)
+  const screen = { data: 'successor live frame', cols: 90, rows: 25 }
+  const grant = Promise.withResolvers<{ attachmentId: string; screen: typeof screen }>()
+  mocks.read.mockReturnValueOnce(grant.promise)
+
+  const reopening = f.open(mocks.trusted, paneKey, 'pty-a')
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a')
+  expect(old.isDestroyed()).toBe(false)
+  expect(old.focus).not.toHaveBeenCalled()
+  expect(mocks.windows).toHaveLength(1)
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(false)
+  expect(mocks.read).toHaveBeenCalledTimes(4)
+
+  grant.resolve({ attachmentId: 'attachment-b', screen })
+  expect(await reopening).toBe(true)
+  expect(old.isDestroyed()).toBe(true)
+  expect(mocks.windows).toHaveLength(2)
+  const fresh = f.currentWindow()
+  expect(f.start(event)).toBe(false)
+  f.painted(event, 1)
+
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-b', screen })
+  expect(f.start({ sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame })).toBe(
+    true
+  )
+  await vi.runAllTimersAsync()
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-b')
+  expect(fresh.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
+    'terminalMirror:update',
+    { type: 'screen', id: 2, screen }
+  )
+  expect(old.webContents.mainFrame.send).toHaveBeenCalledTimes(2)
+  expect(f.releaseRaw).toHaveBeenCalledOnce()
+})
+
+it('keeps the unavailable view when a fresh grant is denied', async () => {
+  const f = fixture()
+  const { old } = await mountUnavailableMirror(f)
+  expect(await f.open({}, paneKey, 'pty-a')).toBe(false)
+  f.runtime.captureLocalTerminalMirrorSource.mockReturnValueOnce({
+    ptyId: 'pty-a',
+    incarnationId: 'inc-b',
+    signal: new AbortController().signal,
+    isCurrent: () => true
+  })
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(false)
+  expect(mocks.read).toHaveBeenCalledTimes(3)
+
+  mocks.read.mockResolvedValueOnce(null)
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(false)
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a')
+  expect(mocks.windows).toHaveLength(1)
+  expect(old.isDestroyed()).toBe(false)
+  expect(old.focus).not.toHaveBeenCalled()
+  expect(f.releaseRaw).toHaveBeenCalledOnce()
 })
 
 it.each([false, true])(

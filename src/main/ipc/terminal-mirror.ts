@@ -43,12 +43,22 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       ) {
         return false
       }
+      let unavailableWindow: BrowserWindow | undefined
       if (active && !active.window.isDestroyed()) {
         if (active.ptyId !== source.ptyId || active.incarnationId !== source.incarnationId) {
           return false
         }
-        active.window.focus()
-        return true
+        const contents = active.window.webContents
+        if (
+          !contents.isDestroyed() &&
+          (pendingStart?.contents === contents || connection?.frame === contents.mainFrame)
+        ) {
+          active.window.focus()
+          return true
+        }
+        // The old document cannot follow a replacement attachment. Only a fresh,
+        // trusted Open may replace it, and only after a new grant succeeds.
+        unavailableWindow = active.window
       }
       if (opening) {
         return false
@@ -104,6 +114,9 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
         }
       })
       const contents = window.webContents
+      if (unavailableWindow && !unavailableWindow.isDestroyed()) {
+        unavailableWindow.destroy()
+      }
       active = { window, ptyId: source.ptyId, incarnationId: source.incarnationId }
       window.removeMenu()
       contents.setWindowOpenHandler(() => ({ action: 'deny' }))
