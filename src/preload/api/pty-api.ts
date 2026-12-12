@@ -41,7 +41,10 @@ import type { TerminalProcessInspection } from '../../shared/terminal/pty/lifecy
 import type { CodexSharedServerStatus } from '../../shared/codex-shared-server-command'
 import type { NewerDaemonHeldScreen, NewerDaemonReopenResult } from '../../shared/newer-daemon-hold'
 
+import type { SavedAgentView } from '../../shared/pane-attach-only-view'
+
 export type PtyApi = {
+  restoreSavedAgent?: (opts: SavedAgentView) => ReturnType<PtyApi['spawn']>
   spawn: (opts: {
     cols: number
     rows: number

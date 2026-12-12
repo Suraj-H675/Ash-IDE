@@ -48,7 +48,14 @@ export async function completePaneAdoption(
   const { runtime, owner } = args
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
-  const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
+  const savedOwner = args.spawnOptions.passiveRestore ? owner.persistedIncarnationId : undefined
+  const claim = runtime?.beginPtyRegistration?.(
+    owner.ptyId,
+    savedOwner ?? owner.runtimeIncarnationId
+  )
+  if (claim && savedOwner) {
+    claim.savedView = { worktreeId: args.worktreeId, tabId: owner.tabId, leafId: owner.leafId }
+  }
   runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
     preserveExisting: true
   })
@@ -68,6 +75,9 @@ export async function completePaneAdoption(
     }
     incarnationId = result.incarnationId
     const assertClaim = () => {
+      if (args.spawnOptions.passiveRestore) {
+        args.resolveOwner?.()
+      }
       if (claim && !runtime?.narrowPtyRegistration(result.id, claim, result.incarnationId)) {
         throw new PaneOwnerContentionError()
       }

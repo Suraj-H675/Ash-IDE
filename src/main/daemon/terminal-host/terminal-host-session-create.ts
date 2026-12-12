@@ -61,10 +61,17 @@ export async function createOrAttachTerminalSession(
   if (existing && existing.isAlive && !existing.isTerminating) {
     deps.assertCreateAllowed()
     const restore = opts.stableRestore
-    if (restore && (restore.incarnationId !== existing.incarnationId || !opts.attachOnly)) {
+    const attachedSession = existing
+    const passiveAllowed = () =>
+      !restore?.passivePairIsCurrent ||
+      (restore.passivePairIsCurrent() &&
+        (restore.viewer !== null || !attachedSession.hasAttachedClients))
+    if (
+      restore &&
+      (restore.incarnationId !== existing.incarnationId || !opts.attachOnly || !passiveAllowed())
+    ) {
       throw new TerminalAttachCanceledError(opts.sessionId)
     }
-    const attachedSession = existing
     opts.onPhysicalOwner?.(
       attachedSession.physicalCompletion,
       terminalSessionExitCode(attachedSession)
@@ -74,6 +81,7 @@ export async function createOrAttachTerminalSession(
       deps.assertCreateAllowed()
       if (
         deps.sessions.get(opts.sessionId) !== existing ||
+        !passiveAllowed() ||
         !existing.isAlive ||
         existing.isTerminating
       ) {

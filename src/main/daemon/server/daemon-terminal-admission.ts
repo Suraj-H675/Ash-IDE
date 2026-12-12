@@ -1,3 +1,4 @@
+import { passivePayload } from './daemon-passive-restore-admission'
 import type { Socket } from 'node:net'
 import { captureSnapshotPair } from './daemon-snapshot-pair'
 import { performance } from 'node:perf_hooks'
@@ -32,6 +33,7 @@ import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
+type PassiveRestoreRequest = Extract<DaemonRequest, { type: 'restoreSavedAgent' }>
 
 const MAX_SPAWN_ADMISSION_WINDOW_MS = 12_000
 
@@ -72,7 +74,7 @@ export class DaemonTerminalAdmission {
 
   async createOrAttach(
     clientId: string,
-    request: CreateOrAttachRequest,
+    request: CreateOrAttachRequest | PassiveRestoreRequest,
     requestSocket?: Socket
   ): Promise<unknown> {
     const client = this.options.connections.get(clientId)
@@ -83,7 +85,8 @@ export class DaemonTerminalAdmission {
       throw new Error('Daemon client connection is incomplete; reconnect')
     }
     const pair = captureSnapshotPair(this.options.connections, clientId, requestSocket)
-    const payload = request.payload
+    const passive = request.type === 'restoreSavedAgent'
+    const payload = passive ? passivePayload(request.payload) : request.payload
     const attachOnly = payload.attachOnly === true
     const incarnationId = payload.stableRestoreIncarnationId
     const stableRestore =
@@ -94,6 +97,7 @@ export class DaemonTerminalAdmission {
       isPtyIncarnationId(incarnationId)
         ? {
             incarnationId,
+            ...(passive && pair ? { passivePairIsCurrent: pair.isCurrent } : {}),
             viewer: requestSocket
               ? this.options.attachments.currentViewerForStableRestore(
                   payload.sessionId,
@@ -103,6 +107,9 @@ export class DaemonTerminalAdmission {
               : null
           }
         : undefined
+    if (passive && (!stableRestore || !pair || this.options.endpoint.hasLostOwnership())) {
+      throw new TerminalAttachCanceledError(payload.sessionId)
+    }
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
       throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
@@ -187,6 +194,19 @@ export class DaemonTerminalAdmission {
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
       client.streamSocket === null ||
+      // The viewer can be superseded before the host promise settles, even
+      // with the issuing connection still open. Never publish a stale token.
+      (passive &&
+        (!pair ||
+          !stableRestore ||
+          this.options.endpoint.hasLostOwnership() ||
+          !this.options.host
+            .captureBoundSettledSnapshot(routedSessionId, {
+              token: result.attachToken,
+              expectedIncarnationId: stableRestore.incarnationId,
+              isCurrent: pair.isCurrent
+            })
+            ?.isCurrent())) ||
       (reusedViewer && !reusedViewer.isCurrent())
     ) {
       if (!reusedViewer) {

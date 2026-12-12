@@ -41,6 +41,26 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         unpersisted.push(surface)
         continue
       }
+      // An exit before passive registration finishes is still an unavailable
+      // saved view. Keep exactly its original local leaf; do not keep the PTY
+      // alive, grant control, or change retirement after the claim settles.
+      const pending = this.pendingPtyRegistrationIncarnations.get(surface.ptyId)
+      const saved = pending?.savedView
+      if (
+        saved &&
+        hostId === LOCAL_EXECUTION_HOST_ID &&
+        pending.incarnationId === surface.incarnationId &&
+        saved.worktreeId === surface.worktreeId &&
+        saved.tabId === surface.parentTabId &&
+        saved.leafId === surface.leafId &&
+        current.terminalLayoutsByTabId?.[saved.tabId]?.ptyIdsByLeafId?.[saved.leafId] ===
+          surface.ptyId &&
+        current.terminalPtyIncarnationsByPaneKey?.[`${saved.tabId}:${saved.leafId}`] ===
+          surface.incarnationId
+      ) {
+        kept.push(surface)
+        continue
+      }
       // Main retains exited panes matching window retention rules; retire all others normally.
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&

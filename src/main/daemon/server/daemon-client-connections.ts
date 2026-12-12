@@ -12,7 +12,8 @@ import {
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import {
   DESKTOP_INPUT_WRITE_VERSION,
-  KEYBOARD_COMPANION_VERSION
+  KEYBOARD_COMPANION_VERSION,
+  PASSIVE_RESTORE_VERSION
 } from '../protocol/daemon-protocol-version'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
@@ -166,6 +167,7 @@ export class DaemonClientConnections {
         ok: true,
         desktopInputWriteVersion: DESKTOP_INPUT_WRITE_VERSION,
         keyboardCompanionVersion: KEYBOARD_COMPANION_VERSION,
+        passiveRestoreVersion: PASSIVE_RESTORE_VERSION,
         // Negotiate on the last NDJSON line before the client switches to binary frames.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),

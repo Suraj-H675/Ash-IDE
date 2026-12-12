@@ -36,6 +36,7 @@ class Wire extends EventEmitter {
   readonly events: unknown[] = []
   desktopInputWriteVersion: number | undefined
   keyboardCompanionVersion: number | undefined
+  passiveRestoreVersion: number | undefined
   private next = 0
   private readonly pending = new Map<string, (value: unknown) => void>()
   setKeepAlive() {}
@@ -54,10 +55,12 @@ class Wire extends EventEmitter {
       error?: string
       desktopInputWriteVersion?: number
       keyboardCompanionVersion?: number
+      passiveRestoreVersion?: number
     } = JSON.parse(bytes)
     if (reply.type === 'hello') {
       this.desktopInputWriteVersion = reply.desktopInputWriteVersion
       this.keyboardCompanionVersion = reply.keyboardCompanionVersion
+      this.passiveRestoreVersion = reply.passiveRestoreVersion
     }
     if (reply.type === 'event') {
       this.events.push(reply)
@@ -177,6 +180,68 @@ it('acknowledges a desktop payload only to its active original pair and physical
       })
     ).toEqual({ accepted: true })
     expect(successor.write).toHaveBeenCalledExactlyOnceWith('new key')
+  } finally {
+    await f.close()
+  }
+})
+
+function passiveRestore(control: Wire, incarnationId: string) {
+  return control.request('restoreSavedAgent', {
+    sessionId: 'pane',
+    incarnationId,
+    cols: 80,
+    rows: 24
+  })
+}
+
+it('restores only the original live owner without displacing another desktop or creating a shell', async () => {
+  const f = fixture()
+  try {
+    const a = f.hello('A', 'control')
+    const stream = f.hello('A', 'stream')
+    const b = f.hello('B', 'control')
+    f.hello('B', 'stream')
+    expect([a.passiveRestoreVersion, stream.passiveRestoreVersion]).toEqual([1, 1])
+    const id = await f.attach(a)
+    const viewer = f.attachments.boundSnapshotReader('pane', id, a.socket)!
+    await expect(passiveRestore(b, id)).rejects.toThrow()
+    await expect(passiveRestore(a, 'different')).rejects.toThrow()
+    await expect(passiveRestore(a, '')).rejects.toThrow()
+    expect(viewer.isCurrent()).toBe(true)
+    await expect(passiveRestore(a, id)).resolves.toMatchObject({ isNew: false, incarnationId: id })
+    expect(viewer.isCurrent()).toBe(true)
+    f.child._simulateExit(0)
+    await expect(passiveRestore(a, id)).rejects.toThrow()
+    expect(f.spawn).toHaveBeenCalledTimes(1)
+    const successor = createMockSubprocess()
+    f.spawn.mockResolvedValueOnce(successor)
+    const fresh = await f.attach(b)
+    expect(fresh).not.toBe(id)
+    await expect(passiveRestore(a, id)).rejects.toThrow()
+    expect(f.attachments.boundSnapshotReader('pane', fresh, b.socket)?.isCurrent()).toBe(true)
+    expect(f.spawn).toHaveBeenCalledTimes(2)
+    expect(successor.write).not.toHaveBeenCalled()
+  } finally {
+    await f.close()
+  }
+})
+
+it('reattaches to an unowned surviving process after the previous desktop disconnects', async () => {
+  const f = fixture()
+  try {
+    const original = f.hello('A', 'control')
+    const stream = f.hello('A', 'stream')
+    const id = await f.attach(original)
+    original.destroy()
+    stream.destroy()
+    const next = f.hello('B', 'control')
+    f.hello('B', 'stream')
+    await expect(passiveRestore(next, id)).resolves.toMatchObject({
+      isNew: false,
+      incarnationId: id
+    })
+    expect(f.spawn).toHaveBeenCalledTimes(1)
+    expect(f.attachments.boundSnapshotReader('pane', id, next.socket)?.isCurrent()).toBe(true)
   } finally {
     await f.close()
   }

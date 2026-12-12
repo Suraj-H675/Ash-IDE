@@ -588,8 +588,8 @@
     },
     {
       "path": "src/main/daemon/protocol/daemon-rpc-contract.ts",
-      "sha256": "8ab42e5e3822eea914382c5d8e35739e419db7e91e63be28aee7db2f795634c9",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "1c874f52170aa14cc266d33043eb0b333a5d318472f599578dd1bf8c2f06b9bb",
+      "reason": "Ash RT-07: Separate saved view requests from commands that can create a process."
     },
     {
       "path": "src/main/daemon/providers/lifecycle/daemon-provider-state.ts",
@@ -598,8 +598,8 @@
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
-      "sha256": "5a0912395b3e81c23f926b9131a004a8c47f3a43bce3b05b6e2bc4929c8caf50",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "fac7f69af2a32e9ff888bae4e301ff464824946be8474831ac2480dacf90ca20",
+      "reason": "Ash RT-07: Route saved views to strict terminal admission."
     },
     {
       "path": "src/main/grok/grok-hook-owners.ts",
@@ -973,8 +973,8 @@
     },
     {
       "path": "src/main/providers/pty-provider-contract.ts",
-      "sha256": "43725434a1df5ec77ef30969b0062fdc0055edddf3c55d6c10e7276e07dd1afd",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "392d95605497d2f80293ceba12811a75539fbed00c0dd78032684686abad7b22",
+      "reason": "Ash RT-07: Distinguish passive saved-agent views from ordinary attachment."
     },
     {
       "path": "src/main/runtime/client/settings/runtime-client-settings.ts",
@@ -4603,8 +4603,8 @@
     },
     {
       "path": "src/main/daemon/server/daemon-terminal-admission.ts",
-      "sha256": "a42c959f2f6223f983930980318040754b5383d72e198d703dfebe52a0c23aec",
-      "reason": "Ash: bind daemon-local terminal snapshot eligibility to the actual authenticated attach pair."
+      "sha256": "73db0bb2c093cae5834a8dcd3caa25ce1ae40c22f2314d8a51fc9a7b6d59c2e5",
+      "reason": "Ash RT-07: Validate the original issuing pair and viewer token through saved view publication."
     },
     {
       "path": "src/main/daemon/sessions/session.ts",
@@ -4703,18 +4703,18 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-spawn-request.ts",
-      "sha256": "8f76db57bc50b6714a6a8990002882733a47adf1101555ad04588000f1c40f34",
-      "reason": "Ash RT-07: Reject missing hard bindings or legacy attach emulation; forward the owner on supported attach."
+      "sha256": "2a9a4bf89dcbc17da85c81a423ecbc7f9d7fca953e0daa1d4bd2fda6127168e2",
+      "reason": "Ash RT-07: Share generic spawn preparation while keeping it off passive reattach."
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-agent-session-claim.ts",
-      "sha256": "1f163f0bfa4a26869a443196c82c62a8d17a5fd51bcc01281515b01aaa2cf23c",
-      "reason": "Ash M3: retain the exact authenticated viewer during an authoritative stable-pane restore."
+      "sha256": "075b47820a2ea16fdb318f3bbda204113cf47f9f265d17162e58f039edfe63b5",
+      "reason": "Ash RT-07: Carry a local connection witness for passive terminal reattachment."
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-session-create.ts",
-      "sha256": "989844ed93fcc072762d0b20c35749f6e4d394f8ba71505ba1cc3a1f7b277888",
-      "reason": "Ash M3: retain the exact authenticated viewer during an authoritative stable-pane restore."
+      "sha256": "4fc66a2ef53d4bc31273e006da2f9bf0cb09b86c59bfa11f08462661eb3062ae",
+      "reason": "Ash RT-07: Do not displace another desktop or transfer a view to a changed session."
     },
     {
       "path": "src/main/ipc/pty/provider/bind-listeners.ts",
@@ -4753,18 +4753,18 @@
     },
     {
       "path": "src/main/runtime/terminal/records/runtime-terminal-state-records.ts",
-      "sha256": "b409688b142de9442f6df009914ca92372ec1f11e663319bcce5da77a7dda98a",
-      "reason": "Ash M3: preserve existing terminal query replies for a live passive mirror after the primary closes."
+      "sha256": "61e9d492162c1f304855be9bfd730e94b72b28fde03aef66240aecd6df1b5877",
+      "reason": "Ash RT-07: Mark a passive saved view only for the lifetime of the matching registration claim."
     },
     {
       "path": "src/main/daemon/protocol/daemon-hello-protocol.ts",
-      "sha256": "19f04902c323c6f04227bc474ec371213b50220a1b1f578a4f7161632cc6d531",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "a49153a50fe07125d2555e5b7cfb65766a3a819ede0b3aa3b9de9a19a4b16cbe",
+      "reason": "Ash RT-07: Declare the additive saved-view capability."
     },
     {
       "path": "src/main/daemon/protocol/daemon-protocol-version.ts",
-      "sha256": "8ce40d23e05e54a2b1c86af9f8ef97ea222ecc74309e069b572ac3fa98733491",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "075cb808eee5c392d274eb7580e371439b55c65d2df35ce0949a88190d2652a0",
+      "reason": "Ash RT-07: Version passive restore independently of daemon protocol compatibility."
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-input.ts",
@@ -4778,8 +4778,8 @@
     },
     {
       "path": "src/main/daemon/server/daemon-client-connections.ts",
-      "sha256": "e39d69837a174892bba356efeb821e00a97e4b4794b33d9489abd3c9ed6f276e",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "000cffcd8ae224b277da827cc8f4227b9a42f8c6b359c5f69c611c9762d8805e",
+      "reason": "Ash RT-07: Advertise passive restore on both daemon connections."
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-session-access.ts",
@@ -4788,8 +4788,8 @@
     },
     {
       "path": "src/main/daemon/transport/client/daemon-client-hello-handshake.ts",
-      "sha256": "f04933e1ac350df5e20ffde48a23701682f6085d09c6d997cce51d14ae8a5535",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "5308954dbcab1c35c8cf370522087c8d50f8f2883383acff99de90f2eb873872",
+      "reason": "Ash RT-07: Require both authenticated sockets to support the same saved-view version."
     },
     {
       "path": "src/main/daemon/transport/client/daemon-client-socket-connect.ts",
@@ -4798,8 +4798,8 @@
     },
     {
       "path": "src/main/daemon/transport/client/daemon-client.ts",
-      "sha256": "a199dc289d01d60a425c9ffaf966fade191aae602c0744e6d910e38963dbc728",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "16db34f910c0c0e578ec13454e38e17da5a759089bfce4b606c31f1dac8a61ff",
+      "reason": "Ash RT-07: Expose the negotiated saved-view capability to the terminal adapter."
     },
     {
       "path": "src/main/ipc/pty/ipc/write-input.ts",
@@ -4828,13 +4828,13 @@
     },
     {
       "path": "src/preload/api/pty-api.ts",
-      "sha256": "32c7d117b03b3c34466d1bb265c59f4b742f29b5cf2fb96f03ad9b94e4d718ed",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "4e97c32af93c1b4ffea1586fcaa9bc9f15241258ca888686a3ff3ad422d7addf",
+      "reason": "Ash RT-07: Expose optional desktop-only saved view restoration."
     },
     {
       "path": "src/preload/api/pty-bridge-session-control.ts",
-      "sha256": "5178c00ec34c4de945a322261dee98fc135ad19eff1e0f4463afdf464d3eb825",
-      "reason": "Ash M3: serialize existing local human input per terminal and refuse stale or uncertain desktop writes without replay."
+      "sha256": "3a3bdde518c9d80ecba361edbdc082398704048f261aa818b8a394253dd62f05",
+      "reason": "Ash RT-07: Bind a separate, narrowly typed desktop IPC channel for saved views."
     },
     {
       "path": "src/renderer/src/runtime/runtime-terminal-verified-input.ts",
@@ -4848,8 +4848,8 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts",
-      "sha256": "1a33062c06f8316fe220cdd097ce7b3fc15dd25acbb0f6ade75bd769b124d36d",
-      "reason": "Ash: track successful legacy desktop attachment evidence only for its live authenticated pair."
+      "sha256": "a861029dd1419b5c5ab4cb7631ffeaf60c3b98ce30ecf1b8019ac5ca85e83c56",
+      "reason": "Ash RT-07: Carry the issuing connection through one passive restore operation."
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-control.ts",
@@ -4858,8 +4858,8 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts",
-      "sha256": "dc96713baf6b3d0c41efc8684a1c1a0aa6327f2f5d2a992d7123b892899197d5",
-      "reason": "Ash RT-07: Check a stable copy of the requested binding before dropping an existing input route."
+      "sha256": "29503b4ef4a3e2d75d85d0655d72719ed4298842ce2440c795e01c9ec7ccfe65",
+      "reason": "Ash RT-07: Attach on the original desktop connection without reconnect, history seeding, or create retries."
     },
     {
       "path": "src/main/daemon/providers/routing/degraded-daemon-owner-recovery.ts",
@@ -5023,8 +5023,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection-hidden-sleeping-resume.spec.ts",
-      "sha256": "21cb2c07a2f073d1f4c0219c2b3d5e38610b546f966eb05f14c20590cc510944",
-      "reason": "Ash RT-07: Check passive Linux restore, including saved IDs, pending startup and liveness races."
+      "sha256": "b1dd7222fbbb430652275fc8ea102939c457b7ae917dcba2a0744c07606d9c3a",
+      "reason": "Ash RT-07: Register stale-probe and warm-adoption checks against restored Linux panes."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection-test-pane-fixtures.ts",
@@ -5038,8 +5038,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-choice.ts",
-      "sha256": "cfc1063e3c34b7850c502d54920cd19213c1ed1ca6665fe80b4b062f0e9fd172",
-      "reason": "Ash RT-07: Join a pending start or probe a saved terminal before reconnecting a local agent."
+      "sha256": "cdaf6c4a209ce36b5fcb887e8c011b8184479f8bd4b207da6896cc0312f5f3d9",
+      "reason": "Ash RT-07: Carry the exact saved session identity beyond the host probe."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts",
@@ -5083,8 +5083,83 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/testing/daemon-pty-adapter-spawn-intent.test.ts",
-      "sha256": "f21a7e5c472a3ff44b903e6215b57c5dff72a933ac66cd46085c7dc131876ade",
-      "reason": "Ash RT-07: Exercise hard owner refusals, legacy input continuity, and the exact wire binding across async admission."
+      "sha256": "3bfbe512b4ff23bc4ef3eda916c901684481db24b441a22df1b1c7df7664e285",
+      "reason": "Ash RT-07: Require a current capable pair and the original incarnation, with no fallback on failure."
+    },
+    {
+      "path": "src/main/ipc/pty/ipc/spawn-types.ts",
+      "sha256": "6c4fdbd4a2c8319fc274b456acac688343a05c0cbca5fc0535df439e92eafa28",
+      "reason": "Ash RT-07: Pass a saved process identity and current-pane check to stable adoption."
+    },
+    {
+      "path": "src/main/ipc/pty/ipc/spawn.ts",
+      "sha256": "63f4afe731ef8c72f91e2fcf962e560aa1c280194e5f77d7b061e9618ac5b613",
+      "reason": "Ash RT-07: Admit Linux saved views only against the original single local pane and provider record."
+    },
+    {
+      "path": "src/main/ipc/pty/pane/adopt-stable.ts",
+      "sha256": "ebf46f3d896c6adff9de803577a7c127960d968fb6af815aa6dabe75a335deed",
+      "reason": "Ash RT-07: Refuse owner changes instead of joining another launch or retrying."
+    },
+    {
+      "path": "src/main/ipc/pty/pane/complete-pane-adoption.ts",
+      "sha256": "a589f19c9c8345dd847f84a7fb7aa07077d4a247d306f3cbab11fe3789d4c7d2",
+      "reason": "Ash RT-07: Check the persistent view before and after asynchronous binding."
+    },
+    {
+      "path": "src/main/ipc/pty/pane/spawn-registration.ts",
+      "sha256": "a6d1ae6bf7e103794a71ab06905a1739fed76434eb1d1718ffd03f2f7f1d6c20",
+      "reason": "Ash RT-07: Do not retire a saved pane if the provider exits before passive registration completes."
+    },
+    {
+      "path": "src/main/ipc/pty/pane/stable-pane-attach.ts",
+      "sha256": "067f6d3fc700c8130b607712ff643ead9be01ef71a1f507a3ac132cbd3058125",
+      "reason": "Ash RT-07: Require the saved physical incarnation on passive adoption."
+    },
+    {
+      "path": "src/main/ipc/pty/pty-pane-restart-replace.test.ts",
+      "sha256": "aa08baea4f64e3b3276f74cb2377d0b5c8a3e2747c59d4f3eebb6385dfd83ec4",
+      "reason": "Ash RT-07: Exercise real saved-view IPC ownership, contention and disappearance paths over a fake provider."
+    },
+    {
+      "path": "src/main/ipc/pty/register-handlers.ts",
+      "sha256": "7845a75d32a55c5e876c5694fa8e4cc0b3c0bee2fb7c2acd5b4b859db8ea38c8",
+      "reason": "Ash RT-07: Keep both spawn handler removals with their corresponding registrations."
+    },
+    {
+      "path": "src/main/runtime/session-tabs/terminal-surface-retirements.ts",
+      "sha256": "9938a407d93a32bc5f301dbc00babc56598b44e4a393978e3bb36e3cf301eca3",
+      "reason": "Ash RT-07: Keep the exact in-flight saved local pane on a confirmed process exit without retaining its control or runtime ownership."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/ipc-pty-connect.ts",
+      "sha256": "2fa77a8bced7a3da67b5d7c91b0c403bab4f333d813197f328f2953a7f012b1e",
+      "reason": "Ash RT-07: Treat buffered exits and IPC refusals as unavailable, not fresh startup authority."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/ipc-pty-opencode-model.test.ts",
+      "sha256": "25911307ffbf900563f73dbea6e0aa285f3eb475cb3a6173af28fafbc0e46659",
+      "reason": "Ash RT-07: Test that saved views never reach the ordinary or model-specific launch path."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/ipc-pty-spawn-request.ts",
+      "sha256": "e7f6e1d325e4c80819fa3a8fca42a16d146f601bbddf23b620638cb48e403068",
+      "reason": "Ash RT-07: Send only saved identity and grid facts, rejecting old or mismatching hosts."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-connect.ts",
+      "sha256": "4787d96a8755bb1bbd1155f5e6a20b71c0419152d8e204508c32cc16c403976b",
+      "reason": "Ash RT-07: Keep saved agents in history after terminal loss instead of reissuing startup."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-transport-types.ts",
+      "sha256": "4f1eb548913384bd260eb1f4d1c3b4890b5c24ea066c21f270fbd17873a74294",
+      "reason": "Ash RT-07: Pass the saved view identity through the terminal connection."
+    },
+    {
+      "path": "src/shared/pane-attach-only-view.ts",
+      "sha256": "3844bf8382c214ed079f9d51d1de801549320e0cb839a4f499ed11bb9b5404f6",
+      "reason": "Ash RT-07: Define the narrow saved-view contract without any launch instructions."
     }
   ]
 }

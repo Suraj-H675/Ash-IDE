@@ -18,54 +18,21 @@ import { mainStartsPane, startMainPaneOnFirstView } from './main-starts-pane'
 import { attachResumeCheck } from './main-pane-resume-banner'
 
 import {
-  awaitAgentStatusStartupSnapshot,
-  isAgentStatusStartupSnapshotReady
-} from '@/hooks/ipc-events/agent-status-startup-snapshot'
+  prepareDeferredSessionReattach,
+  type ReattachOptions
+} from './deferred-session-reattach-preparation'
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
-
-/** Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane. */
-type ReattachOptions = { afterMainStart?: true; userAct?: true }
 
 export function startDeferredSessionReattach(
   session: ConnectPanePtySession,
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): void {
-  void prepareDeferredSessionReattach(session, deferredReattachSessionId, options).catch(
-    (error: unknown) => {
-      if (!session.disposed) {
-        session.reportError(error instanceof Error ? error.message : String(error))
-      }
-    }
-  )
-}
-
-async function prepareDeferredSessionReattach(
-  session: ConnectPanePtySession,
-  deferredReattachSessionId: string,
-  options: ReattachOptions
-): Promise<void> {
-  const generation = session.transportStreamGeneration
-  let waitedForSnapshot = false
-  if (
-    !session.runtimeEnvironmentId &&
-    !session.buildColdRestoreAgentResumeStartup() &&
-    !isAgentStatusStartupSnapshotReady()
-  ) {
-    waitedForSnapshot = true
-    await awaitAgentStatusStartupSnapshot()
-  }
-  if (
-    session.disposed ||
-    generation !== session.transportStreamGeneration ||
-    (waitedForSnapshot &&
-      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport)
-  ) {
-    return
-  }
-  void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  prepareDeferredSessionReattach(session, options, () => {
+    void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  })
 }
 
 /** Resolves to what the reattach did, which a held pane's release reports. */
@@ -75,7 +42,7 @@ function connectDeferredSessionReattach(
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
-  const mainStartAttach = options.afterMainStart ? {} : null
+  const mainStartAttach = options.afterMainStart || options.savedView ? {} : null
   session.mainStartAttach = mainStartAttach
   session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
@@ -94,11 +61,14 @@ function connectDeferredSessionReattach(
   let heldForStoppedDistro: ReturnType<typeof parseWslDistroHold> = null
   // Why: main started this pane's agent; the window's attach never resumes it a second time.
   const attachOnlyView = mainStartsPane(session)
-  const resumeStartup = session.buildColdRestoreAgentResumeStartup()
+  const resumeStartup = options.savedView ? null : session.buildColdRestoreAgentResumeStartup()
   const coldRestoreStartup = attachOnlyView ? null : resumeStartup
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
+      if (options.savedView) {
+        return
+      }
       if (isSshSessionGoneError(message)) {
         expiredReattachError = true
         return
@@ -135,6 +105,7 @@ function connectDeferredSessionReattach(
     cols: session.cols,
     rows: session.rows,
     sessionId: deferredReattachSessionId,
+    ...(options.savedView ? { passiveRestore: options.savedView.identity } : {}),
     ...(coldRestoreStartup?.command ? { command: coldRestoreStartup.command } : {}),
     ...(coldRestoreStartup?.env
       ? { env: session.mergeStartupEnvWithPaneIdentity(coldRestoreStartup.env) }
@@ -175,6 +146,21 @@ function connectDeferredSessionReattach(
     .then(async (result): Promise<HeldPaneReopenOutcome> => {
       if (!isCurrentReattach()) {
         await abandonPendingSerializer()
+        return NOT_REOPENED
+      }
+      if (
+        options.savedView &&
+        (!result ||
+          (typeof result === 'string'
+            ? result !== deferredReattachSessionId
+            : result.id !== deferredReattachSessionId ||
+              result.sessionExpired ||
+              result.exitedBeforeAttach))
+      ) {
+        await abandonPendingSerializer()
+        if (isCurrentReattach()) {
+          options.savedView.onUnavailable()
+        }
         return NOT_REOPENED
       }
       if (!result && (heldByNewerDaemon || heldForStoppedDistro)) {
@@ -266,6 +252,10 @@ function connectDeferredSessionReattach(
       await abandonPendingSerializer()
       const message = err instanceof Error ? err.message : String(err)
       if (!isCurrentReattach()) {
+        return NOT_REOPENED
+      }
+      if (options.savedView) {
+        options.savedView.onUnavailable()
         return NOT_REOPENED
       }
       if (

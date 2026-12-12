@@ -38,6 +38,8 @@ type RuntimeTerminalTailState = {
 export type PtyRegistrationClaim = {
   incarnationId: PtyIncarnationId | null
   exitedIncarnations: Set<PtyIncarnationId | null>
+  /** Only during passive adoption: a racing exit ends the process, not its saved history. */
+  savedView?: { worktreeId: string; tabId: string; leafId: string }
 }
 
 export type RuntimeWorktreeTerminalSleepState = {

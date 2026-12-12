@@ -30,6 +30,35 @@ describe('local OpenCode model launch authority', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('never uses the launch or spawn routes for a saved view, even after a discarded PTY or a stale reply', async () => {
+    const restoreSavedAgent = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'other', incarnationId: 'inc', isReattach: true })
+      .mockResolvedValueOnce({ id: 'old', incarnationId: 'inc', isReattach: true })
+    const passiveRestore = {
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'saved' }
+    } as const
+    const reconnect = { ...connect, sessionId: 'old', command: 'must not run', passiveRestore }
+    await expect(spawnIpcPty(options(), reconnect, 'old')).rejects.toThrow()
+    window.api.pty.restoreSavedAgent = restoreSavedAgent
+    await expect(spawnIpcPty(options(), reconnect)).rejects.toThrow()
+    await expect(spawnIpcPty(options(), reconnect, 'old')).rejects.toThrow()
+    await expect(spawnIpcPty(options(), reconnect, 'old')).resolves.toMatchObject({ id: 'old' })
+    expect(restoreSavedAgent).toHaveBeenCalledTimes(2)
+    expect(restoreSavedAgent).toHaveBeenCalledWith({
+      ...passiveRestore,
+      worktreeId: 'folder:private',
+      tabId: 'tab_private',
+      leafId: 'leaf_private',
+      sessionId: 'old',
+      cols: 80,
+      rows: 24
+    })
+    expect(spawn).not.toHaveBeenCalled()
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('sends preferences to the execution host and attaches only to its returned PTY', async () => {
     const claimReplacedPtyId = vi.fn(() => 'pty_previous')
     expect(await spawnIpcPty(options(), { ...connect, claimReplacedPtyId })).toMatchObject({

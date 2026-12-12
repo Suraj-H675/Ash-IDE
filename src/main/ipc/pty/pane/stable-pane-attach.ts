@@ -36,7 +36,8 @@ export async function attemptStablePaneAttach(
       sessionId: owner.ptyId,
       attachOnly: true,
       expectedIncarnationId: owner.runtimeIncarnationId ?? owner.persistedIncarnationId,
-      expectedIncarnationIsAuthoritative: owner.runtimeIncarnationId !== undefined,
+      expectedIncarnationIsAuthoritative:
+        owner.runtimeIncarnationId !== undefined || spawnOptions.passiveRestore === true,
       isNewSession: undefined,
       command: undefined,
       commandDelivery: undefined,
@@ -80,6 +81,7 @@ export async function attemptStablePaneAttach(
   if (
     result.id !== owner.ptyId ||
     result.isReattach !== true ||
+    (spawnOptions.passiveRestore && result.incarnationId !== owner.persistedIncarnationId) ||
     (owner.runtimeIncarnationId !== undefined &&
       result.incarnationId !== owner.runtimeIncarnationId) ||
     (result.incarnationId === undefined && owner.incarnationId !== undefined)

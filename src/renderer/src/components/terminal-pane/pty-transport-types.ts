@@ -1,3 +1,4 @@
+import type { SavedAgentReference } from '../../../../shared/pane-attach-only-view'
 import type { TerminalAttachmentLaunchResult } from '../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type { AgentIdleEdgeMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type {
@@ -180,6 +181,8 @@ export type PtyTransport = {
     initiallyHidden?: boolean
     /** Layout-owner build: attach to `sessionId` or start nothing; main starts the pane. */
     attachOnlyView?: true
+    /** A saved Linux agent can only reconnect to its original running terminal. */
+    passiveRestore?: SavedAgentReference
     /** Sent only when this connect resumes an agent, and only to hosts that accept it. */
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */

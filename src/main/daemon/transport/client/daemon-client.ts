@@ -55,6 +55,7 @@ export class DaemonClient {
   private connectionGeneration = 0
   supportsFencedDesktopInput = false
   supportsKeyboardCompanion = false
+  supportsPassiveRestore = false
   // Share connection attempts across concurrent pane spawns.
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0

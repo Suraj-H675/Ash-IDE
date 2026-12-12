@@ -47,6 +47,18 @@ export async function adoptStablePane(
       args.worktreeId,
       args.connectionId
     )
+    const saved = args.passiveRestore
+    if (
+      saved &&
+      (!saved.isCurrent() ||
+        owner?.ptyId !== saved.sessionId ||
+        owner.persistedIncarnationId !== saved.incarnationId ||
+        owner.incarnationId !== saved.incarnationId ||
+        owner.tabId !== args.tabId ||
+        owner.leafId !== args.leafId)
+    ) {
+      throw new Error('terminal_pane_owner_changed')
+    }
     return owner?.ptyId === args.stoppedPtyId ? null : owner
   }
   let remaining = 1
@@ -149,7 +161,7 @@ export async function adoptStablePane(
     return await reconcilePaneOwner<AdoptStablePaneResult | null>({
       owner: resolveOwner(),
       resolveOwner,
-      losses: 1 - remaining,
+      losses: args.passiveRestore ? 1 : 1 - remaining,
       attach: async (owner) => {
         if (!args.worktreeId) {
           throw new Error('terminal_pane_owner_changed')
@@ -166,7 +178,13 @@ export async function adoptStablePane(
           worktreeId: args.worktreeId,
           connectionId: args.connectionId,
           provider: getProvider(getConnectionExecutionHostId(args.connectionId)),
-          spawnOptions: { cols: args.cols, rows: args.rows, cwd: args.cwd, signal: args.signal },
+          spawnOptions: {
+            cols: args.cols,
+            rows: args.rows,
+            cwd: args.cwd,
+            signal: args.signal,
+            ...(args.passiveRestore ? { passiveRestore: true } : {})
+          },
           resolveOwner,
           preAllocatedHandle: args.preAllocatedHandle,
           keepAbsentBinding: args.keepAbsentBinding,

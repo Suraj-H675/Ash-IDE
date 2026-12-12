@@ -63,6 +63,7 @@ export class DaemonRequestRouter {
       case 'abortHistorySeedTransfer':
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
+      case 'restoreSavedAgent':
       case 'createOrAttach':
         return this.options.admission.createOrAttach(clientId, request, requestSocket)
       case 'cancelCreateOrAttach':

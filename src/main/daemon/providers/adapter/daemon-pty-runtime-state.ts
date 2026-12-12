@@ -1,4 +1,5 @@
 import { DaemonClient } from '../../transport/client/daemon-client'
+import type { capturePassiveRestore } from './daemon-passive-restore'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
 import { createDaemonAuditEligibilityTracker } from '../../observability/daemon-audit-eligibility-event'
@@ -44,6 +45,7 @@ import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
 export type PendingDaemonSpawnOperation = {
+  passiveRestore?: ReturnType<typeof capturePassiveRestore>
   exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
   ignoredExitIncarnationIds: Set<string>
   ignoreNextExit: boolean

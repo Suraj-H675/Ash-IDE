@@ -259,6 +259,11 @@ export type TakePendingOutputResult = {
 
 export type DaemonRequest =
   | CreateOrAttachRequest
+  | {
+      id: string
+      type: 'restoreSavedAgent'
+      payload: { sessionId: string; incarnationId: string; cols: number; rows: number }
+    }
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
   | WriteRequest

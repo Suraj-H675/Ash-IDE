@@ -113,6 +113,21 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     return this.protocolVersion >= STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
   }
 
+  protected async prepareSpawnConnection(sessionId: string): Promise<void> {
+    await this.ensureConnected()
+    // Preserved daemons cannot always thin or retract 2031 facts safely.
+    if (!this.canDelegateBackgroundToDaemon) {
+      this.setPtyBackgrounded(sessionId, false)
+    }
+  }
+
+  // Checked again in doSpawn: retirement can close admission while spawn awaits.
+  protected assertSpawnAdmission(): void {
+    if (this.idleRetirementAdmissionClosed) {
+      throw new Error('Terminal daemon is decommissioning')
+    }
+  }
+
   protected assertAttachBinding(opts: PtySpawnOptions): void {
     // A hard binding cannot use legacy create-then-retire emulation. Refuse before
     // invalidating a live input route or waiting for another spawn to finish.

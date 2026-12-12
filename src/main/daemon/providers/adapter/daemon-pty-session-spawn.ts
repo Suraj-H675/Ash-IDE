@@ -5,6 +5,7 @@ import type {
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
 import { AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
+import { capturePassiveRestore } from './daemon-passive-restore'
 import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
@@ -32,20 +33,17 @@ import { addWslEnvKeys } from '../../../../shared/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
-  // Checked again in doSpawn: retirement can close admission while spawn awaits.
-  private assertSpawnAdmission(): void {
-    if (this.idleRetirementAdmissionClosed) {
-      throw new Error('Terminal daemon is decommissioning')
-    }
-  }
-
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     const spawnOpts = { ...this.withHistoryIsolation(opts) }
     this.assertAttachBinding(spawnOpts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
-    this.legacyDesktopAttachments.delete(sessionId)
+    const passiveRestore = capturePassiveRestore(this.client, spawnOpts)
+    if (!passiveRestore) {
+      this.legacyDesktopAttachments.delete(sessionId)
+    }
     const operation: PendingDaemonSpawnOperation = {
+      passiveRestore,
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
       ignoreNextExit: false
@@ -62,10 +60,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       identityChanged: false
     }
     try {
+      const run = () => this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
       return await this.withHistorySpawnLock(sessionId, () =>
-        this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
-        )
+        passiveRestore ? run() : this.withDaemonRetry(run)
       )
     } finally {
       if (historyRecovery.freeze) {
@@ -208,10 +205,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       await this.replaceSeveredMacTccDaemonBeforeNewPty()
     }
 
-    await this.ensureConnected()
-    // Clear stale background state before attach when the preserved daemon cannot safely thin or retract 2031 facts.
-    if (!this.canDelegateBackgroundToDaemon) {
-      this.setPtyBackgrounded(sessionId, false)
+    if (!operation.passiveRestore) {
+      await this.prepareSpawnConnection(sessionId)
     }
 
     // Recover cwd and geometry before spawning; live snapshots supersede costly disk replay.
@@ -263,7 +258,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       detectColdRestore
     }
     activeSpawnContext = context
-    const result = await this.createOrAttachSpawn(context, context.historySeedSegments)
+    const result = operation.passiveRestore
+      ? await operation.passiveRestore()
+      : await this.createOrAttachSpawn(context, context.historySeedSegments)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.
       void reportDaemonPtyCwdVerdict({

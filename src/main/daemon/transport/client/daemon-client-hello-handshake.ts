@@ -7,7 +7,8 @@ import {
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
   DESKTOP_INPUT_WRITE_VERSION,
-  KEYBOARD_COMPANION_VERSION
+  KEYBOARD_COMPANION_VERSION,
+  PASSIVE_RESTORE_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
@@ -38,6 +39,7 @@ export type DaemonHelloOutcome = {
   resizeModel: string | null
   desktopInputWriteVersion?: typeof DESKTOP_INPUT_WRITE_VERSION
   keyboardCompanionVersion?: typeof KEYBOARD_COMPANION_VERSION
+  passiveRestoreVersion?: typeof PASSIVE_RESTORE_VERSION
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
@@ -52,7 +54,8 @@ export function desktopCapabilitiesForPair(
     ),
     supportsKeyboardCompanion: Boolean(
       control?.keyboardCompanionVersion && stream?.keyboardCompanionVersion
-    )
+    ),
+    supportsPassiveRestore: Boolean(control?.passiveRestoreVersion && stream?.passiveRestoreVersion)
   }
 }
 
@@ -141,6 +144,9 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
               : {}),
             ...(response.keyboardCompanionVersion === KEYBOARD_COMPANION_VERSION
               ? { keyboardCompanionVersion: KEYBOARD_COMPANION_VERSION }
+              : {}),
+            ...(response.passiveRestoreVersion === PASSIVE_RESTORE_VERSION
+              ? { passiveRestoreVersion: PASSIVE_RESTORE_VERSION }
               : {})
           })
         } else {

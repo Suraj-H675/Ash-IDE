@@ -36,7 +36,11 @@ import type { PreloadApi } from '../api-types'
 import type { TerminalPanePlacement } from '../../shared/workspace-layout/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../shared/agent-launch/contracts/agent-pane-launch-request'
 
+import type { SavedAgentView } from '../../shared/pane-attach-only-view'
+
 export const ptySessionControlApi = {
+  restoreSavedAgent: (opts: SavedAgentView): ReturnType<PreloadApi['pty']['spawn']> =>
+    ipcRenderer.invoke('pty:restoreSavedAgent', opts),
   spawn: (opts: {
     cols: number
     rows: number

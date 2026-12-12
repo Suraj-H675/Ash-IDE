@@ -14,7 +14,8 @@ class HelloPipe extends EventEmitter {
   destroyed = false
   constructor(
     private readonly capability?: number,
-    private readonly keyboard?: number
+    private readonly keyboard?: number,
+    private readonly passive?: number
   ) {
     super()
   }
@@ -33,7 +34,8 @@ class HelloPipe extends EventEmitter {
           ok: true,
           daemonIdentity: { pid: 123, startedAtMs: 456, launchNonce: 'fake-daemon-identity' },
           desktopInputWriteVersion: this.capability,
-          keyboardCompanionVersion: this.keyboard
+          keyboardCompanionVersion: this.keyboard,
+          passiveRestoreVersion: this.passive
         })}\n`
       )
     )
@@ -57,33 +59,39 @@ it('requires the exact version from both authenticated HELLOs and clears it on p
     controlVersion?: number,
     streamVersion?: number,
     controlKeyboard?: number,
-    streamKeyboard?: number
+    streamKeyboard?: number,
+    controlRestore?: number,
+    streamRestore?: number
   ) => {
-    const stream = new HelloPipe(streamVersion, streamKeyboard)
+    const stream = new HelloPipe(streamVersion, streamKeyboard, streamRestore)
     routing.connect
-      .mockResolvedValueOnce(new HelloPipe(controlVersion, controlKeyboard))
+      .mockResolvedValueOnce(new HelloPipe(controlVersion, controlKeyboard, controlRestore))
       .mockResolvedValueOnce(stream)
     return stream
   }
   try {
-    const supportedStream = setPair(1, 1, 1, 1)
+    const supportedStream = setPair(1, 1, 1, 1, 1, 1)
     await client.ensureConnected()
+    expect(client.supportsPassiveRestore).toBe(true)
     expect(client.supportsFencedDesktopInput).toBe(true)
     expect(client.supportsKeyboardCompanion).toBe(true)
     const original = client.captureConnectedPair()
     expect(original?.()).toBe(true)
     supportedStream.destroy()
+    expect(client.supportsPassiveRestore).toBe(false)
     expect(client.supportsFencedDesktopInput).toBe(false)
     expect(client.supportsKeyboardCompanion).toBe(false)
     expect(original?.()).toBe(false)
-    setPair(1, 2, 1, 2)
+    setPair(1, 2, 1, 2, 1, 2)
     await client.ensureConnected()
+    expect(client.supportsPassiveRestore).toBe(false)
     expect(client.supportsFencedDesktopInput).toBe(false)
     expect(original?.()).toBe(false)
     expect(client.supportsKeyboardCompanion).toBe(false)
     client.disconnect()
-    setPair(1, 1, 1)
+    setPair(1, 1, 1, undefined, undefined, 1)
     await client.ensureConnected()
+    expect(client.supportsPassiveRestore).toBe(false)
     expect(client.supportsFencedDesktopInput).toBe(true)
     expect(client.supportsKeyboardCompanion).toBe(false)
     client.disconnect()

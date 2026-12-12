@@ -130,6 +130,7 @@ export function registerPersistedPtySpawn(
     if (
       error instanceof Error &&
       error.message === 'agent_session_exited_during_start' &&
+      !claim?.savedView &&
       runtime?.getPtyLivenessVerdict?.(ptyId)?.status === 'exited' &&
       binding
     ) {

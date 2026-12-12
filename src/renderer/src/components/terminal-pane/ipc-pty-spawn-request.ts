@@ -21,6 +21,34 @@ export async function spawnIpcPty(
   connectOptions: PtyConnectOptions,
   admittedSessionId?: string
 ): Promise<IpcPtySpawnResponse> {
+  if (connectOptions.passiveRestore) {
+    const { worktreeId, tabId, leafId, connectionId } = transportOptions
+    if (
+      !admittedSessionId ||
+      admittedSessionId !== connectOptions.sessionId ||
+      connectionId ||
+      !worktreeId ||
+      !tabId ||
+      !leafId ||
+      !window.api.pty.restoreSavedAgent
+    ) {
+      throw new Error('terminal_pane_owner_unverified')
+    }
+    const result = await window.api.pty.restoreSavedAgent({
+      worktreeId,
+      tabId,
+      leafId,
+      sessionId: admittedSessionId,
+      cols: connectOptions.cols ?? 80,
+      rows: connectOptions.rows ?? 24,
+      agent: connectOptions.passiveRestore.agent,
+      providerSession: connectOptions.passiveRestore.providerSession
+    })
+    if (!result.isReattach || result.id !== admittedSessionId || !result.incarnationId) {
+      throw new Error('terminal_pane_owner_changed')
+    }
+    return result
+  }
   if (
     !admittedSessionId &&
     transportOptions.launchAgent === 'opencode' &&

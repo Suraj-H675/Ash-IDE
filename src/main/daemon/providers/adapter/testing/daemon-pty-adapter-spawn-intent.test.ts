@@ -164,4 +164,36 @@ describe('daemon attach-only ownership', () => {
       { attachOnly: true, stableRestoreIncarnationId: 'live' }
     ])
   })
+
+  const passive = { ...attach, passiveRestore: true }
+
+  it('does not send a passive attach to an old daemon, even at the same protocol number', async () => {
+    const request = connect()
+    await expect(adapter.spawn(passive)).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('never falls back to create or kill if the saved process changes', async () => {
+    const request = connect()
+    adapter.transport.supportsPassiveRestore = true
+    request.mockResolvedValueOnce({ isNew: false, incarnationId: 'successor' })
+    await expect(adapter.spawn(passive)).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0]?.slice(0, 2)).toEqual([
+      'restoreSavedAgent',
+      { ...session, incarnationId: 'live' }
+    ])
+  })
+
+  it('rejects a retired pair before the passive attach reaches the wire', async () => {
+    const request = connect()
+    adapter.transport.supportsPassiveRestore = true
+    let current = true
+    vi.mocked(adapter.transport.captureConnectedPair).mockReturnValue(() => current)
+    adapter.historyGate = Promise.resolve()
+    const pending = adapter.spawn(passive)
+    current = false
+    await expect(pending).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+    expect(request).not.toHaveBeenCalled()
+  })
 })

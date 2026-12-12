@@ -11,6 +11,8 @@ export type InternalCreateOrAttachOptions = CreateOrAttachOptions & {
   /** Set by daemon admission only for an authoritative, non-mutating stable-pane restore. */
   stableRestore?: {
     incarnationId: string
+    /** Passive recovery must not replace another viewer or follow a changed socket pair. */
+    passivePairIsCurrent?: () => boolean
     viewer: { token: symbol; isCurrent: () => boolean } | null
   }
   agentSessionGeneration?: string

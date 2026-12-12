@@ -1,3 +1,4 @@
+import { registerSavedAgentViewTests } from './pty-connection-saved-view.spec'
 import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -450,27 +451,15 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
       }
     )
 
-    it('adopts an existing eager Linux terminal without issuing a launch or host probe', async () => {
-      await useLinuxPlatform()
-      seedSleepingPane(DEAD_SESSION_ID)
-      await advertiseSavedTerminal()
-      const { getEagerPtyBufferHandle } = await import('./pty-dispatcher')
-      vi.mocked(getEagerPtyBufferHandle).mockReturnValueOnce({ flush: () => '', dispose: () => {} })
-      const { transport, binding } = connectHiddenPane(
-        DEAD_SESSION_ID,
-        await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
-        true
-      )
-      try {
-        await flushAsyncTicks(15)
-        expect(window.api.pty.hasPty).not.toHaveBeenCalled()
-        expect(transport.attach).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ existingPtyId: DEAD_SESSION_ID })
-        )
-        expect(transport.connect).not.toHaveBeenCalled()
-      } finally {
-        binding.dispose()
-      }
+    registerSavedAgentViewTests({
+      getState: () => mockStoreState,
+      useLinuxPlatform,
+      seedSleepingPane,
+      setHostLiveness,
+      connectHiddenPane,
+      advertiseSavedTerminal,
+      deadSessionId: DEAD_SESSION_ID,
+      paneKey: PANE_KEY
     })
 
     it.each([

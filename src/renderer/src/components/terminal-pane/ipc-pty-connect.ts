@@ -51,6 +51,9 @@ export async function connectIpcPty(
     return
   }
   if (options.sessionId && hasPreHandlerPtyExit(options.sessionId)) {
+    if (options.passiveRestore) {
+      return
+    }
     context.bind(options.sessionId)
     handlers.registerData(options.sessionId)
     if (context.isDestroyed()) {
@@ -87,6 +90,9 @@ export async function connectIpcPty(
     const spawnResult = await spawnIpcPty(transportOptions, options, admittedSessionId)
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, spawnResult.id)
     const retireDisposedFreshSpawn = async (): Promise<void> => {
+      if (options.passiveRestore) {
+        return
+      }
       if (context.handleExplicitlyClosedConnect?.(spawnResult.id)) {
         return
       }
@@ -114,6 +120,9 @@ export async function connectIpcPty(
 
     // Drop foreign-incarnation exits for fresh and restored sessions alike; identity proves they cannot belong to this attachment.
     discardPreHandlerPtyExitFromForeignIncarnation(spawnResult.id, spawnResult.incarnationId)
+    if (options.passiveRestore && hasPreHandlerPtyExit(spawnResult.id)) {
+      return
+    }
     if (!admittedSessionId && !spawnResult.isReattach && !spawnResult.coldRestore) {
       // Only fresh spawns discard pre-request state; reattach deliberately re-owns a pre-existing ID and needs its real buffered exit.
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
@@ -167,7 +176,7 @@ export async function connectIpcPty(
     if (context.isDestroyed()) {
       return
     }
-    return handleConnectError(error, options, context)
+    return options.passiveRestore ? undefined : handleConnectError(error, options, context)
   }
 }
 

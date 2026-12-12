@@ -108,6 +108,8 @@ export type PtySpawnOptions = {
   expectedIncarnationId?: PtyIncarnationId
   /** True when runtime state makes the expected incarnation a hard attach fence. */
   expectedIncarnationIsAuthoritative?: boolean
+  /** Passive saved Linux agent: attach to the exact surviving owner only; never start or retry. */
+  passiveRestore?: boolean
   /** Windows-only per-tab shell selection without changing the persistent default. */
   shellOverride?: string
   /** Optional Unix interactive profile args; ignored for command and agent launches. */

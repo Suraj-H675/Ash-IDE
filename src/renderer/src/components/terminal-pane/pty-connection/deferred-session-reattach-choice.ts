@@ -65,7 +65,12 @@ function probeSavedAgent(session: ConnectPanePtySession, id: string | null): voi
       keepSavedHistory(session)
       return
     }
-    startDeferredSessionReattach(session, id)
+    startDeferredSessionReattach(session, id, {
+      savedView: {
+        identity: { agent: current.agent, providerSession: current.providerSession },
+        onUnavailable: () => keepSavedHistory(session)
+      }
+    })
   })
 }
 

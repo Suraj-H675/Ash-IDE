@@ -95,6 +95,7 @@ export type AdoptStablePaneArgs = {
   /** See StablePaneSpawnContext; adoption holds the pane's reservation through its fresh launch. */
   keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
   attachOnlyView?: true
+  passiveRestore?: { sessionId: string; incarnationId: string; isCurrent: () => boolean }
 }
 
 export type AdoptStablePaneResult = {
