@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TerminalSessionOwnerUnverifiedError } from '../../../protocol/daemon-errors'
 import { DaemonClient } from '../../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../daemon-pty-adapter'
 
@@ -56,5 +57,111 @@ describe('daemon spawn intent wire', () => {
       requestSpy.mockRestore()
       ensureConnectedSpy.mockRestore()
     }
+  })
+})
+
+describe('daemon attach-only ownership', () => {
+  const session = { sessionId: 'saved', cols: 80, rows: 24 }
+  const attach = {
+    ...session,
+    attachOnly: true,
+    expectedIncarnationIsAuthoritative: true,
+    expectedIncarnationId: 'live'
+  }
+  class TestAdapter extends DaemonPtyAdapter {
+    get transport() {
+      return this.client
+    }
+
+    historyGate?: Promise<void>
+    protected override async withHistorySpawnLock<T>(
+      sessionId: string,
+      operation: () => Promise<T>
+    ): Promise<T> {
+      if (this.historyGate) {
+        await this.historyGate
+      }
+      return super.withHistorySpawnLock(sessionId, operation)
+    }
+  }
+  let adapter: TestAdapter
+  function connect(protocolVersion?: number) {
+    adapter = new TestAdapter({
+      protocolVersion,
+      socketPath: '/tmp/unused-attach.sock',
+      tokenPath: '/tmp/unused-attach.token'
+    })
+    vi.spyOn(adapter.transport, 'ensureConnected').mockResolvedValue()
+    vi.spyOn(adapter.transport, 'isConnected').mockReturnValue(true)
+    vi.spyOn(adapter.transport, 'captureConnectedPair').mockImplementation(() => () => true)
+    return vi.spyOn(adapter.transport, 'request').mockResolvedValue({
+      isNew: false,
+      incarnationId: 'live',
+      pid: null,
+      shellState: 'unsupported',
+      snapshot: null
+    })
+  }
+
+  afterEach(() => {
+    adapter?.dispose()
+    vi.restoreAllMocks()
+  })
+
+  it('refuses a hard owner instead of creating and killing on v30, preserving the live input route', async () => {
+    const request = connect(30)
+    await adapter.spawn({ ...attach, expectedIncarnationIsAuthoritative: false })
+    expect(createPayloads(request)[0]).not.toHaveProperty('attachOnly')
+    const endpoint = adapter.captureDesktopInputEpoch(session.sessionId, 'live')
+    expect(endpoint?.isCurrent()).toBe(true)
+    request.mockClear().mockResolvedValueOnce({ isNew: true })
+
+    await expect(adapter.spawn(attach)).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+    expect(request).not.toHaveBeenCalled()
+    expect(endpoint?.isCurrent()).toBe(true)
+  })
+
+  it.each([
+    { sessionId: undefined },
+    { sessionId: '' },
+    { expectedIncarnationId: undefined },
+    { expectedIncarnationId: '' },
+    { expectedIncarnationId: 'a'.repeat(129) }
+  ])('rejects an incomplete hard binding before sending a request (#%#)', async (missing) => {
+    const request = connect()
+    await expect(adapter.spawn({ ...attach, ...missing })).rejects.toBeInstanceOf(
+      TerminalSessionOwnerUnverifiedError
+    )
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('keeps the owner and drops launch data on a supported attach', async () => {
+    const request = connect()
+    await expect(adapter.spawn({ ...attach, command: 'must-not-run' })).resolves.toMatchObject({
+      id: session.sessionId,
+      isReattach: true,
+      incarnationId: 'live'
+    })
+    const [payload] = createPayloads(request)
+    expect(payload).toMatchObject({ attachOnly: true, stableRestoreIncarnationId: 'live' })
+    expect(payload).toHaveProperty('command', undefined)
+  })
+
+  it('keeps the admitted owner across the async spawn lock', async () => {
+    const request = connect()
+    // A daemon with no history path otherwise acquires the lock synchronously.
+    let release!: () => void
+    adapter.historyGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const mutable = { ...attach }
+    const pending = adapter.spawn(mutable)
+    mutable.expectedIncarnationId = 'successor'
+    mutable.attachOnly = false
+    release()
+    await pending
+    expect(createPayloads(request)).toMatchObject([
+      { attachOnly: true, stableRestoreIncarnationId: 'live' }
+    ])
   })
 })

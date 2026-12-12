@@ -4703,8 +4703,8 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-spawn-request.ts",
-      "sha256": "ce1ee09a73241fe47ceb7e69df3ce8a8b75653058b30e4310fd3698133aed0a8",
-      "reason": "Ash M3: retain the exact authenticated viewer during an authoritative stable-pane restore."
+      "sha256": "8f76db57bc50b6714a6a8990002882733a47adf1101555ad04588000f1c40f34",
+      "reason": "Ash RT-07: Reject missing hard bindings or legacy attach emulation; forward the owner on supported attach."
     },
     {
       "path": "src/main/daemon/terminal-host/terminal-host-agent-session-claim.ts",
@@ -4858,8 +4858,8 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts",
-      "sha256": "95bbacb80891f0c2690b832b56347ad72db595ac3a9fbd2091db07b3d65f2bfd",
-      "reason": "Ash: publish legacy desktop attachment evidence after a successful create or attach on the same pair."
+      "sha256": "dc96713baf6b3d0c41efc8684a1c1a0aa6327f2f5d2a992d7123b892899197d5",
+      "reason": "Ash RT-07: Check a stable copy of the requested binding before dropping an existing input route."
     },
     {
       "path": "src/main/daemon/providers/routing/degraded-daemon-owner-recovery.ts",
@@ -5080,6 +5080,11 @@
       "path": "src/renderer/src/components/terminal-pane/pty-connection/hidden-agent-resume-deferral.ts",
       "sha256": "d4a6ece599f1522a61aa213c39ecd63e35cd950326d34e01c35ebccb946bcd57",
       "reason": "Ash RT-07: Share a mount-scoped host liveness check between passive and hidden reconnects."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/testing/daemon-pty-adapter-spawn-intent.test.ts",
+      "sha256": "f21a7e5c472a3ff44b903e6215b57c5dff72a933ac66cd46085c7dc131876ade",
+      "reason": "Ash RT-07: Exercise hard owner refusals, legacy input continuity, and the exact wire binding across async admission."
     }
   ]
 }

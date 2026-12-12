@@ -8,7 +8,12 @@ import {
   type SnapshotCheckpointResult
 } from './daemon-pty-runtime-state'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  HISTORY_SEED_TRANSFER_PROTOCOL_VERSION,
+  STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
+import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
+import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '../../../../shared/main-process-ndjson-framer'
 import {
@@ -103,6 +108,24 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
+
+  protected get supportsAttachOnly(): boolean {
+    return this.protocolVersion >= STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
+  }
+
+  protected assertAttachBinding(opts: PtySpawnOptions): void {
+    // A hard binding cannot use legacy create-then-retire emulation. Refuse before
+    // invalidating a live input route or waiting for another spawn to finish.
+    if (
+      opts.attachOnly &&
+      opts.expectedIncarnationIsAuthoritative &&
+      (!opts.sessionId ||
+        !isPtyIncarnationId(opts.expectedIncarnationId) ||
+        !this.supportsAttachOnly)
+    ) {
+      throw new TerminalSessionOwnerUnverifiedError(opts.sessionId ?? 'missing session')
+    }
+  }
 
   protected async createOrAttachSpawn(
     context: DaemonPtySpawnContext,

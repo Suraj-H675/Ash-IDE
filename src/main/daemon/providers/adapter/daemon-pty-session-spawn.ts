@@ -3,10 +3,7 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
-import {
-  STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
-  AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
-} from '../../protocol/daemon-protocol-version'
+import { AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
@@ -44,7 +41,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
-    const spawnOpts = this.withHistoryIsolation(opts)
+    const spawnOpts = { ...this.withHistoryIsolation(opts) }
+    this.assertAttachBinding(spawnOpts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
     this.legacyDesktopAttachments.delete(sessionId)
     const operation: PendingDaemonSpawnOperation = {
@@ -134,8 +132,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     const requestedSessionId = opts.sessionId!
     // Surviving v30 daemons can accidentally create on attach; reject that result before publishing.
     const attachOnly = opts.attachOnly === true
-    const emulateLegacyAttachOnly =
-      attachOnly && this.protocolVersion < STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
+    const emulateLegacyAttachOnly = attachOnly && !this.supportsAttachOnly
     let sessionId = requestedSessionId
     let wslDistro = resolveWslSessionContext({
       cwd: opts.cwd,
