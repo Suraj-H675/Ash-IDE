@@ -968,7 +968,7 @@
     },
     {
       "path": "src/main/providers/local-pty/local-pty-spawn.ts",
-      "sha256": "004667d52cc891756c38e2efcf7a371153ce5289e827561bc4b68f3ac79ed29c",
+      "sha256": "83e10e868de7f309a8eb42f3dfe7c7fa3d85ccc7da2799e1771b2e76b9c51b4a",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4568,7 +4568,7 @@
     },
     {
       "path": "src/main/providers/local-pty/local-pty-provider-spawn-session.test.ts",
-      "sha256": "51ac63d2334540aae0c20b3d81dc4cf2aba56f3ecb3b79562885293992754554",
+      "sha256": "50680067336f7f7348af7a8176a6aa243384005e873803cd6a4257451505aa96",
       "reason": "Exercise stale native callbacks, reentrant retirement, final-byte order and same-ID replacement using mocked local PTYs."
     },
     {
@@ -5065,6 +5065,11 @@
       "path": "src/renderer/src/lib/sleeping-record-execution-host-scope.ts",
       "sha256": "67a2327e4184fce7709e55a3ce8daa43b99f720e9b95690dd8592b85cb7dd0f6",
       "reason": "Ash RT-07: Require local workspace ownership before applying the history-only restore rule."
+    },
+    {
+      "path": "src/main/providers/local-pty/local-pty-spawn-state.ts",
+      "sha256": "aef88e25a48c79bce6d7eee2ff54b861430af88aec9817c692b4ce6d87077c5c",
+      "reason": "Ash RT-07: Check the runtime owner before reattaching and recheck it after a resize."
     }
   ]
 }

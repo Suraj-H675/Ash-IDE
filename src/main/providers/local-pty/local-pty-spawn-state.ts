@@ -1,3 +1,5 @@
+import { TerminalSessionOwnerUnverifiedError } from '../../daemon/protocol/daemon-errors'
+import type { PtySpawnOptions } from '../pty-provider-contract'
 import type { PtySpawnResult } from '../pty-spawn-result'
 import {
   pendingLocalPtySpawns,
@@ -59,10 +61,21 @@ export function cancelAllPendingLocalPtySpawns(): void {
   }
 }
 
-export function reattachLocalPty(id: string, cols: number, rows: number): PtySpawnResult | null {
+export function reattachLocalPty(id: string, options: PtySpawnOptions): PtySpawnResult | null {
   const existing = ptyProcesses.get(id)
   if (!existing) {
     return null
+  }
+  const { cols, rows, expectedIncarnationId, expectedIncarnationIsAuthoritative } = options
+  const incarnationId = ptyIncarnations.get(id)
+  // The public ID can be reused during shutdown. Check the runtime owner before
+  // touching its grid; a persisted hint alone is not an authoritative binding.
+  const missingOwner = expectedIncarnationId !== undefined && !incarnationId
+  const wrongOwner =
+    expectedIncarnationIsAuthoritative &&
+    (!expectedIncarnationId || expectedIncarnationId !== incarnationId)
+  if (options.attachOnly && (missingOwner || wrongOwner)) {
+    throw new TerminalSessionOwnerUnverifiedError(id)
   }
   let resized = false
   try {
@@ -71,9 +84,13 @@ export function reattachLocalPty(id: string, cols: number, rows: number): PtySpa
   } catch {
     /* Existing PTY may reject resize during teardown; still return the live handle. */
   }
+  // A synchronous exit during resize must not return a different process's identity.
+  if (ptyProcesses.get(id) !== existing || ptyIncarnations.get(id) !== incarnationId) {
+    throw new TerminalSessionOwnerUnverifiedError(id)
+  }
   return {
     id,
-    ...(ptyIncarnations.has(id) ? { incarnationId: ptyIncarnations.get(id) } : {}),
+    ...(incarnationId !== undefined ? { incarnationId } : {}),
     pid: existing.pid,
     ...(ptyWslDistroById.has(id) ? { wslDistro: ptyWslDistroById.get(id) ?? null } : {}),
     isReattach: true,

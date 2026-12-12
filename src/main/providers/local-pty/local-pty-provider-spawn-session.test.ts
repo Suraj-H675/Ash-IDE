@@ -132,11 +132,17 @@ vi.mock('../../pty/shell-startup/shell-prompt-readiness-probe', () => ({
 }))
 
 import type { IPty } from 'node-pty'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../../daemon/protocol/daemon-errors'
 import { createLocalPtyLaunchPlan, DeferredLocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { activateLocalPtySession } from './local-pty-session-activation'
 import { LocalPtyProvider } from './local-pty-provider'
 import {
   clearPtyState,
+  ptyIncarnations,
+  ptyShutdownOperations,
   ptyDisposables,
   ptyExitDisposables,
   ptyPhysicalExits,
@@ -191,6 +197,109 @@ describe('LocalPtyProvider', () => {
   })
 
   describe('spawn', () => {
+    it('refuses a retired owner before resizing its same-ID replacement', async () => {
+      const original = await provider.spawn({ cols: 80, rows: 24, sessionId: 'saved-pane' })
+      const shutdown = Promise.withResolvers<void>()
+      ptyShutdownOperations.set(original.id, {
+        proc: provider.getPtyProcess(original.id)!,
+        promise: shutdown.promise,
+        immediate: true,
+        rootSignalled: true
+      })
+      const attach = {
+        sessionId: original.id,
+        cols: 112,
+        rows: 33,
+        attachOnly: true,
+        expectedIncarnationIsAuthoritative: true
+      }
+      const pending = provider.spawn({ ...attach, expectedIncarnationId: original.incarnationId })
+      ptyShutdownOperations.delete(original.id)
+      clearPtyState(original.id)
+      const replacement = { ...mockProc, pid: 24680, resize: vi.fn() }
+      spawnMock.mockReturnValueOnce(replacement)
+      const current = await provider.spawn({ cols: 80, rows: 24, sessionId: original.id })
+      expect(current.incarnationId).not.toBe(original.incarnationId)
+      spawnMock.mockClear()
+      shutdown.resolve()
+      await expect(pending).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+      expect(mockProc.resize).not.toHaveBeenCalled()
+      expect(replacement.resize).not.toHaveBeenCalled()
+      expect(provider.getPtyProcess(original.id)).toBe(replacement)
+      await expect(
+        provider.spawn({ ...attach, expectedIncarnationId: current.incarnationId })
+      ).resolves.toMatchObject({
+        isReattach: true,
+        pid: replacement.pid,
+        incarnationId: current.incarnationId,
+        attachedGrid: { cols: 112, rows: 33 }
+      })
+      expect(replacement.resize).toHaveBeenCalledExactlyOnceWith(112, 33)
+      expect(replacement.kill).not.toHaveBeenCalled()
+      expect(spawnMock).not.toHaveBeenCalled()
+    })
+
+    it('preserves advisory restore hints and reports no grid if the same owner rejects resize', async () => {
+      const session = await provider.spawn({ cols: 80, rows: 24 })
+      mockProc.resize.mockImplementationOnce(() => {
+        throw new Error('unavailable grid')
+      })
+      const attached = await provider.spawn({
+        sessionId: session.id,
+        cols: 112,
+        rows: 33,
+        attachOnly: true,
+        expectedIncarnationId: 'persisted-hint',
+        expectedIncarnationIsAuthoritative: false
+      })
+      expect(attached).toMatchObject({ isReattach: true, incarnationId: session.incarnationId })
+      expect(attached.attachedGrid).toBeUndefined()
+      expect(mockProc.resize).toHaveBeenCalledExactlyOnceWith(112, 33)
+    })
+
+    it('distinguishes an unknown owner from an absent terminal on attach', async () => {
+      const session = await provider.spawn({ cols: 80, rows: 24 })
+      const attach = {
+        sessionId: session.id,
+        cols: 120,
+        rows: 36,
+        attachOnly: true,
+        expectedIncarnationIsAuthoritative: true
+      }
+      spawnMock.mockClear()
+      await expect(provider.spawn(attach)).rejects.toBeInstanceOf(
+        TerminalSessionOwnerUnverifiedError
+      )
+      ptyIncarnations.delete(session.id)
+      const request = { ...attach, expectedIncarnationId: session.incarnationId }
+      await expect(provider.spawn(request)).rejects.toBeInstanceOf(
+        TerminalSessionOwnerUnverifiedError
+      )
+      await expect(
+        provider.spawn({ ...request, expectedIncarnationIsAuthoritative: false })
+      ).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+      expect(mockProc.resize).not.toHaveBeenCalled()
+      clearPtyState(session.id)
+      await expect(provider.spawn(request)).rejects.toBeInstanceOf(SessionNotFoundError)
+      expect(spawnMock).not.toHaveBeenCalled()
+    })
+
+    it('does not label a reattach with a different owner after a synchronous resize', async () => {
+      const session = await provider.spawn({ cols: 80, rows: 24 })
+      mockProc.resize.mockImplementationOnce(() => clearPtyState(session.id))
+      await expect(
+        provider.spawn({
+          sessionId: session.id,
+          cols: 115,
+          rows: 32,
+          attachOnly: true,
+          expectedIncarnationId: session.incarnationId,
+          expectedIncarnationIsAuthoritative: true
+        })
+      ).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+      expect(mockProc.resize).toHaveBeenCalledExactlyOnceWith(115, 32)
+    })
+
     it('does not deliver output from a retired PTY owner to runtime or current listeners', async () => {
       const runtimeData = vi.fn()
       const viewData = vi.fn()
