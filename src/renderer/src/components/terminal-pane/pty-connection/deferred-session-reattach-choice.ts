@@ -1,6 +1,7 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { useAppStore } from '@/store'
+import { showHistoryOnlyQuitPane } from '@/lib/pane-spawn-deferral-registry'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { getEagerPtyBufferHandle } from '../pty-dispatcher'
 
@@ -15,7 +16,16 @@ import { startDeferredSessionReattachUnlessHiddenAgentResume } from './hidden-ag
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
-export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
+function keepSavedHistory(session: ConnectPanePtySession): void {
+  // Do not erase existing screen contents or send queued input to a future terminal.
+  session.transport.abandonPreconnectInput?.()
+  session.waitTeardowns.push(showHistoryOnlyQuitPane(session.cacheKey, session.pane.terminal))
+}
+
+export function runDeferredSessionReattachChoice(
+  session: ConnectPanePtySession,
+  ifUnbound: 'history' | 'start' = 'start'
+): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId) {
     session.startFreshSpawn()
@@ -147,9 +157,16 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
   } else {
     session.allowInitialIdleCacheSeed = false
     const pendingSpawn = pendingSpawnByPaneKey.get(session.pendingSpawnKey)
+    const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)
+    const stale = pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration
+    // A remounted pane may still join its own in-flight start. A stale or failed
+    // start does not authorize a second process for a saved agent.
+    if (ifUnbound === 'history' && (!pendingSpawn || stale)) {
+      keepSavedHistory(session)
+      return
+    }
     if (pendingSpawn) {
-      const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)
-      if (pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration) {
+      if (stale) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> STALE PENDING SPAWN`)
         session.startFreshSpawn()
         scheduleRuntimeGraphSync()
@@ -165,6 +182,10 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
             return
           }
           if (!spawnedPtyId) {
+            if (ifUnbound === 'history') {
+              keepSavedHistory(session)
+              return
+            }
             // StrictMode remount must respawn after an empty completed spawn promise instead of attaching to a dead surface.
             if (!isWebTerminalSurfaceTabId(session.deps.tabId)) {
               console.warn(

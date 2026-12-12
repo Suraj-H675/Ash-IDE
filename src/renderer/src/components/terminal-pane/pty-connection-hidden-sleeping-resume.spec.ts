@@ -15,7 +15,8 @@ import {
   createMockTransport,
   createPane,
   createManager,
-  type MockTransport
+  type MockTransport,
+  type MockPane
 } from './pty-connection-test-pane-fixtures'
 import {
   buildPaneConnectionDeps,
@@ -33,6 +34,7 @@ import {
 import { mockPanePtyArgs } from './pty-connection-test-connect-mock-pane'
 
 type HiddenPaneBinding = {
+  dispose: () => void
   noteVisibilityResume: () => void
   wakeHibernatedAgentIfArmed: (claimed?: Set<string>) => string | null
 }
@@ -88,21 +90,24 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
 
   function connectHiddenPane(
     restoredPtyId: string | null,
-    agentTitleMocks: PtyConnectionAgentTitleMocks
+    agentTitleMocks: PtyConnectionAgentTitleMocks,
+    initiallyVisible = false,
+    pane = createPane(2)
   ): {
     transport: MockTransport
     binding: HiddenPaneBinding
     isVisibleRef: { current: boolean }
   } {
     const transport = createResumingTransport()
+    transport.abandonPreconnectInput = vi.fn()
     transportFactoryQueue.push(transport)
-    const isVisibleRef = { current: false }
+    const isVisibleRef = { current: initiallyVisible }
     const deps = buildPaneConnectionDeps(() => mockStoreState, {
       restoredLeafId: LEAF_2,
       restoredPtyIdByLeafId: restoredPtyId ? { [LEAF_2]: restoredPtyId } : {},
       isVisibleRef
     })
-    return { transport, binding: connectPane(deps, agentTitleMocks), isVisibleRef }
+    return { transport, binding: connectPane(deps, agentTitleMocks, pane), isVisibleRef }
   }
 
   /** A pane transport with no PTY until a connect binds one, as after a relaunch. */
@@ -118,9 +123,10 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
 
   function connectPane(
     deps: ReturnType<typeof buildPaneConnectionDeps>,
-    agentTitleMocks: PtyConnectionAgentTitleMocks
+    agentTitleMocks: PtyConnectionAgentTitleMocks,
+    pane: MockPane = createPane(2)
   ): HiddenPaneBinding {
-    const args = mockPanePtyArgs(createPane(2), createManager(2), deps)
+    const args = mockPanePtyArgs(pane, createManager(2), deps)
     bindPaneAgentTitleMocks(args[2], agentTitleMocks)
 
     return connectPanePtyRef!(...args)
@@ -170,6 +176,201 @@ export function registerPtyConnectionHiddenSleepingResumeTests(): void {
     afterEach(async () => {
       await restoreTerminalTestGlobals()
     })
+
+    async function useLinuxPlatform(): Promise<void> {
+      vi.mocked(window.api.platform.get).mockReturnValue({
+        ...window.api.platform.get(),
+        platform: 'linux',
+        osRelease: '6'
+      })
+      const { resetRendererAppPlatformCacheForTests } = await import('@/lib/renderer-app-platform')
+      resetRendererAppPlatformCacheForTests()
+    }
+
+    it.each([true, false])(
+      'leaves an unbound saved Linux agent available in history without starting it (initially visible=%s)',
+      async (initiallyVisible) => {
+        await useLinuxPlatform()
+        seedSleepingPane(null)
+        const original = mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]!
+        const orphanPaneKey = makePaneKey('prior-tab', LEAF_2)
+        mockStoreState.sleepingAgentSessionsByPaneKey[orphanPaneKey] = {
+          ...original,
+          paneKey: orphanPaneKey,
+          tabId: 'prior-tab'
+        }
+        const { resumeSleepingAgentSessionsForWorktree } =
+          await import('@/lib/resume-sleeping-agent-session')
+        expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(0)
+        const pane = createPane(2)
+        pane.terminal.write('Already painted history')
+        const { transport, binding, isVisibleRef } = connectHiddenPane(
+          null,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          initiallyVisible,
+          pane
+        )
+        await flushAsyncTicks(15)
+        expectNoWindowStart(transport, mockStoreState)
+        expect(transport.connect).not.toHaveBeenCalled()
+        isVisibleRef.current = true
+        binding.noteVisibilityResume()
+        await flushAsyncTicks(10)
+        expectNoWindowStart(transport, mockStoreState)
+        expect(transport.connect).not.toHaveBeenCalled()
+        expect(window.api.pty.hasPty).not.toHaveBeenCalled()
+        expect(transport.abandonPreconnectInput).toHaveBeenCalledOnce()
+        expect(transport.sendInput).not.toHaveBeenCalled()
+        expect(pane.terminal.options.disableStdin).toBe(true)
+        expect(pane.terminal.clear).not.toHaveBeenCalled()
+        expect(pane.terminal.write).toHaveBeenCalledExactlyOnceWith('Already painted history')
+        expect(mockStoreState.clearSleepingAgentSession).not.toHaveBeenCalled()
+        expect(mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(original)
+        expect(mockStoreState.sleepingAgentSessionsByPaneKey[orphanPaneKey]).toBeDefined()
+        binding.dispose()
+        expect(pane.terminal.options.disableStdin).toBeUndefined()
+      }
+    )
+
+    it.each([
+      { worktreeId: 'wt-1', sameSession: true, remote: false, sweepFirst: true },
+      { worktreeId: 'wt-1', sameSession: false, remote: false, sweepFirst: false },
+      { worktreeId: 'wt-2', sameSession: true, remote: false, sweepFirst: true },
+      { worktreeId: 'wt-2', sameSession: true, remote: false, sweepFirst: false },
+      { worktreeId: 'wt-2', sameSession: true, remote: true, sweepFirst: false }
+    ])(
+      'honors a saved quit claim when a live note mounts ($worktreeId, same=$sameSession, remote=$remote, sweep=$sweepFirst)',
+      async ({ worktreeId, sameSession, remote, sweepFirst }) => {
+        await useLinuxPlatform()
+        seedSleepingPane(null, { origin: 'live' })
+        const live = mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]!
+        const priorKey = makePaneKey('prior-tab', LEAF_2)
+        if (worktreeId !== 'wt-1') {
+          mockStoreState.repos.push({ id: 'repo2', connectionId: remote ? 'ssh-1' : null })
+          mockStoreState.worktreesByRepo.repo2 = [
+            { id: worktreeId, repoId: 'repo2', path: '/tmp/wt-2' }
+          ]
+          mockStoreState.tabsByWorktree[worktreeId] = []
+        }
+        mockStoreState.tabsByWorktree[worktreeId]!.push({ id: 'prior-tab', ptyId: null })
+        mockStoreState.terminalLayoutsByTabId!['prior-tab'] =
+          mockStoreState.terminalLayoutsByTabId!['tab-1']!
+        const quit = {
+          ...live,
+          paneKey: priorKey,
+          tabId: 'prior-tab',
+          worktreeId,
+          connectionId: remote ? 'ssh-1' : null,
+          origin: 'quit',
+          providerSession: { key: 'session_id', id: sameSession ? 'codex-session-1' : 'other' }
+        }
+        mockStoreState.sleepingAgentSessionsByPaneKey[priorKey] = quit
+        if (sweepFirst) {
+          mockStoreState.pendingStartupByTabId = {}
+          mockStoreState.automaticAgentResumeClaimsByTabId = {}
+          const launcher = await import('@/lib/sleeping-agent-session-launch')
+          const { resumeSleepingAgentSessionsForWorktree } =
+            await import('@/lib/resume-sleeping-agent-session')
+          const start = vi.spyOn(launcher, 'launchSleepingAgentSession').mockReturnValue(true)
+          try {
+            expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(0)
+            expect(start).not.toHaveBeenCalled()
+          } finally {
+            start.mockRestore()
+          }
+        }
+        const pane = createPane(2)
+        const { transport, binding } = connectHiddenPane(
+          null,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          true,
+          pane
+        )
+        try {
+          await flushAsyncTicks(15)
+          expect(mockStoreState.sleepingAgentSessionsByPaneKey[priorKey]).toBe(quit)
+          if (sameSession && !remote) {
+            expectNoWindowStart(transport, mockStoreState)
+            expect(transport.connect).not.toHaveBeenCalled()
+            expect(pane.terminal.options.disableStdin).toBe(true)
+            expect(mockStoreState.sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(live)
+          } else if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+            await expectAttachedToMainStart(transport)
+          } else {
+            expect(resumeCommands(transport)[0]).toContain("'resume' 'codex-session-1'")
+          }
+        } finally {
+          binding.dispose()
+        }
+      }
+    )
+
+    it.each(['pty-in-flight', null])(
+      'joins an already requested pane start but never retries it on passive restore (result=%s)',
+      async (result) => {
+        await useLinuxPlatform()
+        seedSleepingPane(null)
+        const { pendingSpawnByPaneKey } = await import('./pty-connection/pty-connect-limits')
+        const pending = createDeferred<string | null>()
+        const key = JSON.stringify([PANE_KEY, 0])
+        pendingSpawnByPaneKey.set(key, pending.promise)
+        const pane = createPane(2)
+        const { transport, binding } = connectHiddenPane(
+          null,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          true,
+          pane
+        )
+        try {
+          await flushAsyncTicks(10)
+          expect(transport.connect).not.toHaveBeenCalled()
+          expect(transport.attach).not.toHaveBeenCalled()
+          pending.resolve(result)
+          await flushAsyncTicks(12)
+          expectNoWindowStart(transport, mockStoreState)
+          expect(transport.connect).not.toHaveBeenCalled()
+          if (result) {
+            expect(transport.attach).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({ existingPtyId: result })
+            )
+            expect(pane.terminal.options.disableStdin).not.toBe(true)
+          } else {
+            expect(transport.attach).not.toHaveBeenCalled()
+            expect(pane.terminal.options.disableStdin).toBe(true)
+          }
+        } finally {
+          pendingSpawnByPaneKey.delete(key)
+          binding.dispose()
+        }
+      }
+    )
+
+    it.each([null, DEAD_SESSION_ID])(
+      'keeps ordinary Linux shell starts and bound reattaches on their existing paths (saved PTY=%s)',
+      async (savedPtyId) => {
+        await useLinuxPlatform()
+        seedSleepingPane(savedPtyId)
+        if (!savedPtyId) {
+          mockStoreState.sleepingAgentSessionsByPaneKey = {}
+        }
+        const { transport } = connectHiddenPane(
+          savedPtyId,
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status'),
+          true
+        )
+        await flushAsyncTicks(15)
+        if (savedPtyId) {
+          expect(transport.connect).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ sessionId: savedPtyId })
+          )
+        } else if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          await expectWindowStartAskedMain(transport, PANE_KEY, mockStoreState)
+        } else {
+          expect(transport.connect).toHaveBeenCalledOnce()
+          expect(resumeCommands(transport)).toEqual([undefined])
+        }
+      }
+    )
 
     it('waits for the reveal before resuming a hidden pane that has no PTY to reattach', async () => {
       seedSleepingPane(null)

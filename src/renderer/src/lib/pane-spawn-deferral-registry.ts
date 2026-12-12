@@ -14,6 +14,11 @@ export type PaneSpawnDeferral = {
 const deferralsByPaneKey = new Map<string, PaneSpawnDeferral>()
 // Why: a hidden pane holding its sleeping agent's resume until shown owns that session too, with no overlay.
 const revealHoldsByPaneKey = new Map<string, () => boolean>()
+type HistoryTerminal = { options: { disableStdin?: boolean } }
+const historyOnlyQuitPanes = new Map<
+  string,
+  { terminal: HistoryTerminal; previous: boolean | undefined }
+>()
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -39,7 +44,11 @@ export function getPaneSpawnDeferral(paneKey: string): PaneSpawnDeferral | undef
 
 /** A mounted pane holding a restore its host deferred, or one held until shown; it owns that session's resume. */
 export function isPaneSpawnDeferred(paneKey: string): boolean {
-  return deferralsByPaneKey.has(paneKey) || revealHoldsByPaneKey.get(paneKey)?.() === true
+  return (
+    deferralsByPaneKey.has(paneKey) ||
+    historyOnlyQuitPanes.has(paneKey) ||
+    revealHoldsByPaneKey.get(paneKey)?.() === true
+  )
 }
 
 export function holdPaneResumeUntilShown(paneKey: string, isHolding: () => boolean): void {
@@ -78,6 +87,32 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener)
   }
+}
+
+export function showHistoryOnlyQuitPane(paneKey: string, terminal: HistoryTerminal): () => void {
+  // A remount can reuse the same terminal before the previous binding disposes.
+  const old = historyOnlyQuitPanes.get(paneKey)
+  if (old) {
+    old.terminal.options.disableStdin = old.previous
+  }
+  const owner = { terminal, previous: terminal.options.disableStdin }
+  terminal.options.disableStdin = true
+  historyOnlyQuitPanes.set(paneKey, owner)
+  notify()
+  return () => {
+    if (historyOnlyQuitPanes.get(paneKey) === owner) {
+      terminal.options.disableStdin = owner.previous
+      historyOnlyQuitPanes.delete(paneKey)
+      notify()
+    }
+  }
+}
+
+export function useHistoryOnlyQuitPane(paneKey: string, terminal: HistoryTerminal): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => historyOnlyQuitPanes.get(paneKey)?.terminal === terminal
+  )
 }
 
 export function usePaneSpawnDeferral(paneKey: string): PaneSpawnDeferral | undefined {

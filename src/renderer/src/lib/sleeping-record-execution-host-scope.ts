@@ -1,6 +1,7 @@
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toSshExecutionHostId,
   toRuntimeExecutionHostId,
@@ -57,6 +58,16 @@ export function sleepingRecordNamesAnotherExecutionHost(
 }
 
 type SleepingRecordOwnerState = WorktreeRuntimeOwnerState & FolderWorkspaceRuntimeOwnerState
+
+export function sleepingRecordHasLocalWorkspace(
+  record: SleepingAgentSessionRecord,
+  state: SleepingRecordOwnerState
+): boolean {
+  return (
+    !record.connectionId &&
+    currentExecutionHostIdForRecord(record, state) === LOCAL_EXECUTION_HOST_ID
+  )
+}
 
 // Current routing selection is identity evidence; a focused runtime is not.
 function currentExecutionHostIdForRecord(

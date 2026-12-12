@@ -34,6 +34,7 @@ export type MockTransport = {
       impl: (opts: { callbacks?: ConnectCallbacks } & Record<string, unknown>) => Promise<unknown>
     ) => unknown
   }
+  abandonPreconnectInput?: Mock<() => void>
   disconnect: ReturnType<typeof vi.fn>
   detach?: ReturnType<typeof vi.fn>
   sendInput: ReturnType<typeof vi.fn>
@@ -107,6 +108,7 @@ export type MockPaneTerminal = {
   modes: { bracketedPasteMode: boolean; sendFocusMode: boolean }
   options: {
     windowsPty?: ITerminalOptions['windowsPty']
+    disableStdin?: boolean
     scrollback: number
     ignoreBracketedPasteMode: boolean
     theme: { foreground: string; background: string }

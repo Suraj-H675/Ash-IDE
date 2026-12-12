@@ -10,6 +10,7 @@ import {
   getProviderSessionClaimKey,
   activationTreatsNoteAsFinished,
   isStrandedWorkspaceSleepRecord,
+  getHistoryOnlyAgentClaims,
   recordPaneIsOwnedByPreservedPane,
   stablePaneHasLivePty
 } from './sleeping-agent-pane-ownership'
@@ -230,6 +231,8 @@ export function resumeSleepingAgentSessionsForWorktree(
         (!isWorkspaceSleepRecord(record) || isStrandedWorkspaceSleepRecord(record, state))
     )
     .sort((a, b) => a.capturedAt - b.capturedAt || a.updatedAt - b.updatedAt)
+  // A duplicate saved note cannot start the same session from another tab.
+  const keptInHistory = getHistoryOnlyAgentClaims(state)
   const validWorktreeRecords = worktreeRecords.filter(
     (record) => !isInvalidWorktreeActivationRecord(record)
   )
@@ -257,7 +260,7 @@ export function resumeSleepingAgentSessionsForWorktree(
       continue
     }
     // Host-deferred panes own queued startup without PTYs; retain their records for opening instead of clearing as duplicates.
-    if (isPaneSpawnDeferred(record.paneKey)) {
+    if (isPaneSpawnDeferred(record.paneKey) || keptInHistory(record)) {
       continue
     }
     if (isInvalidWorktreeActivationRecord(record)) {

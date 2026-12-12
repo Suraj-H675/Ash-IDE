@@ -2668,7 +2668,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "d27fadcb6c50b898f303aecb3c9de22de2c539090034405a07d51559ad2b0996",
+      "sha256": "981af01c0d02a2156115c89185e21f01702f44fb75af594d6ef9c9c2f2af58b6",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5010,6 +5010,61 @@
       "path": "src/main/runtime/orchestration/db/orchestration-db.ts",
       "sha256": "03a85797171cfac28b99ee9b05f5337bedbe5fd42e2541a4ccf1dacb4be37813",
       "reason": "Ash M7: install the active worker folder lookup index on new and existing local Run databases."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/TerminalPaneSleepingPortals.tsx",
+      "sha256": "4574f207de0bf453d59df85ce4613a586824a19e0e9183242c55094ce2cf80c4",
+      "reason": "Ash RT-07: Offer access to Agents instead of launching an unbound saved agent."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/TerminalSleepingPaneOverlay.test.tsx",
+      "sha256": "5ecc5b7e3ed984b09e19f5bfb09de6b4ce7d2b014661f8fc5ef1b9dc08d913d2",
+      "reason": "Ash RT-07: Exercise the actual history portal, keyboard navigation and remount cleanup."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection-hidden-sleeping-resume.spec.ts",
+      "sha256": "e66f89e30513edb7dfed6d95e3db74729f4f10ecd03da429852865f3134488a1",
+      "reason": "Ash RT-07: Check passive Linux restore and activation, including a same-pane start already in flight."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection-test-pane-fixtures.ts",
+      "sha256": "d17ac4b316b992c9626519c4346ace26d288d977cfe5fa8dd0cd8352bdc7fa50",
+      "reason": "Ash RT-07: Expose input cancellation and read-only terminal state to pane restore tests."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-attach.ts",
+      "sha256": "9d8c273c7cab0ec688b268c0b7f295f44d1761534950e665c2e298da8da3efdf",
+      "reason": "Ash RT-07: Pass the passive restore policy to the pane owner after remote routing."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/deferred-session-reattach-choice.ts",
+      "sha256": "e13ae458901ba88d91fa75d0331688427835a7370f8db2ca7697456e1f22bc1c",
+      "reason": "Ash RT-07: Join an existing pending start without creating a new agent when no terminal binds."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/run-deferred-connect.ts",
+      "sha256": "50041e361a1ef2e1a5bcad5832b1384bb0a41c6b8fef14d546e463e636aa2c6a",
+      "reason": "Ash RT-07: Separate unbound local quit records from explicit and remote launches."
+    },
+    {
+      "path": "src/renderer/src/lib/pane-spawn-deferral-registry.ts",
+      "sha256": "6ccddfd1ceafe91ea5ecb7c27c0a8b9f978ff022649e501a6aea61e834ad7330",
+      "reason": "Ash RT-07: Track the terminal that owns the history notice and preserve its input state on remount."
+    },
+    {
+      "path": "src/renderer/src/lib/resume-sleeping-agent-session.ts",
+      "sha256": "e6b7e5fd0d5ad17b465fad1f109d86951c227aa2aa51b3373f74ff5499b32e0d",
+      "reason": "Ash RT-07: Keep activation from launching an alias of an agent retained in history."
+    },
+    {
+      "path": "src/renderer/src/lib/sleeping-agent-pane-ownership.ts",
+      "sha256": "5d1a85251b2c60682d2e13cc3bab082c947f9f524b5e6639ca850eae44ea1ffd",
+      "reason": "Ash RT-07: Identify unbound single-pane Linux quit records that must not start automatically."
+    },
+    {
+      "path": "src/renderer/src/lib/sleeping-record-execution-host-scope.ts",
+      "sha256": "67a2327e4184fce7709e55a3ce8daa43b99f720e9b95690dd8592b85cb7dd0f6",
+      "reason": "Ash RT-07: Require local workspace ownership before applying the history-only restore rule."
     }
   ]
 }

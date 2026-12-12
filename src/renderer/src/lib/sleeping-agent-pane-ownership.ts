@@ -1,5 +1,10 @@
 import type { useAppStore } from '@/store'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  agentProviderSessionsEqual,
+  isResumableTuiAgent,
+  normalizeAgentProviderSession,
+  type SleepingAgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   TerminalLayoutSnapshot,
@@ -16,6 +21,11 @@ import { isWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/term
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { isWorkspaceSleepRecord } from '../../../shared/workspace-sleep'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
+import { getRendererAppPlatform } from './renderer-app-platform'
+import {
+  sleepingRecordHasLocalWorkspace,
+  sleepingRecordHostAllowsSessionClaim
+} from './sleeping-record-execution-host-scope'
 
 export { getProviderSessionClaimKey }
 
@@ -155,6 +165,69 @@ export function isStrandedWorkspaceSleepRecord(
   )
 }
 
+function isUnboundLocalAgentPane(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState
+): boolean {
+  const pane = parsePaneKey(record.paneKey)
+  if (
+    getRendererAppPlatform() !== 'linux' ||
+    !pane ||
+    (record.tabId && record.tabId !== pane.tabId) ||
+    isWebTerminalSurfaceTabId(pane.tabId) ||
+    !isResumableTuiAgent(record.agent) ||
+    !normalizeAgentProviderSession(record.providerSession)
+  ) {
+    return false
+  }
+  const tab = state.tabsByWorktree[record.worktreeId]?.find((item) => item.id === pane.tabId)
+  const layout = state.terminalLayoutsByTabId[pane.tabId]
+  const unifiedTab = state.unifiedTabsByWorktree[record.worktreeId]?.find(
+    (item) => item.contentType === 'terminal' && item.entityId === pane.tabId
+  )
+  return Boolean(
+    tab &&
+    layout?.root?.type === 'leaf' &&
+    layout.root.leafId === pane.leafId &&
+    !tab.ptyId &&
+    !layout.ptyIdsByLeafId?.[pane.leafId] &&
+    !state.ptyIdsByTabId[pane.tabId]?.length &&
+    !state.pendingStartupByTabId?.[pane.tabId] &&
+    state.terminalPaneStartsByPaneKey?.[record.paneKey]?.status !== 'starting' &&
+    (!unifiedTab?.executionHostId || unifiedTab.executionHostId === 'local') &&
+    sleepingRecordHasLocalWorkspace(record, state)
+  )
+}
+
+/** A provider transcript can be named by multiple local workspaces. Compute
+ * the eligible quit notes once per sweep, not once per tab in the workspace. */
+export function getHistoryOnlyAgentClaims(state: AppStoreState) {
+  const quitNotes = Object.values(state.sleepingAgentSessionsByPaneKey).filter(
+    (note) => note.origin === 'quit' && isUnboundLocalAgentPane(note, state)
+  )
+  return (record: SleepingAgentSessionRecord): boolean =>
+    quitNotes.some(
+      (note) =>
+        note === record ||
+        (note.agent === record.agent &&
+          agentProviderSessionsEqual(record.agent, note.providerSession, record.providerSession) &&
+          sleepingRecordHasLocalWorkspace(record, state) &&
+          sleepingRecordHostAllowsSessionClaim(note, record, state))
+    )
+}
+
+/** Passive pane mount runs independently of the activation sweep. */
+export function shouldKeepUnboundAgentInHistory(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState
+): boolean {
+  return (
+    !isWorkspaceSleepRecord(record) &&
+    isUnboundLocalAgentPane(record, state) &&
+    (record.origin === 'quit' || getHistoryOnlyAgentClaims(state)(record))
+  )
+}
+
 export function recordPaneIsOwnedByPreservedPane(
   record: SleepingAgentSessionRecord,
   state: AppStoreState
@@ -178,7 +251,10 @@ export function recordPaneIsOwnedByPreservedPane(
       return true
     }
     // Deferred panes own resume without PTYs; launching elsewhere would put two --resume writers on one transcript.
-    if (isPaneSpawnDeferred(record.paneKey)) {
+    if (
+      isPaneSpawnDeferred(record.paneKey) ||
+      (record.origin === 'quit' && isUnboundLocalAgentPane(record, state))
+    ) {
       return true
     }
     // Current live PTYs own sessions regardless of activation reconnect ownership; never launch a duplicate.
