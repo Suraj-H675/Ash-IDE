@@ -8,6 +8,7 @@ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
 import { syncTrafficLightPosition } from './main-window-visual-lifecycle'
 import { consumeUserQuitWindowClose } from './user-quit-window-close'
+import { resumeDashboardPopoutBoundsPersistence } from './dashboard-popout-window'
 
 export const WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS = QUIT_RENDERER_ACK_TIMEOUT_MS
 
@@ -109,7 +110,7 @@ export function installMainWindowCloseLifecycle(args: {
         windowCloseConfirmed = false
       }
       // Freeze remembered bounds before teardown resize/move/unmaximize events can overwrite them.
-      state.freezeBoundsOnQuit()
+      state.freezeBoundsOnQuit(closeAction === 'allow-confirmed')
       return
     }
     e.preventDefault()
@@ -128,6 +129,7 @@ export function installMainWindowCloseLifecycle(args: {
   mainWindow.webContents.on('will-prevent-unload', () => {
     // A veto cancels quit; resume bounds persistence for subsequent user resizing.
     state.resumeBoundsPersistence()
+    resumeDashboardPopoutBoundsPersistence()
     clearQuitRendererAckTimer()
     opts?.onQuitAborted?.()
     mainWindow.webContents.send('window:unload-prevented')

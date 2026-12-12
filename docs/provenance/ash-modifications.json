@@ -3403,8 +3403,8 @@
     },
     {
       "path": "src/main/window/dashboard-popout-window.test.ts",
-      "sha256": "0bf1e94a65eeafd271846c603bd56118c02a2df226937d938be654c88f892c74",
-      "reason": "Ash M8: assert dashboard titles remain English for legacy Main locale requests."
+      "sha256": "0ea0d772e43b0f64aaa3a0ebf542b5dafe5ae44997eb1a99d06e9897846170eb",
+      "reason": "Ash: verify close before debounce, maximized rectangle rejection and canceled quit with a pending Dashboard resize."
     },
     {
       "path": "src/preload/api/app-api.ts",
@@ -5195,6 +5195,26 @@
       "path": "src/renderer/src/lib/pane-manager/pane-split-close.ts",
       "sha256": "5707cf5fe0d41980ab6fa4e78621d856cfca6f46bd9ed375e89259930d52cea8",
       "reason": "Ash RT-07: Mark newly allocated split leaves so a recycled pane number does not claim a new shell."
+    },
+    {
+      "path": "src/main/window/dashboard-popout-window.ts",
+      "sha256": "7d578fb0b07757e5019a4bccc2a2a7af2bcfef4c6600b894eeca72011bcc06f6",
+      "reason": "Ash: hold pending geometry at app quit, persist only normal Dashboard bounds on close and resume the current popout when quit is vetoed."
+    },
+    {
+      "path": "src/main/window/main-window-state-lifecycle.test.ts",
+      "sha256": "391078d490604bada431b9a3b34780c19fe448a703c71935bd7d7297b08b0ca7",
+      "reason": "Ash: exercise pending resize at confirmed close, quit veto and invalid workbench geometries."
+    },
+    {
+      "path": "src/main/window/main-window-state-lifecycle.ts",
+      "sha256": "86ed94a4eaec797ecafaa9faf68499de55e1245e4c71493e752a2dc6365af3bb",
+      "reason": "Ash: retain pending workbench size before orderly close without recording minimized or teardown geometry."
+    },
+    {
+      "path": "src/main/window/main-window-close-lifecycle.ts",
+      "sha256": "249dfa2f7269929c5441f9549cdc237e8a12c72feddbde7028ef085931f710f3",
+      "reason": "Ash: persist pending workbench bounds only on confirmed close and resume both windows when quit is vetoed."
     }
   ]
 }

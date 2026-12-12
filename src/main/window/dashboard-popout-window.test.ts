@@ -22,6 +22,7 @@ const {
     private onceHandlers: Record<string, ((...args: unknown[]) => void)[]> = {}
     destroyed = false
     minimized = false
+    maximized = false
     fullscreen = false
     focused = false
     zoomLevel = 0
@@ -60,8 +61,8 @@ const {
     loadURL = vi.fn()
     loadFile = vi.fn()
     close = vi.fn(() => {
-      this.destroyed = true
       this.emit('close')
+      this.destroyed = true
       this.emit('closed')
     })
 
@@ -97,6 +98,9 @@ const {
     }
     isMinimized(): boolean {
       return this.minimized
+    }
+    isMaximized(): boolean {
+      return this.maximized
     }
     isFullScreen(): boolean {
       return this.fullscreen
@@ -147,6 +151,7 @@ import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
   isDashboardPopoutRenderer,
+  resumeDashboardPopoutBoundsPersistence,
   zoomDashboardPopoutIfFocused
 } from './dashboard-popout-window'
 import { readBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
@@ -397,6 +402,89 @@ describe('createOrFocusDashboardPopout', () => {
       win.emit('resize')
       vi.advanceTimersByTime(500)
       expect(store.updateUI).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('remembers an immediately closed popout at its latest visible size', () => {
+    vi.useFakeTimers()
+    try {
+      const store = makeStore()
+      createOrFocusDashboardPopout(store as never)
+      const win = instances[0]
+      const resized = { x: 60, y: 30, width: 1152, height: 750 }
+      win.bounds = resized
+      win.emit('resize')
+      vi.advanceTimersByTime(100)
+      expect(store.updateUI).not.toHaveBeenCalled()
+      closeDashboardPopout()
+      expect(store.updateUI).toHaveBeenCalledExactlyOnceWith({ dashboardPopoutBounds: resized })
+      win.bounds = { ...resized, width: 80 }
+      win.emit('resize')
+      vi.advanceTimersByTime(600)
+      expect(store.updateUI).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not store the maximized rectangle as the normal popout size on close', () => {
+    vi.useFakeTimers()
+    try {
+      const store = makeStore({
+        dashboardPopoutBounds: { x: 60, y: 30, width: 1152, height: 750 }
+      })
+      createOrFocusDashboardPopout(store as never)
+      const win = instances[0]
+      win.maximized = true
+      win.bounds = { x: 0, y: 0, width: 1920, height: 1080 }
+      win.emit('resize')
+      closeDashboardPopout()
+      expect(store.updateUI).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('holds the pending popout size until close, not before the workbench can veto quit', () => {
+    vi.useFakeTimers()
+    try {
+      const store = makeStore()
+      createOrFocusDashboardPopout(store as never)
+      const win = instances[0]
+      const resized = { x: 120, y: 96, width: 1100, height: 760 }
+      const beforeQuit = appOnMock.mock.calls.find(([event]) => event === 'before-quit')?.[1]
+      expect(beforeQuit).toBeTypeOf('function')
+      win.bounds = resized
+      win.emit('resize')
+      beforeQuit({ defaultPrevented: false })
+      vi.advanceTimersByTime(700)
+      expect(store.updateUI).not.toHaveBeenCalled()
+      closeDashboardPopout()
+      expect(store.updateUI).toHaveBeenCalledExactlyOnceWith({ dashboardPopoutBounds: resized })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('resumes pending bounds when the workbench cancels quit', () => {
+    vi.useFakeTimers()
+    try {
+      const store = makeStore()
+      createOrFocusDashboardPopout(store as never)
+      const win = instances[0]
+      const resized = { x: 120, y: 96, width: 1100, height: 760 }
+      const beforeQuit = appOnMock.mock.calls.find(([event]) => event === 'before-quit')?.[1]
+      expect(beforeQuit).toBeTypeOf('function')
+      win.bounds = resized
+      win.emit('resize')
+      beforeQuit({ defaultPrevented: false })
+      vi.advanceTimersByTime(600)
+      expect(store.updateUI).not.toHaveBeenCalled()
+      resumeDashboardPopoutBoundsPersistence()
+      vi.advanceTimersByTime(500)
+      expect(store.updateUI).toHaveBeenCalledExactlyOnceWith({ dashboardPopoutBounds: resized })
     } finally {
       vi.useRealTimers()
     }

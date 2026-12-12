@@ -1,9 +1,10 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
-import { app, BrowserWindow, nativeTheme, type WebContents, type Event } from 'electron'
+import { app, BrowserWindow, nativeTheme, type Event, type WebContents } from 'electron'
 import { join } from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
 import { isBackgroundLaunch, showWindowWithoutStealingFocus } from './foreground-activation-policy'
 import { rectHasVisibleAreaOnAnyDisplay } from './window-bounds-validation'
+import { createWindowBoundsPersistence } from './window-bounds-persistence'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import { stepUIZoomLevel, type UIZoomDirection } from '../../shared/ui-zoom-level'
@@ -24,6 +25,7 @@ const DASHBOARD_POPOUT_PARTITION = 'orca-dashboard-popout'
 
 // Reuse the companion window across Pop Out requests.
 let dashboardPopoutWindow: BrowserWindow | null = null
+const resumeBoundsByPopout = new WeakMap<BrowserWindow, () => void>()
 
 /** Live popout for snapshot relaying, or null. */
 export function getDashboardPopoutWindow(): BrowserWindow | null {
@@ -36,6 +38,13 @@ export function getDashboardPopoutWindow(): BrowserWindow | null {
 
 export function isDashboardPopoutRenderer(sender: WebContents): boolean {
   return getDashboardPopoutWindow()?.webContents === sender
+}
+
+export function resumeDashboardPopoutBoundsPersistence(): void {
+  const window = getDashboardPopoutWindow()
+  if (window) {
+    resumeBoundsByPopout.get(window)?.()
+  }
 }
 
 function zoomDashboardPopout(window: BrowserWindow, direction: UIZoomDirection): void {
@@ -221,40 +230,28 @@ export function createOrFocusDashboardPopout(
     showWindowWithoutStealingFocus(window)
   })
 
-  // Freeze/debounce remembered bounds during teardown so resize events cannot replace them with minimum size.
-  let boundsTimer: ReturnType<typeof setTimeout> | null = null
-  let windowClosing = false
-  const saveBounds = (): void => {
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-    }
-    boundsTimer = setTimeout(() => {
-      boundsTimer = null
-      if (windowClosing || window.isDestroyed() || window.isMinimized() || window.isFullScreen()) {
-        return
-      }
-      const bounds = window.getBounds()
-      if (bounds.width < MIN_WIDTH || bounds.height < MIN_HEIGHT) {
-        return
-      }
-      store?.updateUI({ dashboardPopoutBounds: bounds })
-    }, 500)
-  }
-  window.on('resize', saveBounds)
-  window.on('move', saveBounds)
-
-  const freezeBounds = (event?: Event): void => {
-    if (event?.defaultPrevented) {
+  const boundsPersistence = createWindowBoundsPersistence(() => {
+    if (
+      window.isDestroyed() ||
+      window.isMinimized() ||
+      window.isFullScreen() ||
+      window.isMaximized()
+    ) {
       return
     }
-    windowClosing = true
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-      boundsTimer = null
+    const bounds = window.getBounds()
+    if (bounds.width < MIN_WIDTH || bounds.height < MIN_HEIGHT) {
+      return
     }
-  }
-  window.on('close', freezeBounds)
-  app.on('before-quit', freezeBounds)
+    store?.updateUI({ dashboardPopoutBounds: bounds })
+  })
+  window.on('resize', boundsPersistence.schedule)
+  window.on('move', boundsPersistence.schedule)
+  const holdBoundsForQuit = (event?: Event): void => boundsPersistence.freeze('hold', event)
+  window.on('close', (event) => boundsPersistence.freeze('save', event))
+  app.on('before-quit', holdBoundsForQuit)
+  resumeBoundsByPopout.set(window, boundsPersistence.resume)
+  window.webContents.on('will-prevent-unload', boundsPersistence.resume)
 
   window.on('page-title-updated', (event) => {
     event.preventDefault()
@@ -268,7 +265,9 @@ export function createOrFocusDashboardPopout(
 
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
-    app.removeListener('before-quit', freezeBounds)
+    boundsPersistence.dispose()
+    app.removeListener('before-quit', holdBoundsForQuit)
+    resumeBoundsByPopout.delete(window)
     unsubscribeUIChanged?.()
     if (dashboardPopoutWindow === window) {
       dashboardPopoutWindow = null

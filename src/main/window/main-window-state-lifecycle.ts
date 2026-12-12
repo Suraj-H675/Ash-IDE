@@ -3,11 +3,12 @@ import type { Store } from '../persistence/loading-store/store'
 import { uiZoomFactorFromLevel } from '../../shared/ui-zoom-level'
 import { isWindowlessLaunch, showWindowWithoutStealingFocus } from './foreground-activation-policy'
 import { MIN_HEIGHT, MIN_WIDTH, syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import { createWindowBoundsPersistence } from './window-bounds-persistence'
 
 export type MainWindowStateLifecycle = {
   clearInitialRevealFallbackTimer: () => void
   dispose: () => void
-  freezeBoundsOnQuit: (event?: Event) => void
+  freezeBoundsOnQuit: (confirmedClose?: boolean) => void
   isWindowClosing: () => boolean
   resumeBoundsPersistence: () => void
 }
@@ -72,60 +73,39 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow.webContents.on('did-finish-load', revealInitialWindow)
   }
 
-  // Debounce bounds persistence during resize drags.
-  let boundsTimer: ReturnType<typeof setTimeout> | null = null
-  // Teardown emits near-minimum bounds; freeze writes once closing to preserve remembered size.
-  let windowClosing = false
-  const saveBounds = (): void => {
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-    }
-    boundsTimer = setTimeout(() => {
-      boundsTimer = null
-      if (windowClosing || mainWindow.isDestroyed() || mainWindow.isFullScreen()) {
-        return
-      }
-      // Persist maximized state and bounds atomically, including near-minimum rejection.
-      const isMaximized = mainWindow.isMaximized()
-      if (isMaximized) {
-        store?.updateUI({ windowMaximized: true })
-        return
-      }
-      const bounds = mainWindow.getBounds()
-      // Reject teardown's shrink-to-minimum bounds even after freeze races; default next launch (#1269).
-      if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
-        console.warn('[window] Skipping persist of near-minimum windowBounds:', bounds)
-        store?.updateUI({ windowMaximized: false })
-        return
-      }
-      store?.updateUI({ windowMaximized: false, windowBounds: bounds })
-    }, 500)
-  }
-  mainWindow.on('resize', saveBounds)
-  mainWindow.on('move', saveBounds)
-
-  // Updater removes close listeners; before-quit must also freeze bounds.
-  const freezeBoundsOnQuit = (event?: Event): void => {
-    if (event?.defaultPrevented) {
+  const boundsPersistence = createWindowBoundsPersistence(() => {
+    if (mainWindow.isDestroyed() || mainWindow.isMinimized() || mainWindow.isFullScreen()) {
       return
     }
-    windowClosing = true
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-      boundsTimer = null
+    if (mainWindow.isMaximized()) {
+      store?.updateUI({ windowMaximized: true })
+      return
     }
-  }
-  app.on('before-quit', freezeBoundsOnQuit)
+    const bounds = mainWindow.getBounds()
+    // Reject teardown's shrink-to-minimum bounds even after freeze races; default next launch (#1269).
+    if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
+      console.warn('[window] Skipping persist of near-minimum windowBounds:', bounds)
+      store?.updateUI({ windowMaximized: false })
+      return
+    }
+    store?.updateUI({ windowMaximized: false, windowBounds: bounds })
+  })
+  mainWindow.on('resize', boundsPersistence.schedule)
+  mainWindow.on('move', boundsPersistence.schedule)
+
+  // Updater removes close listeners; before-quit must also freeze bounds.
+  const holdBoundsForQuit = (event?: Event): void => boundsPersistence.freeze('hold', event)
+  app.on('before-quit', holdBoundsForQuit)
 
   mainWindow.on('maximize', () => {
-    if (windowClosing) {
+    if (boundsPersistence.isFrozen()) {
       return
     }
     store?.updateUI({ windowMaximized: true })
     mainWindow.webContents.send('window:maximize-changed', true)
   })
   mainWindow.on('unmaximize', () => {
-    if (windowClosing) {
+    if (boundsPersistence.isFrozen()) {
       return
     }
     mainWindow.webContents.send('window:maximize-changed', false)
@@ -147,14 +127,15 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow.webContents.send('window:fullscreen-changed', false)
   })
 
-  const resumeBoundsPersistence = (): void => {
-    windowClosing = false
-  }
   return {
     clearInitialRevealFallbackTimer,
-    dispose: () => app.removeListener('before-quit', freezeBoundsOnQuit),
-    freezeBoundsOnQuit,
-    isWindowClosing: () => windowClosing,
-    resumeBoundsPersistence
+    dispose: () => {
+      boundsPersistence.dispose()
+      app.removeListener('before-quit', holdBoundsForQuit)
+    },
+    freezeBoundsOnQuit: (confirmedClose) =>
+      boundsPersistence.freeze(confirmedClose ? 'save' : 'discard'),
+    isWindowClosing: boundsPersistence.isFrozen,
+    resumeBoundsPersistence: boundsPersistence.resume
   }
 }
