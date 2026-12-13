@@ -92,11 +92,11 @@ export function onDashboardPopoutOpenChanged(listener: (open: boolean) => void):
   return () => popoutOpenListeners.delete(listener)
 }
 
-// The main renderer publishes snapshots only while open; notify its exact trusted window before local listeners.
-function broadcastPopoutOpenChanged(open: boolean): void {
-  sendToTrustedUIRenderer('dashboard:popoutOpenChanged', open)
+// Each snapshot publisher receives the exact destination, not just whether a popout is open.
+function broadcastPopoutOpenChanged(window: BrowserWindow | null): void {
+  sendToTrustedUIRenderer('dashboard:popoutStreamChanged', window?.webContents.id ?? null)
   for (const listener of popoutOpenListeners) {
-    listener(open)
+    listener(window !== null)
   }
 }
 
@@ -104,7 +104,7 @@ function retireDashboardPopout(window: BrowserWindow): void {
   // A delayed closed event from a retired window must not unplug its successor's snapshot relay.
   if (dashboardPopoutWindow === window) {
     dashboardPopoutWindow = null
-    broadcastPopoutOpenChanged(false)
+    broadcastPopoutOpenChanged(null)
   }
 }
 
@@ -192,7 +192,7 @@ export function createOrFocusDashboardPopout(
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
   dashboardPopoutWindow = window
-  broadcastPopoutOpenChanged(true)
+  broadcastPopoutOpenChanged(window)
 
   // Apply persisted app zoom or the popout always opens at 100%.
   window.webContents.on('dom-ready', () => {

@@ -19,7 +19,7 @@ import {
 } from './dashboard-payload-validation'
 
 // Replay immediately on mount; clear on close to avoid showing a previous session.
-let lastSnapshot: DashboardSnapshot | null = null
+let lastSnapshot: { streamId: number; snapshot: DashboardSnapshot } | null = null
 
 function isDashboardEnabled(store: Store): boolean {
   return store.getSettings().experimentalAgentDashboardPopout === true
@@ -32,7 +32,7 @@ export function registerDashboardPopoutHandlers(
   ipcMain.removeHandler('dashboardPopout:open')
   ipcMain.removeHandler('dashboard:publishSnapshot')
   ipcMain.removeHandler('dashboard:requestSnapshot')
-  ipcMain.removeHandler('dashboard:getPopoutOpen')
+  ipcMain.removeHandler('dashboard:getPopoutStreamId')
   ipcMain.removeHandler('dashboardPopout:revealAgent')
   ipcMain.removeHandler('dashboardPopout:ackAgent')
 
@@ -60,42 +60,57 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
-  ipcMain.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
-      return
+  ipcMain.handle(
+    'dashboard:publishSnapshot',
+    (event, snapshot: unknown, streamId: unknown): void => {
+      if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
+        return
+      }
+      const recipient = getDashboardPopoutWindow()?.webContents
+      // Dispatch can outlive a closed/replaced popout. Do not forward or restore its replay cache.
+      if (!recipient || recipient.id !== streamId) {
+        return
+      }
+      const admitted = admitDashboardSnapshot(snapshot)
+      // Explain stale replays instead of silently discarding malformed snapshots.
+      if (!admitted) {
+        console.warn('[dashboard] rejected malformed snapshot; pop-out keeps its previous board')
+        return
+      }
+      if (admitted.droppedCardCount > 0) {
+        console.warn(
+          `[dashboard] dropped ${admitted.droppedCardCount} invalid card(s) from snapshot`
+        )
+      }
+      // Retain omitted unchanged icons for newly mounting popouts; live forwards stay sparse.
+      const previousIcons =
+        lastSnapshot?.streamId === streamId ? lastSnapshot.snapshot.repoIconsByRepoId : undefined
+      lastSnapshot = {
+        streamId,
+        snapshot:
+          admitted.snapshot.repoIconsByRepoId === undefined && previousIcons
+            ? { ...admitted.snapshot, repoIconsByRepoId: previousIcons }
+            : admitted.snapshot
+      }
+      recipient.send('dashboard:snapshot', admitted.snapshot)
     }
-    const admitted = admitDashboardSnapshot(snapshot)
-    // Explain stale replays instead of silently discarding malformed snapshots.
-    if (!admitted) {
-      console.warn('[dashboard] rejected malformed snapshot; pop-out keeps its previous board')
-      return
-    }
-    if (admitted.droppedCardCount > 0) {
-      console.warn(`[dashboard] dropped ${admitted.droppedCardCount} invalid card(s) from snapshot`)
-    }
-    // Retain omitted unchanged icons for newly mounting popouts; live forwards stay sparse.
-    lastSnapshot =
-      admitted.snapshot.repoIconsByRepoId === undefined && lastSnapshot?.repoIconsByRepoId
-        ? { ...admitted.snapshot, repoIconsByRepoId: lastSnapshot.repoIconsByRepoId }
-        : admitted.snapshot
-    getDashboardPopoutWindow()?.webContents.send('dashboard:snapshot', admitted.snapshot)
-  })
+  )
 
   // Replay immediately, then request fresh renderer state.
   ipcMain.handle('dashboard:requestSnapshot', (event): void => {
     if (!isDashboardPopoutRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
-    if (lastSnapshot) {
-      event.sender.send('dashboard:snapshot', lastSnapshot)
+    if (lastSnapshot?.streamId === event.sender.id) {
+      event.sender.send('dashboard:snapshot', lastSnapshot.snapshot)
     }
     sendToTrustedUIRenderer('dashboard:snapshotRequested', null)
   })
 
-  ipcMain.handle('dashboard:getPopoutOpen', (event): boolean =>
+  ipcMain.handle('dashboard:getPopoutStreamId', (event): number | null =>
     isTrustedUIRenderer(event.sender) && isDashboardEnabled(store)
-      ? getDashboardPopoutWindow() !== null
-      : false
+      ? (getDashboardPopoutWindow()?.webContents.id ?? null)
+      : null
   )
 
   // Acknowledge in the main store so popout views also mute sidebar rows.

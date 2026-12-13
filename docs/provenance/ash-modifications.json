@@ -3413,8 +3413,8 @@
     },
     {
       "path": "src/main/window/dashboard-popout-window.test.ts",
-      "sha256": "edd9e8e66fc4ed84117325ea80c41abbb8fe79f51c276d5c3375474b37541305",
-      "reason": "Ash: verify close before debounce, maximized rectangle rejection and canceled quit with a pending Dashboard resize. Verify that delayed or vetoed native close retains the current Dashboard owner and stale closed events cannot disconnect a replacement."
+      "sha256": "52b75f37d81e4686109032565a8ddcd55647cc8150a5605dc66f1616cf949b21",
+      "reason": "Ash: verify close before debounce, maximized rectangle rejection and canceled quit with a pending Dashboard resize. Verify that delayed or vetoed native close retains the current Dashboard owner and stale closed events cannot disconnect a replacement. Exercise late snapshot delivery at registered IPC before and after a native-window replacement."
     },
     {
       "path": "src/preload/api/app-api.ts",
@@ -4893,8 +4893,8 @@
     },
     {
       "path": "src/preload/api/dashboard-api.ts",
-      "sha256": "ef5ce1e5094d952ca84562b52a5898d0e134c985bd48e0ffb61825e106c4dd2c",
-      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied."
+      "sha256": "6e488c8e3fe5cc2ef76a6d1971e067c6f347d2575dd8a0dac3ea43dfc954e1ca",
+      "reason": "Ash: keep local Dashboard terminal input paused until the current snapshot and contiguous replay are applied. Bind the Dashboard publisher contract to one native recipient identity."
     },
     {
       "path": "src/preload/api/terminal-preview-bridge.ts",
@@ -5213,8 +5213,8 @@
     },
     {
       "path": "src/main/window/dashboard-popout-window.ts",
-      "sha256": "c0ccca0ff058acbfcc32f9efd42559effc55673c42e154db4ac588a3789fa489",
-      "reason": "Ash: hold pending geometry at app quit, persist only normal Dashboard bounds on close and resume the current popout when quit is vetoed. Retire the registered Dashboard only when its native close completes or a known dead window must be replaced."
+      "sha256": "d74557eb539e461bb9f3e6ab31127cc720596d33117fb2bc33c083f7c0e62b65",
+      "reason": "Ash: hold pending geometry at app quit, persist only normal Dashboard bounds on close and resume the current popout when quit is vetoed. Retire the registered Dashboard only when its native close completes or a known dead window must be replaced. Tell the trusted publisher which native Dashboard receives snapshots."
     },
     {
       "path": "src/main/window/main-window-state-lifecycle.test.ts",
@@ -5380,6 +5380,21 @@
       "path": "src/main/startup/main-window-actions-quit-and-stop-all-sessions.test.ts",
       "sha256": "87a5f6483acd482b76971d6e072f5e09dd304ec18b284a8d829e670118f779a9",
       "reason": "Ash: verify that a vetoable serve Quit leaves the attached Dashboard open and that Dashboard-only Quit leaves the host live."
+    },
+    {
+      "path": "src/main/ipc/dashboard-popout.ts",
+      "sha256": "d1b168d90236bb7d7ea123de4d9b682d30de9acfb32d43710d3b6cf5740ca0fa",
+      "reason": "Ash: Pin publish and replay admission to the exact receiving native Dashboard."
+    },
+    {
+      "path": "src/preload/api/dashboard-bridge.ts",
+      "sha256": "73825a1aef9358a5cf81e83f400f730660ef62f12a41412d2103ecd95e110d62",
+      "reason": "Ash: Carry the exact Dashboard recipient through the local bridge."
+    },
+    {
+      "path": "src/renderer/src/components/dashboard/useDashboardPopoutBridge.ts",
+      "sha256": "937fe538e8c3dd9805ca033dcc9df9342e2399a6b5a63c1da35b727b1e2c1521",
+      "reason": "Ash: Pin new snapshots to the active Dashboard and ignore startup replies overtaken by a window change."
     }
   ]
 }

@@ -5,13 +5,15 @@ import type { PreloadApi } from '../api-types'
 export const dashboardApi = {
   openPopout: (): Promise<void> => ipcRenderer.invoke('dashboardPopout:open'),
 
-  publishSnapshot: (snapshot: DashboardSnapshot): Promise<void> =>
-    ipcRenderer.invoke('dashboard:publishSnapshot', snapshot),
-  getPopoutOpen: (): Promise<boolean> => ipcRenderer.invoke('dashboard:getPopoutOpen'),
-  onPopoutOpenChanged: (callback: (open: boolean) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, open: boolean): void => callback(open)
-    ipcRenderer.on('dashboard:popoutOpenChanged', listener)
-    return () => ipcRenderer.removeListener('dashboard:popoutOpenChanged', listener)
+  publishSnapshot: (snapshot: DashboardSnapshot, streamId: number): Promise<void> =>
+    ipcRenderer.invoke('dashboard:publishSnapshot', snapshot, streamId),
+  getPopoutStreamId: (): Promise<number | null> =>
+    ipcRenderer.invoke('dashboard:getPopoutStreamId'),
+  onPopoutStreamChanged: (callback: (streamId: number | null) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, streamId: number | null): void =>
+      callback(streamId)
+    ipcRenderer.on('dashboard:popoutStreamChanged', listener)
+    return () => ipcRenderer.removeListener('dashboard:popoutStreamChanged', listener)
   },
   onSnapshotRequested: (callback: () => void): (() => void) => {
     const listener = (): void => callback()

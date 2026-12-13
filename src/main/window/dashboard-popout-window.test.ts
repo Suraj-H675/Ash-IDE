@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mainI18n, prepareEarlyMainUiLanguage } from '../i18n/main-i18n'
 
 type Display = { workArea: { x: number; y: number; width: number; height: number } }
+type DashboardHandler = (event: { sender: unknown }, ...args: unknown[]) => unknown
 
 const {
   instances,
@@ -12,6 +13,8 @@ const {
   getAllDisplaysMock,
   installNavigationPolicyMock,
   sendToTrustedUIRendererMock,
+  dashboardIpcHandlers,
+  dashboardPublisher,
   appMock
 } = vi.hoisted(() => {
   const created: FakeWindow[] = []
@@ -121,6 +124,8 @@ const {
     ]),
     installNavigationPolicyMock: vi.fn(),
     sendToTrustedUIRendererMock: vi.fn(),
+    dashboardIpcHandlers: new Map<string, DashboardHandler>(),
+    dashboardPublisher: {},
     appMock: { isPackaged: true }
   }
 })
@@ -130,6 +135,11 @@ const {
   instances
 
 vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: DashboardHandler) =>
+      dashboardIpcHandlers.set(channel, handler),
+    removeHandler: (channel: string) => dashboardIpcHandlers.delete(channel)
+  },
   app: {
     on: appOnMock,
     removeListener: appRemoveListenerMock,
@@ -142,7 +152,10 @@ vi.mock('electron', () => ({
   screen: { getAllDisplays: getAllDisplaysMock }
 }))
 
-vi.mock('../ipc/ui', () => ({ sendToTrustedUIRenderer: sendToTrustedUIRendererMock }))
+vi.mock('../ipc/ui', () => ({
+  sendToTrustedUIRenderer: sendToTrustedUIRendererMock,
+  isTrustedUIRenderer: (sender: unknown) => sender === dashboardPublisher
+}))
 vi.mock('./privileged-window-navigation', () => ({
   installPrivilegedWindowNavigationPolicy: installNavigationPolicyMock
 }))
@@ -156,6 +169,7 @@ import {
   zoomDashboardPopoutIfFocused
 } from './dashboard-popout-window'
 import { readBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
+import { registerDashboardPopoutHandlers } from '../ipc/dashboard-popout'
 import { hasWslHostsServeOnlyArgument } from '../../shared/wsl-host-internal-gate'
 import {
   configureWslHostsGate,
@@ -228,7 +242,7 @@ describe('createOrFocusDashboardPopout', () => {
       expect(createOrFocusDashboardPopout(null)).toBe(old)
       expect(instances).toHaveLength(1)
       expect(sendToTrustedUIRendererMock.mock.calls).toEqual([
-        ['dashboard:popoutOpenChanged', true]
+        ['dashboard:popoutStreamChanged', first.webContents.id]
       ])
     } finally {
       if (!first.destroyed) {
@@ -237,8 +251,8 @@ describe('createOrFocusDashboardPopout', () => {
     }
     expect(getDashboardPopoutWindow()).toBeNull()
     expect(sendToTrustedUIRendererMock).toHaveBeenLastCalledWith(
-      'dashboard:popoutOpenChanged',
-      false
+      'dashboard:popoutStreamChanged',
+      null
     )
   })
 
@@ -250,12 +264,65 @@ describe('createOrFocusDashboardPopout', () => {
     first.emit('closed')
     expect(getDashboardPopoutWindow()).toBe(next)
     expect(sendToTrustedUIRendererMock.mock.calls).toEqual([
-      ['dashboard:popoutOpenChanged', true],
-      ['dashboard:popoutOpenChanged', false],
-      ['dashboard:popoutOpenChanged', true]
+      ['dashboard:popoutStreamChanged', first.webContents.id],
+      ['dashboard:popoutStreamChanged', null],
+      ['dashboard:popoutStreamChanged', instances[1].webContents.id]
     ])
     expect(instances).toHaveLength(2)
   })
+
+  it.each([false, true])(
+    'never replays a prior Dashboard stream after close (successor already open: %s)',
+    (alreadyOpen) => {
+      const settingsStore = {
+        getSettings: () => ({ experimentalAgentDashboardPopout: true }),
+        onSettingsChanged: vi.fn()
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The actual relay handlers exercised here use only settings observation and read; window fixtures are opened with no Store.
+      registerDashboardPopoutHandlers(settingsStore as never)
+      const publish = dashboardIpcHandlers.get('dashboard:publishSnapshot')
+      const request = dashboardIpcHandlers.get('dashboard:requestSnapshot')
+      const stream = dashboardIpcHandlers.get('dashboard:getPopoutStreamId')
+      if (!publish || !request || !stream) {
+        throw new Error('Missing production Dashboard relay handlers')
+      }
+      createOrFocusDashboardPopout(null)
+      const { webContents: first } = instances[0]
+      expect(stream({ sender: dashboardPublisher })).toBe(first.id)
+      const snapshot = { generatedAt: 1, cards: [] }
+      publish({ sender: dashboardPublisher }, snapshot, first.id)
+      expect(first.send).toHaveBeenCalledWith('dashboard:snapshot', snapshot)
+      closeDashboardPopout()
+      expect(stream({ sender: dashboardPublisher })).toBeNull()
+      if (alreadyOpen) {
+        createOrFocusDashboardPopout(null)
+      }
+      // Model only the delayed delivery; run the registered IPC handlers and native-window owner code.
+      publish({ sender: dashboardPublisher }, { generatedAt: 2, cards: [] }, first.id)
+      if (!alreadyOpen) {
+        createOrFocusDashboardPopout(null)
+      }
+      const { webContents: second } = instances[1]
+      expect(stream({ sender: dashboardPublisher })).toBe(second.id)
+      expect(stream({ sender: first })).toBeNull()
+      request({ sender: second })
+      expect(second.send).not.toHaveBeenCalled()
+      const current = { generatedAt: 3, cards: [], repoIconsByRepoId: { current: null } }
+      publish({ sender: first }, current, second.id)
+      expect(second.send).not.toHaveBeenCalled()
+      publish({ sender: dashboardPublisher }, current, second.id)
+      expect(second.send).toHaveBeenCalledExactlyOnceWith('dashboard:snapshot', current)
+
+      const sparse = { generatedAt: 4, cards: [] }
+      publish({ sender: dashboardPublisher }, sparse, second.id)
+      expect(second.send).toHaveBeenLastCalledWith('dashboard:snapshot', sparse)
+      request({ sender: second })
+      expect(second.send).toHaveBeenLastCalledWith('dashboard:snapshot', {
+        ...sparse,
+        repoIconsByRepoId: current.repoIconsByRepoId
+      })
+    }
+  )
 
   it('prepares the English title and unsubscribes when closed', async () => {
     // SAFETY: The fixture implements the Store methods exercised by the popout.
@@ -320,7 +387,10 @@ describe('createOrFocusDashboardPopout', () => {
     session.setPermissionRequestHandler.mock.calls[0][0](null, 'notifications', permissionCallback)
     expect(permissionCallback).toHaveBeenCalledWith(false)
     expect(session.setPermissionCheckHandler.mock.calls[0][0]()).toBe(false)
-    expect(sendToTrustedUIRendererMock).toHaveBeenCalledWith('dashboard:popoutOpenChanged', true)
+    expect(sendToTrustedUIRendererMock).toHaveBeenCalledWith(
+      'dashboard:popoutStreamChanged',
+      instances[0].webContents.id
+    )
   })
 
   it('shows the window on ready-to-show', () => {

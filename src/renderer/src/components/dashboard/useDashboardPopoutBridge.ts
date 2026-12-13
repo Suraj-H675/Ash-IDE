@@ -125,7 +125,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     if (!enabled) {
       return
     }
-    let open = false
+    let streamId: number | null = null
     let disposed = false
     const chatOwners = createDashboardChatProgramHolds()
     let unsubscribeStore: (() => void) | null = null
@@ -136,6 +136,10 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     // Force icons for new/requesting windows; throttle-time omissions retain their map. Cache worktree rows per bridge lifecycle.
     const rowsCache = createWorktreeAgentRowsCache()
     const publishNow = (withIcons: boolean): void => {
+      const recipient = streamId
+      if (recipient === null || disposed) {
+        return
+      }
       lastPublishAt = Date.now()
       const state = useAppStore.getState()
       chatOwners.reconcile(state)
@@ -151,17 +155,17 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       const icons = snapshot.repoIconsByRepoId ?? {}
       if (!withIcons && repoIconsUnchanged(icons, lastPublishedRepoIcons)) {
         const { repoIconsByRepoId: _omitted, ...withoutIcons } = snapshot
-        void window.api.dashboard.publishSnapshot(withoutIcons)
+        void window.api.dashboard.publishSnapshot(withoutIcons, recipient)
         return
       }
       lastPublishedRepoIcons = icons
-      void window.api.dashboard.publishSnapshot(snapshot)
+      void window.api.dashboard.publishSnapshot(snapshot, recipient)
     }
 
     // Leading + trailing throttle so the first change paints immediately and
     // bursts collapse into one trailing publish.
     const publishThrottled = (): void => {
-      if (!open || disposed) {
+      if (streamId === null || disposed) {
         return
       }
       const elapsed = Date.now() - lastPublishAt
@@ -176,19 +180,21 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       if (!trailingTimer) {
         trailingTimer = setTimeout(() => {
           trailingTimer = null
-          if (open && !disposed) {
-            publishNow(false)
-          }
+          publishNow(false)
         }, PUBLISH_THROTTLE_MS - elapsed)
       }
     }
 
-    const setOpen = (next: boolean): void => {
-      if (next === open || disposed) {
+    const setStream = (next: number | null): void => {
+      if (next === streamId || disposed) {
         return
       }
-      open = next
-      if (open) {
+      streamId = next
+      if (trailingTimer) {
+        clearTimeout(trailingTimer)
+        trailingTimer = null
+      }
+      if (next !== null) {
         if (!unsubscribeStore) {
           const stopInputs = watchSnapshotInputs(publishThrottled)
           const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
@@ -212,31 +218,30 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
         chatOwners.release()
         unsubscribeStore?.()
         unsubscribeStore = null
-        if (trailingTimer) {
-          clearTimeout(trailingTimer)
-          trailingTimer = null
-        }
       }
     }
 
-    const offOpenChanged = window.api.dashboard.onPopoutOpenChanged((next) => setOpen(next))
+    let receivedStreamChange = false
+    const offStreamChanged = window.api.dashboard.onPopoutStreamChanged((next) => {
+      receivedStreamChange = true
+      setStream(next)
+    })
     // Popout mount asks for a fresh snapshot (its cached one may be stale).
     const offRequested = window.api.dashboard.onSnapshotRequested(() => {
-      if (open) {
-        publishNow(true)
-      }
+      publishNow(true)
     })
     // Recover an already-open pop-out after the main renderer reloads.
-    void window.api.dashboard.getPopoutOpen().then((isOpen) => {
-      if (!disposed && isOpen) {
-        setOpen(true)
+    void window.api.dashboard.getPopoutStreamId().then((current) => {
+      // The initial reply must not resurrect or replace a stream after a newer lifecycle event.
+      if (!receivedStreamChange) {
+        setStream(current)
       }
     })
 
     return () => {
       disposed = true
       chatOwners.release()
-      offOpenChanged?.()
+      offStreamChanged?.()
       offRequested?.()
       unsubscribeStore?.()
       if (trailingTimer) {

@@ -7,9 +7,9 @@ import type {
 
 export type DashboardApi = {
   openPopout: () => Promise<void>
-  publishSnapshot: (snapshot: DashboardSnapshot) => Promise<void>
-  getPopoutOpen: () => Promise<boolean>
-  onPopoutOpenChanged: (callback: (open: boolean) => void) => () => void
+  publishSnapshot: (snapshot: DashboardSnapshot, streamId: number) => Promise<void>
+  getPopoutStreamId: () => Promise<number | null>
+  onPopoutStreamChanged: (callback: (streamId: number | null) => void) => () => void
   onSnapshotRequested: (callback: () => void) => () => void
   onRevealAgent: (callback: (args: DashboardRevealAgentArgs) => void) => () => void
   /** `explicit` only for a click on the card; watching an open dialog is a view. */
