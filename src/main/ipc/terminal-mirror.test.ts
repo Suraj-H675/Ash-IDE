@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PassiveTerminalMirror } from '../runtime/terminal/view/runtime-terminal-view-subscribers'
-import { registerTerminalMirrorHandlers } from './terminal-mirror'
+import { registerTerminalMirrorHandlers, TERMINAL_MIRROR_START_TIMEOUT_MS } from './terminal-mirror'
 import {
   TERMINAL_MIRROR_PAINT_TIMEOUT_MS,
   TERMINAL_MIRROR_SAMPLE_INTERVAL_MS
@@ -321,6 +321,78 @@ it('keeps the unavailable view when a fresh grant is denied', async () => {
   expect(old.isDestroyed()).toBe(false)
   expect(old.focus).not.toHaveBeenCalled()
   expect(f.releaseRaw).toHaveBeenCalledOnce()
+})
+
+it('retires a view that never starts and requires an exact fresh grant on repeat Open', async () => {
+  const f = fixture()
+  const old = await f.openMirror()
+  const oldEvent = { sender: old.webContents, senderFrame: old.webContents.mainFrame }
+
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_START_TIMEOUT_MS - 1)
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+  expect(old.focus).toHaveBeenCalledOnce()
+  expect(mocks.read).toHaveBeenCalledOnce()
+  expect(old.isDestroyed()).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+
+  expect(old.isDestroyed()).toBe(true)
+  expect(f.start(oldEvent)).toBe(false)
+  expect(f.runtime.registerPassiveTerminalMirror).not.toHaveBeenCalled()
+  expect(f.runtime.subscribeToTerminalData).not.toHaveBeenCalled()
+  expect(mocks.read).toHaveBeenCalledOnce()
+
+  mocks.read.mockResolvedValueOnce(null)
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(false)
+  expect(mocks.windows).toHaveLength(1)
+
+  const screen = { data: 'freshly attached terminal frame', cols: 80, rows: 24 }
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-b', screen })
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+  const fresh = f.currentWindow()
+  expect(fresh).not.toBe(old)
+  expect(f.start(oldEvent)).toBe(false)
+  expect(f.start({ sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame })).toBe(
+    true
+  )
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-b', screen })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-b')
+  expect(fresh.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
+    'terminalMirror:update',
+    { type: 'screen', id: 1, screen }
+  )
+  expect(old.webContents.mainFrame.send).not.toHaveBeenCalled()
+})
+
+it('clears the startup deadline only on the exact view start or close', async () => {
+  const f = fixture()
+  const closed = await f.openMirror()
+  expect(vi.getTimerCount()).toBe(1)
+  closed.webContents.emit('render-process-gone')
+  expect(closed.isDestroyed()).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+
+  const healthy = await f.openMirror()
+  const event = { sender: healthy.webContents, senderFrame: healthy.webContents.mainFrame }
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_START_TIMEOUT_MS - 1)
+  expect(f.start({ sender: healthy.webContents, senderFrame: { ...event.senderFrame } })).toBe(
+    false
+  )
+  expect(vi.getTimerCount()).toBe(1)
+  expect(f.start(event)).toBe(true)
+
+  const screen = { data: 'healthy screen', cols: 80, rows: 24 }
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-a', screen })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(healthy.isDestroyed()).toBe(false)
+  expect(healthy.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
+    'terminalMirror:update',
+    { type: 'screen', id: 1, screen }
+  )
+  f.painted(event, 1)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+  expect(healthy.focus).toHaveBeenCalledOnce()
 })
 
 it('retires an unacknowledged read-only screen and reopens only with a fresh grant', async () => {

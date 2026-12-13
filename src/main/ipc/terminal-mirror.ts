@@ -11,13 +11,20 @@ import { TerminalMirrorFeed } from './terminal-mirror-feed'
 import { isRegisteredWorkbenchMainFrameEvent } from './ui'
 import type { PtyAttachedLiveScreen } from '../providers/pty-provider-contract'
 
+export const TERMINAL_MIRROR_START_TIMEOUT_MS = 10_000
+
 export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): void {
   let active: { window: BrowserWindow; ptyId: string; incarnationId: string } | undefined
   let opening = false
   let frameId = 0
   let connection: { frame: WebFrameMain; feed: TerminalMirrorFeed } | undefined
   let pendingStart:
-    | { contents: BrowserWindow['webContents']; url: string; start(frame: WebFrameMain): boolean }
+    | {
+        contents: BrowserWindow['webContents']
+        url: string
+        deadline: ReturnType<typeof setTimeout>
+        start(frame: WebFrameMain): boolean
+      }
     | undefined
 
   ipcMain.handle(
@@ -134,6 +141,7 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       window.once('closed', () => {
         contents.off('render-process-gone', retire)
         if (pendingStart?.contents === contents) {
+          clearTimeout(pendingStart.deadline)
           pendingStart = undefined
         }
         if (active?.window === window) {
@@ -149,6 +157,13 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
       pendingStart = {
         contents,
         url,
+        // No feed or paint deadline exists until this exact renderer invokes Start.
+        deadline: setTimeout(() => {
+          if (pendingStart?.contents === contents) {
+            pendingStart = undefined
+            retire()
+          }
+        }, TERMINAL_MIRROR_START_TIMEOUT_MS),
         start(frame) {
           if (!isCurrent()) {
             return false
@@ -250,6 +265,7 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
     ) {
       return false
     }
+    clearTimeout(request.deadline)
     pendingStart = undefined
     return request.start(frame)
   })
