@@ -96,6 +96,15 @@ export function useTerminalEditorCloseQueue(
   }, [closeFile, inFlightSaveFileIdRef, pendingEditorCloseQueueRef, settleQueuedClose])
 
   const advanceEditorCloseQueue = useCallback(() => {
+    if (windowCloseAfterDirtyRef.current) {
+      // A user can edit another file while this Quit waits for a Save and Close.
+      const { openFiles } = useAppStore.getState()
+      pendingEditorCloseQueueRef.current = appendUniqueOpenFileIds(
+        pendingEditorCloseQueueRef.current,
+        openFiles.filter((file) => file.isDirty).map((file) => file.id),
+        new Set(openFiles.map((file) => file.id))
+      )
+    }
     const next = getNextQueuedEditorClose()
     if (next.kind === 'saving') {
       // A new Quit can join this queue while Save and Close still owns its head.
@@ -121,6 +130,7 @@ export function useTerminalEditorCloseQueue(
     }
   }, [
     getNextQueuedEditorClose,
+    pendingEditorCloseQueueRef,
     proceedToNativeWindowClose,
     setActiveFile,
     setActiveTabType,

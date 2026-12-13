@@ -178,6 +178,75 @@ it.each(['written', 'disk changed'] as const)(
   }
 )
 
+it.each(['quit', 'tab'] as const)(
+  'handles another file becoming dirty during Save and Close only for the owning Quit (%s)',
+  async (kind) => {
+    const nextPath = join(root, 'other.txt')
+    await writeFile(nextPath, saved)
+    const nextId = useAppStore.getState().openFile({
+      filePath: nextPath,
+      relativePath: 'other.txt',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit',
+      lastKnownDiskSignature: getDiskBaselineSignature(saved)
+    })
+    const editor = renderHook(() =>
+      useEditorContentChangeHandler({
+        fileContents: { [nextId]: { content: saved, isBinary: false } },
+        diffContents: {}
+      })
+    )
+    const startWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const write = window.api.fs.writeFile
+    const writeGate = vi.spyOn(window.api.fs, 'writeFile').mockImplementation(async (args) => {
+      startWrite.resolve()
+      await releaseWrite.promise
+      return write(args)
+    })
+    const { result } = renderHook(useMountedEditorClose)
+    let saving: Promise<void> | undefined
+    try {
+      if (kind === 'quit') {
+        await act(async () => dispatchWindowCloseRequest(request))
+      } else {
+        act(() => result.current.handleCloseFile(fileId))
+      }
+      expect(result.current.saveDialogFileId).toBe(fileId)
+      await act(async () => {
+        saving = result.current.handleSaveDialogSave()
+        await startWrite.promise
+      })
+      expect(result.current.saveDialogFileId).toBeNull()
+      const nextFile = useAppStore.getState().openFiles.find((file) => file.id === nextId)
+      expect(nextFile?.isDirty).toBe(false)
+      act(() => editor.result.current(nextFile!, other))
+      expect(useAppStore.getState().editorDrafts[nextId]).toBe(other)
+    } finally {
+      await act(async () => {
+        releaseWrite.resolve()
+        await saving
+      })
+    }
+
+    expect(writeGate).toHaveBeenCalledOnce()
+    expect(await readFile(path, 'utf8')).toBe(draft)
+    expect(await readFile(nextPath, 'utf8')).toBe(saved)
+    expect(useAppStore.getState().editorDrafts[nextId]).toBe(other)
+    expect(result.current.saveDialogFileId).toBe(kind === 'quit' ? nextId : null)
+    expect(assessWindowCloseRunningWork).not.toHaveBeenCalled()
+    expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+    if (kind === 'quit') {
+      await waitFor(() => expect(result.current.isClosingRef.current).toBe(false))
+      act(() => result.current.handleSaveDialogCancel())
+      expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+    }
+    expect(useAppStore.getState().editorDrafts[nextId]).toBe(other)
+  }
+)
+
 it.each(['cancel', 'retry'] as const)(
   'preserves the tab when a timed-out Save and Close settles before a new decision (%s)',
   async (decision) => {
