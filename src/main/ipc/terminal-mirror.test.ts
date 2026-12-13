@@ -4,6 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PassiveTerminalMirror } from '../runtime/terminal/view/runtime-terminal-view-subscribers'
 import { registerTerminalMirrorHandlers } from './terminal-mirror'
+import {
+  TERMINAL_MIRROR_PAINT_TIMEOUT_MS,
+  TERMINAL_MIRROR_SAMPLE_INTERVAL_MS
+} from './terminal-mirror-feed'
 
 type Invoke = (event: unknown, ...args: unknown[]) => unknown
 
@@ -165,7 +169,7 @@ it('grants only the registered workbench and the exact mirror frame access to it
   expect(passiveMirror?.isCurrent()).toBe(false)
   const screen = { cols: 80, rows: 24, data: 'current live frame' }
   mocks.read.mockResolvedValue({ attachmentId: 'attachment-a', screen })
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(mocks.read.mock.calls).toEqual([
     ['pty-a', 'inc-a'],
     ['pty-a', 'inc-a', 'attachment-a']
@@ -180,12 +184,12 @@ it('grants only the registered workbench and the exact mirror frame access to it
   expect(mocks.report).toHaveBeenCalledExactlyOnceWith(3, 4)
   f.data()
   f.painted({ ...event, sender: {} }, 1)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(mocks.read).toHaveBeenCalledTimes(2)
   // A replacement workbench refreshes its own trust identity; B still uses its original feed.
   mocks.trusted = {}
   f.painted(event, 1)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-a')
   expect([...mocks.handlers.keys()].sort()).toEqual(['terminalMirror:open', 'terminalMirror:start'])
   expect([...mocks.listeners.keys()]).toEqual(['terminalMirror:painted'])
@@ -225,7 +229,7 @@ it('refuses an attachment replaced before first paint, even for the same process
     screen: { data: 'unexpected successor', cols: 80, rows: 24 }
   })
   expect(f.start({ sender: webContents, senderFrame: webContents.mainFrame })).toBe(true)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith('terminalMirror:update', {
     type: 'unavailable'
   })
@@ -240,7 +244,7 @@ async function mountUnavailableMirror(f: ReturnType<typeof fixture>) {
   const first = { data: 'old live frame', cols: 80, rows: 24 }
   mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-a', screen: first })
   expect(f.start(event)).toBe(true)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(old.webContents.mainFrame.send).toHaveBeenCalledWith('terminalMirror:update', {
     type: 'screen',
     id: 1,
@@ -251,7 +255,7 @@ async function mountUnavailableMirror(f: ReturnType<typeof fixture>) {
   // Same physical PTY, different attachment. The old grant cannot read the successor.
   mocks.read.mockResolvedValueOnce(null)
   f.data()
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(old.webContents.mainFrame.send).toHaveBeenLastCalledWith('terminalMirror:update', {
     type: 'unavailable'
   })
@@ -287,7 +291,7 @@ it('acquires a new grant before replacing an unavailable mirror of the same term
   expect(f.start({ sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame })).toBe(
     true
   )
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-b')
   expect(fresh.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
     'terminalMirror:update',
@@ -317,6 +321,55 @@ it('keeps the unavailable view when a fresh grant is denied', async () => {
   expect(old.isDestroyed()).toBe(false)
   expect(old.focus).not.toHaveBeenCalled()
   expect(f.releaseRaw).toHaveBeenCalledOnce()
+})
+
+it('retires an unacknowledged read-only screen and reopens only with a fresh grant', async () => {
+  const f = fixture()
+  const old = await f.openMirror()
+  const event = { sender: old.webContents, senderFrame: old.webContents.mainFrame }
+  const screen = { data: 'last frame of stalled view', cols: 80, rows: 24 }
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'attachment-a', screen })
+  expect(f.start(event)).toBe(true)
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(old.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith('terminalMirror:update', {
+    type: 'screen',
+    id: 1,
+    screen
+  })
+
+  f.data()
+  f.painted(event, 0)
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_PAINT_TIMEOUT_MS - 1)
+  expect(old.webContents.mainFrame.send).toHaveBeenCalledOnce()
+  expect(f.releaseRaw).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(old.webContents.mainFrame.send).toHaveBeenLastCalledWith('terminalMirror:update', {
+    type: 'unavailable'
+  })
+  expect(f.releaseRaw).toHaveBeenCalledOnce()
+  expect(f.releaseOutput).toHaveBeenCalledOnce()
+  expect(old.isDestroyed()).toBe(false)
+  f.painted(event, 1)
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(mocks.read).toHaveBeenCalledTimes(2)
+
+  const freshScreen = { ...screen, data: 'fresh grant frame' }
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'validated-after-stall', screen: freshScreen })
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+  expect(old.isDestroyed()).toBe(true)
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a')
+  const fresh = f.currentWindow()
+  expect(fresh).not.toBe(old)
+  mocks.read.mockResolvedValueOnce({ attachmentId: 'validated-after-stall', screen: freshScreen })
+  expect(f.start({ sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame })).toBe(
+    true
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'validated-after-stall')
+  expect(fresh.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
+    'terminalMirror:update',
+    { type: 'screen', id: 2, screen: freshScreen }
+  )
 })
 
 it.each([false, true])(
@@ -360,7 +413,7 @@ it.each([false, true])(
       attachmentId: 'attachment-a',
       screen: { data: 'fresh paint', cols: 80, rows: 24 }
     })
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
     expect(mocks.read).toHaveBeenLastCalledWith('pty-a', 'inc-a', 'attachment-a')
     expect(fresh.webContents.mainFrame.send).toHaveBeenCalledOnce()
     expect(crashed.webContents.mainFrame.send).not.toHaveBeenCalled()

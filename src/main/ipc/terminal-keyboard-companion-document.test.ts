@@ -21,6 +21,7 @@ import { registerTerminalPreviewHandlers } from './terminal-preview'
 import { startCompanionDocument } from './terminal-keyboard-companion-document'
 import { registerTerminalKeyboardCompanionHandlers } from './terminal-keyboard-companion'
 import { registerTerminalMirrorHandlers } from './terminal-mirror'
+import { TERMINAL_MIRROR_SAMPLE_INTERVAL_MS } from './terminal-mirror-feed'
 import {
   companionTestPtyId as id,
   companionTestScreen as screen,
@@ -725,7 +726,7 @@ it('reopens a crashed controller from a trusted workbench without replay or anot
   expect(await f.openMirror()).toBe(true)
   const mirror = mocks.windows[0]
   expect(f.invoke('terminalMirror:start', mirror.renderer.invokeEvent)).toBe(true)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(f.readMirror).toHaveBeenLastCalledWith(id, 'same-physical-owner', 'same-pair-and-grant')
   expect(mirror.renderer.send).toHaveBeenCalledOnce()
   expect(await f.open()).toBe(true)
@@ -780,7 +781,7 @@ it('reopens a crashed controller from a trusted workbench without replay or anot
     expect(await f.key(fresh, 'n')).toBe(true)
     f.output()
     f.send(mirror, 'terminalMirror:painted', 1)
-    await vi.advanceTimersByTimeAsync(125)
+    await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
     expect(sentFrames(fresh.renderer)).toHaveLength(2)
     f.paint(fresh)
     expect(mirror.renderer.send).toHaveBeenCalledTimes(2)

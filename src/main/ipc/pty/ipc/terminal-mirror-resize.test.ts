@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TerminalMirrorEvent } from '../../../../shared/terminal/replay/terminal-mirror'
-import { TerminalMirrorFeed } from '../../terminal-mirror-feed'
+import { TerminalMirrorFeed, TERMINAL_MIRROR_SAMPLE_INTERVAL_MS } from '../../terminal-mirror-feed'
 import { observeAcceptedLocalPtyResize } from '../delivery/local-pty-resize-observer'
 import type { PtyIpcSession } from '../session'
 import { installPtyResizeVisibilityIpc } from './resize-visibility'
@@ -72,19 +72,19 @@ it('refreshes the bound alternate screen after an accepted primary resize with n
   unsubscribe = observeAcceptedLocalPtyResize(viewPty, () => feed.invalidate())
   try {
     feed.invalidate()
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
     feed.painted(1)
     resize('some-other-terminal', 100, 30)
     runtime.isResizeSuppressed.mockReturnValueOnce(true)
     resize(viewPty, 40, 10)
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
     expect(read).toHaveBeenCalledTimes(1)
     expect(updates).toHaveLength(1)
 
     // Workbench re-registration changes its renderer handler, not the independent view's observer.
     installPtyResizeVisibilityIpc(session)
     resize(viewPty, 100, 35)
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
     expect(updates.at(-1)).toEqual({
       type: 'screen',
       id: 2,
@@ -99,6 +99,6 @@ it('refreshes the bound alternate screen after an accepted primary resize with n
     feed.close()
   }
   resize(viewPty, 120, 40)
-  await vi.runAllTimersAsync()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
   expect(read).toHaveBeenCalledTimes(2)
 })
