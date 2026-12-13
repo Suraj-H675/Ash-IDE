@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { showShutdownCheckpointFailureToast } from '@/lib/shutdown-checkpoint-failure-toast'
 import { createGlobalSettingsFixture } from '../../../shared/global-settings-test-fixture'
 import { getDiskBaselineSignature } from '../../../shared/disk-baseline-signature'
 import { EditorDiffFileSurface } from './editor/EditorDiffFileSurface'
@@ -244,6 +245,59 @@ it.each(['quit', 'tab'] as const)(
       expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
     }
     expect(useAppStore.getState().editorDrafts[nextId]).toBe(other)
+  }
+)
+
+it.each(['none', 'running'] as const)(
+  'reopens the unsaved-file decision when an edit arrives during the pending Quit work probe (%s)',
+  async (kind) => {
+    useAppStore.getState().clearEditorDraft(fileId)
+    useAppStore.getState().markFileDirty(fileId, false)
+    const workProbe = Promise.withResolvers<{ kind: typeof kind }>()
+    vi.mocked(assessWindowCloseRunningWork).mockReturnValueOnce(workProbe.promise)
+    const { result } = renderHook(useMountedEditorClose)
+    const editor = renderHook(() =>
+      useEditorContentChangeHandler({
+        fileContents: { [fileId]: { content: saved, isBinary: false } },
+        diffContents: {}
+      })
+    )
+    await act(async () => dispatchWindowCloseRequest(request))
+    expect(assessWindowCloseRunningWork).toHaveBeenCalledExactlyOnceWith({ isQuitting: true })
+    expect(result.current.saveDialogFileId).toBeNull()
+    expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+    act(() => editor.result.current(useAppStore.getState().openFiles[0], other))
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe(other)
+
+    await act(async () => workProbe.resolve({ kind }))
+    if (kind === 'running') {
+      expect(result.current.windowCloseDialogOpen).toBe(true)
+      act(() => result.current.confirmNativeWindowClose())
+      expect(result.current.windowCloseDialogOpen).toBe(false)
+    }
+    expect(await readFile(path, 'utf8')).toBe(saved)
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe(other)
+    expect({
+      prompt: result.current.saveDialogFileId,
+      canceled: ui.cancelWindowClose.mock.calls,
+      confirmed: ui.confirmWindowClose.mock.calls,
+      checkpointErrors: vi.mocked(showShutdownCheckpointFailureToast).mock.calls.length
+    }).toEqual({ prompt: fileId, canceled: [], confirmed: [], checkpointErrors: 0 })
+    if (kind === 'none') {
+      act(() => result.current.handleSaveDialogCancel())
+      expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+      expect(useAppStore.getState().editorDrafts[fileId]).toBe(other)
+      return
+    }
+    vi.mocked(assessWindowCloseRunningWork).mockResolvedValueOnce({ kind: 'running' })
+    await act(async () => result.current.handleSaveDialogSave())
+    expect(await readFile(path, 'utf8')).toBe(other)
+    expect(assessWindowCloseRunningWork).toHaveBeenCalledTimes(2)
+    expect(result.current.windowCloseDialogOpen).toBe(true)
+    expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+    act(() => result.current.confirmNativeWindowClose())
+    expect(ui.confirmWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
   }
 )
 

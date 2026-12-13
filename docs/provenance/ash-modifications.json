@@ -5268,7 +5268,7 @@
     },
     {
       "path": "src/renderer/src/components/use-terminal-editor-close-foundation.ts",
-      "sha256": "cb2c0755589b2a409f897cc1042131856777234546a18570f2fef67ee877a8e9",
+      "sha256": "9510f370a9d88066a0969e921c35f92ba860ab62cfec3c2bef6eebee3d1cee90",
       "reason": "Ash: Retain exact close intent through running-work assessment and report checkpoint refusal."
     },
     {

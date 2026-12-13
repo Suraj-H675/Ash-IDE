@@ -1,11 +1,15 @@
 import { useCallback, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
 import { CLOSE_DIALOG_DEBOUNCE_MS } from './terminal-workspace-model'
 import {
   assessWindowCloseRunningWork,
   type WindowCloseRunningWork
 } from './terminal/window-close-running-work'
 import type { TerminalWorkspaceProjectionController } from './use-terminal-workspace-projection'
-import { runWithWindowCloseCheckpointScope } from './window-close-request-coordinator'
+import {
+  getWindowCloseRequestHandler,
+  runWithWindowCloseCheckpointScope
+} from './window-close-request-coordinator'
 import { showShutdownCheckpointFailureToast } from '@/lib/shutdown-checkpoint-failure-toast'
 import type { WindowCloseRequest } from '../../../shared/window-close-request'
 
@@ -54,6 +58,12 @@ export function useTerminalEditorCloseFoundation(
   const confirmNativeWindowClose = useCallback(() => {
     const request = takeProcessCloseRequest()
     if (!request) {
+      return
+    }
+    const resumeEditorClose = getWindowCloseRequestHandler()
+    if (resumeEditorClose && useAppStore.getState().openFiles.some((file) => file.isDirty)) {
+      // Reuse the current editor admission for this request, not the completed process check.
+      resumeEditorClose(request)
       return
     }
     // Capture only after every close guard commits so canceled process prompts cannot consume App’s unload guard.
