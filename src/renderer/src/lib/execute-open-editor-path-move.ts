@@ -40,8 +40,6 @@ export async function executeOpenEditorPathMove(args: {
     (f) => isPathInsideOrEqual(fromPath, f.filePath) && isOpenFileOnMoveOwner(moveState, f, owner)
   )
 
-  // Suppress the whole move root per scope, including files opened under a moving directory after planning.
-  const ownerSubOps: string[] = []
   const scopes = new Map<string, { worktreeId: string; owner: string | null }>()
   const addScope = (wtId: string, owner: string | null): void => {
     scopes.set(`${wtId}::${owner ?? 'local'}`, { worktreeId: wtId, owner })
@@ -50,36 +48,30 @@ export async function executeOpenEditorPathMove(args: {
   for (const f of affected) {
     addScope(f.worktreeId, f.runtimeEnvironmentId?.trim() || null)
   }
-  for (const [key, scope] of scopes) {
-    const subOperationId = `${operationId}::${key}`
-    ownerSubOps.push(subOperationId)
-    beginEditorPathMove({
-      operationId: subOperationId,
-      worktreeId: scope.worktreeId,
-      runtimeEnvironmentId: scope.owner,
-      sourcePaths: [fromPath]
-    })
-  }
 
-  // Wait for autosaves so a trailing write cannot recreate the old path after rename.
+  // Quiesce can wait or fail before any move is sent. External deletes in that time are real.
   await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
 
+  const ownerSubOps: string[] = []
   try {
+    // Suppress the whole move root per scope, including files opened under a moving directory after planning.
+    for (const [key, scope] of scopes) {
+      const subOperationId = `${operationId}::${key}`
+      ownerSubOps.push(subOperationId)
+      beginEditorPathMove({
+        operationId: subOperationId,
+        worktreeId: scope.worktreeId,
+        runtimeEnvironmentId: scope.owner,
+        sourcePaths: [fromPath]
+      })
+    }
     await renameRuntimePath(
       context,
       fromPath,
       toPath,
       args.documentScoped ? documentFolderAccess(fromPath) : undefined
     )
-  } catch (err) {
-    for (const subOperationId of ownerSubOps) {
-      settleEditorPathMove(subOperationId)
-    }
-    throw err
-  }
 
-  // Release source suppression only after rollback, including on errors, so late forward-rename events stay suppressed.
-  try {
     // Capture host-close IDs before rekey changes them, but send only after commit.
     const mirrorState = useAppStore.getState()
     const mirroredAffected = affected.filter((f) => f.mirroredFromRuntimeSession)
@@ -127,6 +119,7 @@ export async function executeOpenEditorPathMove(args: {
       notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id)
     }
   } finally {
+    // Keep move echoes suppressed through any rollback, and release on every outcome after admission.
     for (const subOperationId of ownerSubOps) {
       settleEditorPathMove(subOperationId)
     }

@@ -5395,6 +5395,11 @@
       "path": "src/renderer/src/components/dashboard/useDashboardPopoutBridge.ts",
       "sha256": "937fe538e8c3dd9805ca033dcc9df9342e2399a6b5a63c1da35b727b1e2c1521",
       "reason": "Ash: Pin new snapshots to the active Dashboard and ignore startup replies overtaken by a window change."
+    },
+    {
+      "path": "src/renderer/src/lib/execute-open-editor-path-move.ts",
+      "sha256": "2e0df9a554f99cfe87a7c718e61295ab10bc345b1d446cba688bacc70b6271fa",
+      "reason": "Ash: begin suppressing rename echoes only after save quiescence and release suppression on every admitted move outcome."
     }
   ]
 }
