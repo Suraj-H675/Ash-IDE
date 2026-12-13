@@ -5,6 +5,9 @@ import type {
 } from './quit-and-stop-all-sessions-prompt'
 
 const electron = vi.hoisted(() => ({ quit: vi.fn(), showMessageBox: vi.fn() }))
+const dashboardWindow = vi.hoisted(() =>
+  vi.fn<() => { isDestroyed: () => boolean; close: () => void } | null>()
+)
 const prompt = vi.hoisted(() => ({
   confirm: vi.fn<typeof confirmQuitAndStopAllSessions>(),
   explain: vi.fn<typeof explainStopAllSessionsUnavailable>()
@@ -45,7 +48,7 @@ vi.mock('../window/focus-existing-window', () => ({
   focusExistingMainWindow: vi.fn(),
   safelyRevealWindow: vi.fn()
 }))
-vi.mock('../window/dashboard-popout-window', () => ({ getDashboardPopoutWindow: () => null }))
+vi.mock('../window/dashboard-popout-window', () => ({ getDashboardPopoutWindow: dashboardWindow }))
 vi.mock('../window/createMainWindow', () => ({ loadMainWindow: vi.fn() }))
 vi.mock('./windows-install-dir-acl-recovery', () => ({
   describeInstallDirAclPoison: vi.fn(),
@@ -55,6 +58,7 @@ vi.mock('../window/renderer-recovery-prompt', () => ({ presentRendererRecoveryPr
 vi.mock('../window/renderer-launch-failure-probe', () => ({ probeRendererLaunchCapacity: vi.fn() }))
 
 import { focusExistingMainWindow, safelyRevealWindow } from '../window/focus-existing-window'
+import { consumeUserQuitWindowClose } from '../window/user-quit-window-close'
 import {
   consumeQuitAndStopAllSessionsRequest,
   focusExistingWindow,
@@ -73,6 +77,7 @@ const MAIN_WEB_CONTENTS_ID = 7
 function fakeMainWindow() {
   return {
     isDestroyed: () => false,
+    close: vi.fn(),
     webContents: { id: MAIN_WEB_CONTENTS_ID, send: vi.fn<(channel: string) => void>() }
   }
 }
@@ -91,6 +96,7 @@ beforeEach(() => {
   daemon.holdingNewer.mockReset().mockReturnValue(false)
   daemon.provider.mockReset().mockReturnValue({})
   daemon.noSessionsRemain.mockReset().mockResolvedValue(true)
+  dashboardWindow.mockReset().mockReturnValue(null)
   vi.mocked(safelyRevealWindow).mockReset()
   state.isQuitting = false
   state.isServeMode = false
@@ -114,6 +120,38 @@ describe('focusExistingWindow', () => {
     quitTeardownStartGate.tryStart({ preventDefault: vi.fn() })
 
     expect(canOpenWindow?.()).toBe(false)
+  })
+})
+
+describe('serve Quit', () => {
+  it('leaves the Dashboard open while the workbench can still cancel its close', () => {
+    state.isServeMode = true
+    const closeDashboard = vi.fn()
+    dashboardWindow.mockReturnValue({ isDestroyed: () => false, close: closeDashboard })
+    // A live workbench can prevent the close while its renderer asks about unsaved work.
+    mainWindow.close.mockImplementation(() => {
+      expect(consumeUserQuitWindowClose(mainWindow)).toBe(true)
+    })
+
+    quitFromUserCommand()
+
+    expect(mainWindow.close).toHaveBeenCalledOnce()
+    expect(closeDashboard).not.toHaveBeenCalled()
+    expect(electron.quit).not.toHaveBeenCalled()
+    expect(state.isQuitting).toBe(false)
+  })
+
+  it('closes a remaining Dashboard without quitting the serve host if no workbench remains', () => {
+    state.isServeMode = true
+    Object.assign(state, { mainWindow: null })
+    const closeDashboard = vi.fn()
+    dashboardWindow.mockReturnValue({ isDestroyed: () => false, close: closeDashboard })
+
+    quitFromUserCommand()
+
+    expect(closeDashboard).toHaveBeenCalledOnce()
+    expect(electron.quit).not.toHaveBeenCalled()
+    expect(state.isQuitting).toBe(false)
   })
 })
 

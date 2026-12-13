@@ -99,13 +99,13 @@ export function openSettingsFromSystemMenu(): void {
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
-    for (const window of [state.mainWindow, getDashboardPopoutWindow()]) {
-      if (window && !window.isDestroyed()) {
-        if (window === state.mainWindow) {
-          markUserQuitWindowClose(window)
-        }
-        window.close()
-      }
+    const workbench = state.mainWindow
+    if (workbench && !workbench.isDestroyed()) {
+      // Its closed event owns the secondary windows. Do not close them while Quit can still be vetoed.
+      markUserQuitWindowClose(workbench)
+      workbench.close()
+    } else {
+      getDashboardPopoutWindow()?.close()
     }
     return
   }

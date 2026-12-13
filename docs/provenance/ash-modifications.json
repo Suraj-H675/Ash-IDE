@@ -1443,8 +1443,8 @@
     },
     {
       "path": "src/main/startup/main-window-actions.ts",
-      "sha256": "33e8c6601a327d18c4902562e15e169be93524367c37f276ee4315b5c08a8a34",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "724405c06d267b4bc60cfcb8c9d279bcf0d5cc6a85d656a2d7501806f33eb450",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Keep attached desktop windows open until the workbench actually closes on serve Quit."
     },
     {
       "path": "src/main/startup/main-window-controller.ts",
@@ -5243,8 +5243,8 @@
     },
     {
       "path": "src/main/window/createMainWindow-user-quit-close.test.ts",
-      "sha256": "9d0dbaa186e57c2a75b9f666325d876f2479c566969e817ed84277aac253b885",
-      "reason": "Ash: Cover explicit cancel, request reuse, subsequent confirm, top-level replacement, and separation of Close from Quit."
+      "sha256": "11f18a323de8952fa569d54f7c8a1c7b439c5eb211fd498dc14d52fad970e9ca",
+      "reason": "Ash: Cover explicit cancel, request reuse, subsequent confirm, top-level replacement, and separation of Close from Quit. Verify exact Dashboard retirement on the workbench closed event rather than on a pending or canceled native close."
     },
     {
       "path": "src/preload/api/ui-bridge-clipboard-and-window-controls.ts",
@@ -5375,6 +5375,11 @@
       "path": "src/renderer/src/components/terminal-pane/pane-restart-transport-handoff.test.ts",
       "sha256": "2bbc5669452e31be5b97946db8b7cb4c51c56fc9e5590c47d6527f03310c001c",
       "reason": "Ash: hold and complete a real local transport reconnect with a recycled ID and assert that old clipboard/file destinations stay retired."
+    },
+    {
+      "path": "src/main/startup/main-window-actions-quit-and-stop-all-sessions.test.ts",
+      "sha256": "87a5f6483acd482b76971d6e072f5e09dd304ec18b284a8d829e670118f779a9",
+      "reason": "Ash: verify that a vetoable serve Quit leaves the attached Dashboard open and that Dashboard-only Quit leaves the host live."
     }
   ]
 }

@@ -18,6 +18,7 @@ import { createMainWindow, WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS } from './createM
 import { resetExpectedTeardownStateForTest } from '../crash-reporting/expected-teardown-state'
 import { browserWindowMock, resetMainWindowMocks } from './createMainWindow-test-harness'
 import { markUserQuitWindowClose } from './user-quit-window-close'
+import * as dashboardPopout from './dashboard-popout-window'
 
 type Handler = (...args: any[]) => void
 
@@ -118,6 +119,34 @@ describe('serve user-Quit window close', () => {
     await vi.advanceTimersByTimeAsync(WINDOW_QUIT_RENDERER_ACK_TIMEOUT_MS)
 
     expect(instance.destroy).not.toHaveBeenCalled()
+  })
+
+  it('retires the attached Dashboard only after the confirmed native workbench close settles', () => {
+    const closeDashboard = vi
+      .spyOn(dashboardPopout, 'closeDashboardPopout')
+      .mockImplementation(() => {})
+    try {
+      const { windowHandlers, ipcHandlers, webContents, instance, mainFrame } = setupWindow()
+      createMainWindow(null, { getIsQuitting: () => false })
+      const sender = { sender: webContents, senderFrame: mainFrame }
+
+      markUserQuitWindowClose(instance)
+      windowHandlers.close({ preventDefault: vi.fn() })
+      ipcHandlers['window:cancel-close']?.(sender, lastCloseRequestId(webContents.send))
+      expect(instance.close).not.toHaveBeenCalled()
+      expect(closeDashboard).not.toHaveBeenCalled()
+
+      markUserQuitWindowClose(instance)
+      windowHandlers.close({ preventDefault: vi.fn() })
+      ipcHandlers['window:confirm-close']?.(sender, lastCloseRequestId(webContents.send))
+      expect(instance.close).toHaveBeenCalledOnce()
+      expect(closeDashboard).not.toHaveBeenCalled()
+
+      windowHandlers.closed()
+      expect(closeDashboard).toHaveBeenCalledOnce()
+    } finally {
+      closeDashboard.mockRestore()
+    }
   })
 
   it('keeps a plain window close without a deadline', async () => {
