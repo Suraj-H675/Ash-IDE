@@ -5168,8 +5168,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-transport-types.ts",
-      "sha256": "4f1eb548913384bd260eb1f4d1c3b4890b5c24ea066c21f270fbd17873a74294",
-      "reason": "Ash RT-07: Pass the saved view identity through the terminal connection."
+      "sha256": "3bb5b8ce7cc422c5989857af43f384ebc33b3fb0a284da846aa98560009fb165",
+      "reason": "Ash RT-07: Pass the saved view identity through the terminal connection. Expose optional input binding generation to prevent late clipboard delivery to a recycled PTY ID."
     },
     {
       "path": "src/shared/pane-attach-only-view.ts",
@@ -5330,6 +5330,51 @@
       "path": "src/main/runtime/rpc/server/runtime-rpc-request-admission.ts",
       "sha256": "37bb6804f0d66d1e11d216d0b7ddf2fd87f785a7b157fb5bb4a87a95fc5a7f55",
       "reason": "Cancel a pending local pane-title write on CLI socket disconnect without adding long-poll behavior."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-clipboard-paste.ts",
+      "sha256": "de209a1ae1f38fe0ccfaa6b4356c762631d53b3bd9432be21e36f3cb3e707b02",
+      "reason": "Ash: refuse delivery when the selected terminal attachment changes while fetching clipboard text, file metadata, or an image path."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-menu-paste.ts",
+      "sha256": "bb3a8dddd2ef659f3171ecd7e7532991b70ee985594097e107d3a95e60e3597c",
+      "reason": "Ash: bind the context-menu clipboard gesture to its original PTY and do not refocus a retired attachment."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-paste-execution.ts",
+      "sha256": "d36186453f58488d2d55d8ee1c6100691abdb3ffde723aa9d14a853fdb2f30e7",
+      "reason": "Ash: bind shared desktop clipboard handling at gesture entry and report an attachment change without delivering the old payload."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-paste-listeners.ts",
+      "sha256": "a88b93cee8cc8b92a98cf39fc58d5d64f2c2f7fe3607c43cf0b370f4d61292e8",
+      "reason": "Ash: use the same attachment-bound clipboard path for keyboard, DOM paste, and the app menu."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-paste-errors.ts",
+      "sha256": "bea15976ff4a86fab27f9a758ef5362aabaac794f47aa0882664e8ea98e0de67",
+      "reason": "Ash: tell the user when a changed terminal or focus requires a fresh paste."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-paste-target-state.ts",
+      "sha256": "ac4fe0a29fca5c655b93db9c4bea2332f379aff8f4c06e872f85bf56ca748b3e",
+      "reason": "Ash: capture the exact pane, manager and terminal attachment before the clipboard can yield."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-transport.ts",
+      "sha256": "fd2837832a810fc29798212f991e423708661763c7e59a0e006e5cfa30a58884",
+      "reason": "Ash: expose the existing IPC transport input generation and report unsettled reattachments as not live."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-drop-target.ts",
+      "sha256": "6466cfd0acb3872b8ff3adf907d00b5e3800f49759095d2e4d9b7e20a5ae0110",
+      "reason": "Ash: keep asynchronous file delivery bound to the original transport lifetime even when a PTY ID is reused."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pane-restart-transport-handoff.test.ts",
+      "sha256": "2bbc5669452e31be5b97946db8b7cb4c51c56fc9e5590c47d6527f03310c001c",
+      "reason": "Ash: hold and complete a real local transport reconnect with a recycled ID and assert that old clipboard/file destinations stay retired."
     }
   ]
 }

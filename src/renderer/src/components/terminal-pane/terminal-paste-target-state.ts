@@ -10,6 +10,7 @@ type TerminalPastePaneManager = {
 type TerminalPasteTransport = {
   getPtyId: () => string | null
   isConnected: () => boolean
+  getInputBindingGeneration?: () => number | null
 }
 
 export type TerminalPasteTargetState = {
@@ -36,6 +37,35 @@ export function isTerminalPanePasteTargetCurrent({
     transport.isConnected() &&
     transport.getPtyId() === ptyId
   )
+}
+
+/** A gesture owns the attached pane it began with, not whichever PTY is present when Clipboard replies. */
+export function captureTerminalClipboardPasteTarget({
+  managerRef,
+  paneTransportsRef,
+  pane: { id: paneId, leafId }
+}: {
+  managerRef: { current: TerminalPastePaneManager | null }
+  paneTransportsRef: { current: ReadonlyMap<number, TerminalPasteTransport> }
+  pane: TerminalPastePaneIdentity
+}): () => boolean {
+  const manager = managerRef.current
+  const transport = paneTransportsRef.current.get(paneId)
+  const ptyId = transport?.getPtyId() ?? null
+  const bindingGeneration = transport?.getInputBindingGeneration?.()
+  return () =>
+    managerRef.current === manager &&
+    ptyId !== null &&
+    bindingGeneration !== null &&
+    transport?.getInputBindingGeneration?.() === bindingGeneration &&
+    isTerminalPanePasteTargetCurrent({
+      manager,
+      paneTransports: paneTransportsRef.current,
+      paneId,
+      leafId,
+      transport,
+      ptyId
+    })
 }
 
 export type TerminalPanePasteFocusState = {

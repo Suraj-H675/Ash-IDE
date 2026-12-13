@@ -1,6 +1,3 @@
-import { useAppStore } from '../../store'
-import { getConnectionId } from '@/lib/connection-context'
-import { resolveTerminalPasteRuntimeEnvironmentId } from './terminal-paste-runtime'
 import { keybindingMatchesAction } from '../../../../shared/keybindings'
 import {
   firesNativePasteEvent,
@@ -8,7 +5,6 @@ import {
   isClipboardEventPasteRequired
 } from './terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../shared/clipboard-text'
-import { pasteTerminalClipboard } from './terminal-clipboard-paste'
 import { APP_MENU_PASTE_EVENT } from '@/lib/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
@@ -18,10 +14,7 @@ import { isEditableTarget } from '@/lib/editable-target'
 import { copyTerminalSelection } from './terminal-selection-copy'
 import { isInsideNativeChatCover } from './native-chat-covered-pane'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
-import {
-  formatClipboardImagePasteError,
-  type TerminalPanePasteExecution
-} from './terminal-pane-paste-execution'
+import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
 
 export function registerTerminalPanePasteListeners({
   container,
@@ -36,13 +29,8 @@ export function registerTerminalPanePasteListeners({
   isMac: boolean
   shortcutPlatform: NodeJS.Platform
 }): () => void {
-  const { keybindings, managerRef, paneTransportsRef, setTerminalError, worktreeId } = controller
-  const {
-    createPaneClipboardCopiedFiles,
-    executePanePasteText,
-    pasteFromClipboard,
-    resolvePaneProtectedMultilinePasteOptions
-  } = execution
+  const { keybindings, managerRef } = controller
+  const { pasteFromClipboard } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
   const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
@@ -112,7 +100,7 @@ export function registerTerminalPanePasteListeners({
       pasteSuppressionTimerId = null
       suppressNextNativePaste = false
     }, 0)
-    pasteFromClipboard(pane, 'keyboard')
+    void pasteFromClipboard(pane, 'keyboard')
   }
 
   const onPaste = (event: ClipboardEvent): void => {
@@ -145,12 +133,12 @@ export function registerTerminalPanePasteListeners({
     }
     if (isClipboardEventPasteRequired()) {
       const eventText = getClipboardEventText(event)
-      pasteFromClipboard(pane, 'paste-event', (options) =>
+      void pasteFromClipboard(pane, 'paste-event', (options) =>
         assertClipboardTextWithinLimitWithYield(eventText, options)
       )
       return
     }
-    pasteFromClipboard(pane, 'paste-event')
+    void pasteFromClipboard(pane, 'paste-event')
   }
 
   const onAppMenuPaste = (event: Event): void => {
@@ -176,25 +164,7 @@ export function registerTerminalPanePasteListeners({
     if (!pane) {
       return
     }
-    const connectionId = getConnectionId(worktreeId) ?? null
-    const runtimeEnvironmentId = resolveTerminalPasteRuntimeEnvironmentId(
-      useAppStore.getState(),
-      worktreeId,
-      paneTransportsRef.current.get(pane.id)
-    )
-    void pasteTerminalClipboard({
-      readClipboardText: window.api.ui.readClipboardText,
-      saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
-      copiedFiles: createPaneClipboardCopiedFiles(pane),
-      connectionId,
-      runtimeEnvironmentId,
-      protectedMultilineTextPasteOptions: resolvePaneProtectedMultilinePasteOptions(pane),
-      pasteText: (text, options) =>
-        executePanePasteText(pane, 'app-menu', activeElementAtDispatch, text, options),
-      onTextPasteError: () =>
-        setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
-      onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))
-    }).catch(() => setTerminalError('Paste failed.'))
+    void pasteFromClipboard(pane, 'app-menu')
   }
 
   const onAppMenuSelectionAction = (event: Event): void => {

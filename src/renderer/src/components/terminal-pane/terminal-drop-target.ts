@@ -1,10 +1,10 @@
-import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from './pty-transport-types'
 
 export type CapturedTerminalDropTarget = {
   paneId: number
   leafId: string
   ptyId: string | null
+  bindingGeneration: number | null | undefined
   transport: PtyTransport
 }
 
@@ -16,12 +16,13 @@ export function captureTerminalDropTarget(
     paneId: pane.id,
     leafId: pane.leafId,
     ptyId: transport.getPtyId(),
+    bindingGeneration: transport.getInputBindingGeneration?.(),
     transport
   }
 }
 
 export function getCurrentTerminalDropTransport(
-  manager: PaneManager,
+  manager: { getPanes: () => readonly { id: number; leafId: string }[] },
   paneTransports: Map<number, PtyTransport>,
   target: CapturedTerminalDropTarget
 ): PtyTransport | null {
@@ -29,7 +30,9 @@ export function getCurrentTerminalDropTransport(
   if (
     liveTransport !== target.transport ||
     !liveTransport.isConnected() ||
-    liveTransport.getPtyId() !== target.ptyId
+    liveTransport.getPtyId() !== target.ptyId ||
+    target.bindingGeneration === null ||
+    liveTransport.getInputBindingGeneration?.() !== target.bindingGeneration
   ) {
     return null
   }

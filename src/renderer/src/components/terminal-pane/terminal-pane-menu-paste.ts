@@ -11,7 +11,10 @@ import {
   resolveTerminalPasteRuntime,
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
-import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
+import {
+  captureTerminalClipboardPasteTarget,
+  isTerminalPanePasteTargetCurrent
+} from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { scheduleImagePasteWebglAtlasRecovery } from './terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store'
@@ -49,12 +52,14 @@ export const executeTerminalPaneMenuPasteText = async (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   source: TerminalPasteSource,
+  isClipboardTargetCurrent: () => boolean,
   text: string,
   options?: TerminalPasteTextOptions
 ): Promise<boolean> => {
   const transport = context.paneTransportsRef.current.get(pane.id)
   const ptyId = transport?.getPtyId() ?? null
-  const isTargetMounted = (): boolean => isPanePasteTargetMounted(context, pane, transport, ptyId)
+  const isTargetMounted = (): boolean =>
+    isClipboardTargetCurrent() && isPanePasteTargetMounted(context, pane, transport, ptyId)
   const execution = await pasteTextIntoTerminalPane({
     pane,
     text,
@@ -96,6 +101,11 @@ export const pasteTerminalPaneMenuClipboard = async (
   if (requestNativeChatCoverPaste(pane)) {
     return
   }
+  const isTargetCurrent = captureTerminalClipboardPasteTarget({
+    managerRef: context.managerRef,
+    paneTransportsRef: context.paneTransportsRef,
+    pane
+  })
   const { tabId, worktreeId, forceBracketedMultilineTextPaste, onPasteError } = context
   const connectionId = getConnectionId(worktreeId) ?? null
   const state = useAppStore.getState()
@@ -108,6 +118,7 @@ export const pasteTerminalPaneMenuClipboard = async (
   const result = await pasteTerminalClipboard({
     readClipboardText: window.api.ui.readClipboardText,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+    isTargetCurrent,
     copiedFiles: createTerminalClipboardCopiedFiles({
       managerRef: context.managerRef,
       paneTransportsRef: context.paneTransportsRef,
@@ -132,7 +143,7 @@ export const pasteTerminalPaneMenuClipboard = async (
       leafId: pane.leafId
     }),
     pasteText: (text, options) =>
-      executeTerminalPaneMenuPasteText(context, pane, source, text, options),
+      executeTerminalPaneMenuPasteText(context, pane, source, isTargetCurrent, text, options),
     onTextPasteError: () =>
       onPasteError('Paste failed: clipboard text is too large for a safe terminal paste.'),
     onImagePasteError: (error) => {
@@ -141,8 +152,13 @@ export const pasteTerminalPaneMenuClipboard = async (
     }
   })
   if (result.status !== 'pasted') {
+    if (result.reason === 'stale-target') {
+      onPasteError(formatTerminalPasteExecutionError('stale-target'))
+    }
     return
   }
   // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  pane.terminal.focus()
+  if (isTargetCurrent()) {
+    pane.terminal.focus()
+  }
 }

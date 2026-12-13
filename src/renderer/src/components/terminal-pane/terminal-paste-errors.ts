@@ -7,7 +7,7 @@ export function formatTerminalPasteExecutionError(
     return 'Paste failed: clipboard text is too large for a safe terminal paste.'
   }
   if (reason === 'stale-target') {
-    return 'Paste cancelled: terminal focus changed before paste started.'
+    return 'Paste cancelled: the terminal or its focus changed. Paste again in the intended terminal.'
   }
   if (reason === 'target-disconnected') {
     return 'Paste cancelled: terminal disconnected before paste completed.'

@@ -281,6 +281,8 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
     isConnected: () => connected,
     getPtyId: () => ptyId,
+    getInputBindingGeneration: () =>
+      connected && pendingConnectGeneration !== lifecycleGeneration ? lifecycleGeneration : null,
     getConnectionId: () => connectionId ?? null,
     getExecutionHostId: () => getConnectionExecutionHostId(connectionId),
     getRuntimeEnvironmentId: () => null,

@@ -22,6 +22,7 @@ type PasteTerminalClipboardDeps = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveClipboardImageAsTempFile: SaveClipboardImageAsTempFile
   copiedFiles?: TerminalClipboardCopiedFiles
+  isTargetCurrent?: () => boolean
   pasteText: (
     text: string,
     options?: TerminalPasteTextOptions
@@ -39,6 +40,7 @@ export type TerminalClipboardPasteResult =
       status: 'skipped'
       reason:
         | 'empty'
+        | 'stale-target'
         | 'image-paste-failed'
         | 'image-paste-rejected'
         | 'text-paste-failed'
@@ -50,6 +52,7 @@ export async function pasteTerminalClipboard({
   readClipboardText,
   saveClipboardImageAsTempFile,
   copiedFiles,
+  isTargetCurrent = () => true,
   pasteText,
   connectionId,
   runtimeEnvironmentId,
@@ -57,12 +60,19 @@ export async function pasteTerminalClipboard({
   onTextPasteError,
   onImagePasteError
 }: PasteTerminalClipboardDeps): Promise<TerminalClipboardPasteResult> {
+  const stale = { status: 'skipped', reason: 'stale-target' } as const
+  if (!isTargetCurrent()) {
+    return stale
+  }
   let text = ''
   // File-manager copies carry the file names as text; read the file list beside it.
   const copiedFilePathsRead = copiedFiles?.readPaths().catch(() => []) ?? Promise.resolve([])
   try {
     text = await readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
   } catch (error) {
+    if (!isTargetCurrent()) {
+      return stale
+    }
     if (isClipboardTextTooLargeError(error)) {
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
@@ -70,16 +80,21 @@ export async function pasteTerminalClipboard({
     // Image-only clipboards can reject text reads; still try the screenshot path.
   }
   const copiedFilePaths = await copiedFilePathsRead
+  if (!isTargetCurrent()) {
+    return stale
+  }
   // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
-  if (
-    copiedFiles &&
-    copiedFilePaths.length > 0 &&
-    (text
+  if (copiedFiles && copiedFilePaths.length > 0) {
+    const pasteFiles = text
       ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
-      : !(await copiedFiles.hasImage().catch(() => false)))
-  ) {
-    await copiedFiles.paste(copiedFilePaths)
-    return { status: 'pasted', kind: 'file-paths' }
+      : !(await copiedFiles.hasImage().catch(() => false))
+    if (!isTargetCurrent()) {
+      return stale
+    }
+    if (pasteFiles) {
+      await copiedFiles.paste(copiedFilePaths)
+      return { status: 'pasted', kind: 'file-paths' }
+    }
   }
   if (text) {
     try {
@@ -98,6 +113,9 @@ export async function pasteTerminalClipboard({
 
   try {
     const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
+    if (!isTargetCurrent()) {
+      return stale
+    }
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }
@@ -111,6 +129,9 @@ export async function pasteTerminalClipboard({
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {
+    if (!isTargetCurrent()) {
+      return stale
+    }
     onImagePasteError?.(error)
     return { status: 'skipped', reason: 'image-paste-failed' }
   }

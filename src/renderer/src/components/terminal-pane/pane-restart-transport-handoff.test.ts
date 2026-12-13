@@ -78,4 +78,45 @@ describe('releasePaneTransportForRestart', () => {
       expect.not.objectContaining({ replacesPtyId: expect.anything() })
     )
   })
+
+  it('retires a pending clipboard gesture when the same local transport reconnects at a recycled ID', async () => {
+    const { captureTerminalClipboardPasteTarget } = await import('./terminal-paste-target-state')
+    const { captureTerminalDropTarget, getCurrentTerminalDropTransport } =
+      await import('./terminal-drop-target')
+    const ptyId = 'wt1@@recycled'
+    const transport = await attachedTransport(ptyId)
+    const pane = { id: 1, leafId: 'leaf-1' }
+    const inputs = {
+      managerRef: { current: { getPanes: () => [pane] } },
+      paneTransportsRef: { current: new Map([[1, transport]]) },
+      pane
+    }
+    const previous = captureTerminalClipboardPasteTarget(inputs)
+    expect(previous()).toBe(true)
+    const previousFile = captureTerminalDropTarget(pane, transport)
+    const isFileCurrent = () =>
+      getCurrentTerminalDropTransport(
+        inputs.managerRef.current,
+        inputs.paneTransportsRef.current,
+        previousFile
+      )
+    expect(isFileCurrent()).toBe(transport)
+
+    const spawn = Promise.withResolvers<Awaited<ReturnType<typeof window.api.pty.spawn>>>()
+    vi.mocked(window.api.pty.spawn).mockReturnValueOnce(spawn.promise)
+    const connecting = transport.connect({ url: '', sessionId: ptyId, callbacks: {} })
+    expect(previous()).toBe(false)
+    const duringConnect = captureTerminalClipboardPasteTarget(inputs)
+    expect(duringConnect()).toBe(false)
+    spawn.resolve({ id: ptyId, incarnationId: 'next-pty' })
+    await connecting
+
+    expect(transport.isConnected()).toBe(true)
+    expect(transport.getPtyId()).toBe(ptyId)
+    expect(inputs.paneTransportsRef.current.get(1)).toBe(transport)
+    expect(previous()).toBe(false)
+    expect(duringConnect()).toBe(false)
+    expect(isFileCurrent()).toBeNull()
+    expect(captureTerminalClipboardPasteTarget(inputs)()).toBe(true)
+  })
 })

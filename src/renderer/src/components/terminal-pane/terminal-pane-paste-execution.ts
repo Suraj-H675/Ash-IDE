@@ -8,6 +8,7 @@ import {
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
 import {
+  captureTerminalClipboardPasteTarget,
   isTerminalPanePasteFocusCurrent,
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
@@ -60,13 +61,16 @@ export function createTerminalPanePasteExecution(
     pane: ManagedPane,
     source: TerminalPasteSource,
     activeElementAtDispatch: Element | null,
+    isClipboardTargetCurrent: () => boolean,
     text: string,
     options?: TerminalPasteTextOptions
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const transport = paneTransportsRef.current.get(pane.id)
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
       source === 'keyboard' || source === 'paste-event' || source === 'app-menu'
+    const isTargetMounted = (): boolean =>
+      isClipboardTargetCurrent() && isPanePasteTargetMounted(pane, transport, ptyId)
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -81,7 +85,7 @@ export function createTerminalPanePasteExecution(
       transport,
       inputKind: 'driving',
       isTargetCurrent: () => {
-        if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
+        if (!isTargetMounted()) {
           return false
         }
         return isTerminalPanePasteFocusCurrent({
@@ -90,12 +94,12 @@ export function createTerminalPanePasteExecution(
           paneContainer: pane.container
         })
       },
-      canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
+      canContinue: isTargetMounted,
       planOptions: options
     })
     if (execution.status !== 'pasted') {
       setTerminalError(formatTerminalPasteExecutionError(execution.reason))
-      return
+      return false
     }
     if (text) {
       recordTerminalUserInputForLeaf(tabId, pane.leafId)
@@ -103,6 +107,7 @@ export function createTerminalPanePasteExecution(
     if (options?.recoverImagePasteWebglAtlas) {
       scheduleImagePasteWebglAtlasRecovery()
     }
+    return true
   }
 
   // Resolve per pane/PTY host: Windows Codex needs input-record newlines even beside other protocols.
@@ -141,10 +146,15 @@ export function createTerminalPanePasteExecution(
 
   const pasteFromClipboard = (
     pane: ManagedPane,
-    source: Extract<TerminalPasteSource, 'keyboard' | 'paste-event'>,
+    source: Extract<TerminalPasteSource, 'keyboard' | 'paste-event' | 'app-menu'>,
     readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string> = window.api.ui
       .readClipboardText
-  ): void => {
+  ): Promise<void> => {
+    const isTargetCurrent = captureTerminalClipboardPasteTarget({
+      managerRef,
+      paneTransportsRef,
+      pane
+    })
     const connectionId = getConnectionId(worktreeId) ?? null
     const runtimeEnvironmentId = resolveTerminalPasteRuntimeEnvironmentId(
       useAppStore.getState(),
@@ -152,27 +162,29 @@ export function createTerminalPanePasteExecution(
       paneTransportsRef.current.get(pane.id)
     )
     const activeElementAtDispatch = document.activeElement
-    void pasteTerminalClipboard({
+    return pasteTerminalClipboard({
       readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      isTargetCurrent,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
       protectedMultilineTextPasteOptions: resolvePaneProtectedMultilinePasteOptions(pane),
       pasteText: (text, options) =>
-        executePanePasteText(pane, source, activeElementAtDispatch, text, options),
+        executePanePasteText(pane, source, activeElementAtDispatch, isTargetCurrent, text, options),
       onTextPasteError: () =>
         setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))
-    }).catch(() => {
-      setTerminalError('Paste failed.')
     })
+      .then((result) => {
+        if (result.status === 'skipped' && result.reason === 'stale-target') {
+          setTerminalError(formatTerminalPasteExecutionError('stale-target'))
+        }
+      })
+      .catch(() => {
+        setTerminalError('Paste failed.')
+      })
   }
 
-  return {
-    createPaneClipboardCopiedFiles,
-    executePanePasteText,
-    pasteFromClipboard,
-    resolvePaneProtectedMultilinePasteOptions
-  }
+  return { pasteFromClipboard }
 }
