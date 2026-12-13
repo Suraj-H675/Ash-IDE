@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { requireRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
+import { acquireEditorFileOperation } from '@/lib/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor'
 import { getConnectionIdForFile } from '@/lib/connection-context'
 import { useAppStore } from '@/store'
@@ -61,7 +62,23 @@ export function useEditorPanelDiffContentLoader({
       diffReadGenerationCounterRef.current = generation
       diffReadGenerationRef.current[file.id] = generation
       outstandingDiffReadsRef.current[file.id] = generation
+      let acquisition: ReturnType<typeof acquireEditorFileOperation> | undefined
+      const requestCurrent = (): boolean => {
+        if (diffReadGenerationRef.current[file.id] !== generation) {
+          return false
+        }
+        try {
+          acquisition?.assertCurrent()
+          return true
+        } catch {
+          return false
+        }
+      }
       try {
+        if (options?.acceptConflictDiffRead) {
+          acquisition = acquireEditorFileOperation(useAppStore.getState, file)
+        }
+        // Authority can be acquired through a containing folder; only the tab defines its Git path.
         const worktreePath = file.filePath.slice(
           0,
           file.filePath.length - file.relativePath.length - 1
@@ -71,12 +88,16 @@ export function useEditorPanelDiffContentLoader({
             ? file.branchCompare
             : null
         const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
-        const connectionId = getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined
-        const fileTarget = requireRuntimeTargetForFileOwner(
-          useAppStore.getState(),
-          file.worktreeId,
-          file.runtimeEnvironmentId
-        )
+        const connectionId = acquisition
+          ? acquisition.context.connectionId
+          : (getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined)
+        const fileTarget =
+          acquisition?.context.target ??
+          requireRuntimeTargetForFileOwner(
+            useAppStore.getState(),
+            file.worktreeId,
+            file.runtimeEnvironmentId
+          )
         const gitScope = getRuntimeGitScope(fileTarget, connectionId)
         const effectiveDiffSource: typeof file.diffSource =
           file.mode === 'edit' ? 'unstaged' : file.diffSource
@@ -149,6 +170,7 @@ export function useEditorPanelDiffContentLoader({
                       filePath: file.relativePath,
                       staged: effectiveDiffSource === 'staged',
                       compareAgainstHead,
+                      ...(options?.acceptConflictDiffRead ? { freshWorkingTree: true } : {}),
                       ...(effectiveDiffSource === 'staged' && file.branchOldPath
                         ? { oldPath: file.branchOldPath }
                         : {})
@@ -164,10 +186,16 @@ export function useEditorPanelDiffContentLoader({
           })
         }
         const result = await pending.promise
-        if (diffReadGenerationRef.current[file.id] !== generation) {
+        if (!requestCurrent()) {
           return
         }
-        setDiffContents((prev) => ({ ...prev, [file.id]: result }))
+        if (options?.acceptConflictDiffRead && !options.acceptConflictDiffRead(result)) {
+          return
+        }
+        if (!requestCurrent()) {
+          return
+        }
+        setDiffContents((prev) => (requestCurrent() ? { ...prev, [file.id]: result } : prev))
         // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
         if (
           file.diffSource === 'unstaged' &&
@@ -177,7 +205,11 @@ export function useEditorPanelDiffContentLoader({
           stampCleanTabDiskBaseline(file.id, { content: result.modifiedContent, isBinary: false })
         }
       } catch (err) {
-        if (diffReadGenerationRef.current[file.id] !== generation) {
+        if (!requestCurrent()) {
+          return
+        }
+        if (options?.acceptConflictDiffRead) {
+          options.acceptConflictDiffRead(null)
           return
         }
         setDiffContents((prev) => {

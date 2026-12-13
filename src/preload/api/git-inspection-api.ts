@@ -77,6 +77,7 @@ export type GitInspectionApi = {
     staged: boolean
     compareAgainstHead?: boolean
     oldPath?: string
+    freshWorkingTree?: true
     connectionId?: string
     wakeWslDistro?: boolean
   }) => Promise<GitDiffResult>

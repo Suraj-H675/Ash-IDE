@@ -292,6 +292,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         staged: boolean
         compareAgainstHead?: boolean
         oldPath?: string
+        freshWorkingTree?: true
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
@@ -311,6 +312,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
             {
               ...gitOptions,
               admissionTier: 'interactive',
+              ...(args.freshWorkingTree === true ? { freshWorkingTree: true } : {}),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})

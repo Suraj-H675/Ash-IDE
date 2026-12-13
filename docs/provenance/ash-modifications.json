@@ -1853,8 +1853,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
-      "sha256": "d92c15434f7c6a311138012ea1cd9295892ce5627be214815efa0eeac75cc1d5",
-      "reason": "Retire reads with their editor panel and retain visible content while a conflict Reload validates its replacement."
+      "sha256": "51e326d576ac908e37101926d409c8684d69e13114e7ba6577fbf2479d8260ac",
+      "reason": "Route explicit conflict Reload through the existing content loaders without evicting an unaccepted cache."
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelFileContentLoader.ts",
@@ -1863,8 +1863,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/editor-panel-content-types.ts",
-      "sha256": "2c01442a1dac3bb05955ebcf80f4187073da43b7e8ed210b683514eac989cd04",
-      "reason": "Type the conflict Reload acceptance callback carried by the editor file read."
+      "sha256": "a60bb305cc198c7bf710d69db0f9a52187472cdf63770b9cddf5cbadcad6a093",
+      "reason": "Represent conflict Diff read acceptance alongside the existing text Reload acceptance."
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts",
@@ -4543,8 +4543,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeBanner.tsx",
-      "sha256": "3d2548aacf2a710744cecc1c8c1c29352a0b2fe9ff7feb9e12c413e340cdaa7b",
-      "reason": "Keep and Reload preserve shared drafts; Compare Keep verifies the shown text, and Reload commits only on an accepted read."
+      "sha256": "01a134814cee66c78f122c06572355a7241309bd362bc740ec901b2cd484f967",
+      "reason": "Preserve drafts, bind Compare Keep to displayed bytes, and admit conflict Diff Reload only for the verified exact target path."
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/editor-changed-on-disk-mark.ts",
@@ -5420,6 +5420,76 @@
       "path": "src/renderer/src/runtime/runtime-staged-file-save.ts",
       "sha256": "08436b05b987d65fe734aca6be45992c5b0ce2b7827ae1ef599607565eae4f41",
       "reason": "Ash: check staged editor save authority at the actual commit dispatch after RPC compatibility checks."
+    },
+    {
+      "path": "src/main/git/source-control/blob-absence-real-git.test.ts",
+      "sha256": "4ae475b53268ac88352364b3917afd703fb1ea2fba69dd3455ca9332dc49486a",
+      "reason": "Test exact fresh read path, byte limits, absence, and no reuse of an older working-tree read."
+    },
+    {
+      "path": "src/main/git/source-control/file-diff.ts",
+      "sha256": "704cc678ee30416e943be82804fda65a087361eed8855b04fa28743f351431b8",
+      "reason": "Bypass cached work for explicit conflict Reload and attest the absolute path of its complete working-tree text."
+    },
+    {
+      "path": "src/main/git/source-control/git-blob-read.ts",
+      "sha256": "d930cf6859190c013b5d73e47f0e3481ce10b42dc4bf2def1e5045500a7fc591",
+      "reason": "Verify lossless UTF-8 for a direct working-tree read requested by conflict Reload."
+    },
+    {
+      "path": "src/main/ipc/filesystem/filesystem-git-status-handlers.ts",
+      "sha256": "f2d64044c1610f7b43d477a558102a118928dca512a069c2d240aac678893499",
+      "reason": "Forward fresh working-tree read intent along the existing validated Git diff IPC route."
+    },
+    {
+      "path": "src/main/providers/git-provider-contract.ts",
+      "sha256": "0d3e23662a74d5a79ea2aeffdb65302dc6ad128db66ccb2d9216ea1b37211440",
+      "reason": "Carry optional fresh working-tree intent in the Git provider contract."
+    },
+    {
+      "path": "src/main/providers/local-git-provider.ts",
+      "sha256": "bfe77da633e64bb457ab79d7a4851a0794a7238e1d4ef9a7411ce3e25d3caf32",
+      "reason": "Forward explicit conflict Reload freshness to the local Git implementation."
+    },
+    {
+      "path": "src/main/runtime/integrations/git/runtime-git-diff-commands.ts",
+      "sha256": "6c011e1b79233b7b5782bf7933999a4648824ada129a0c73c1ed4261b72b6664",
+      "reason": "Preserve explicit conflict Reload freshness through normal execution-host dispatch."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/git-diff-methods.ts",
+      "sha256": "8615041a186a0c67f170892aeb3f7b71aebdbf7c9adfbb1da64179a771660a6f",
+      "reason": "Pass fresh working-tree intent from the existing scoped Git diff RPC."
+    },
+    {
+      "path": "src/preload/api/git-bridge.ts",
+      "sha256": "85ae789dea8c30702fe5f5df97d4ad6a8242d40689ba0f604415c3ba7e863163",
+      "reason": "Carry fresh working-tree intent to the existing Git diff IPC bridge."
+    },
+    {
+      "path": "src/preload/api/git-inspection-api.ts",
+      "sha256": "5abc240c761c31ebf6210f15e7a3a10f513e6054dbc271027e3739324b9d7a7d",
+      "reason": "Describe explicit fresh working-tree reads at the preload boundary."
+    },
+    {
+      "path": "src/renderer/src/components/editor/useEditorPanelDiffContentLoader.ts",
+      "sha256": "d63f29367b300f9f63ddfbe8cf18cd67f31050f1df5d577ffe00fa2c716fa62c",
+      "reason": "Protect conflict Diff Reload by owner and generation without replacing the tab’s Git directory."
+    },
+    {
+      "path": "src/renderer/src/runtime/runtime-git-diff-client.ts",
+      "sha256": "15d7b22d4d64b1ec1655d5704458389552290ecd9c51939cf3660bcb8733a850",
+      "reason": "Forward explicit conflict Reload freshness through existing local or bound runtime routing."
+    },
+    {
+      "path": "src/shared/git/diff/git-diff-compare-types.ts",
+      "sha256": "5ef5e0a866128672b79c8db9f8f2444d52d2b8ecc94388a76bbe58b912fb0410",
+      "reason": "Represent the verified absolute path of the fresh lossless working-tree result."
+    },
+    {
+      "path": "src/shared/rpc-contract/git-params.ts",
+      "sha256": "47d06c586fcea8e9f8767c5f2412cd8cdb0ecf93626f8d2337edc8748e93695d",
+      "reason": "Validate the opt-in fresh working-tree flag on the existing Git diff RPC."
     }
   ]
 }

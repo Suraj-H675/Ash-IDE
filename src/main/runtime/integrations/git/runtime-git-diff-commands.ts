@@ -25,7 +25,8 @@ export class RuntimeGitDiffCommands {
     staged: boolean,
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
-    oldPath?: string
+    oldPath?: string,
+    freshWorkingTree?: true
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
@@ -36,7 +37,8 @@ export class RuntimeGitDiffCommands {
         relativePath,
         staged,
         compareAgainstHead,
-        oldRelativePath
+        oldRelativePath,
+        ...(freshWorkingTree ? ([true] as const) : [])
       ),
       maxContentBytes
     )

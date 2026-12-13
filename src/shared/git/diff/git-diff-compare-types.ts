@@ -51,6 +51,8 @@ export type GitDiffTextResult = {
   originalIsBinary: false
   modifiedIsBinary: false
   largeDiffRenderLimit?: LargeDiffRenderLimit
+  /** Absolute host path of the fresh, complete, lossless working-tree text in this result. */
+  verifiedWorkingTreeTextPath?: string
 }
 
 export type GitDiffBinaryResult = {

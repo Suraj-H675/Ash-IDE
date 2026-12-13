@@ -131,8 +131,9 @@ function commitTabReload(
 }
 
 function reloadTabContentFromDisk(file: OpenFile, reloadContent: EditorPanelReloadContent): void {
-  // Non-edit conflict surfaces keep their existing diff reload path.
-  if (file.mode !== 'edit') {
+  const writableDiff = file.mode === 'diff' && file.diffSource === 'unstaged' && !file.readOnly
+  // Other non-edit conflict surfaces keep their existing reload path.
+  if (file.mode !== 'edit' && !writableDiff) {
     commitTabReload(file, reloadContent)
     return
   }
@@ -152,50 +153,70 @@ function reloadTabContentFromDisk(file: OpenFile, reloadContent: EditorPanelRelo
     tab,
     draft: state.editorDrafts[tab.id]
   }))
-  reloadContent(liveTab, {
-    acceptConflictRead: (result) => {
-      const current = useAppStore.getState()
-      // A reopened buffer, later choice, or edit made while reading owns its draft.
-      if (
-        !acceptRequest(current) ||
-        editorDiscardEpoch(recordId) !== discardEpoch ||
-        editorKeepDecision(current, file.id) !== keepDecision
-      ) {
-        return false
-      }
-      if (
-        hasPendingEditorBufferChange(current, file.id) ||
-        captured.some(({ tab, draft }) => {
-          const live = current.openFiles.find((candidate) =>
-            isSameEditorFileOperationIdentity(tab, candidate)
-          )
-          return (
-            !live ||
-            live.readOnly !== tab.readOnly ||
-            live.pendingOwnerMigration === true ||
-            live.isDirty !== tab.isDirty ||
-            live.lastKnownDiskSignature !== tab.lastKnownDiskSignature ||
-            live.externalMutation !== tab.externalMutation ||
-            current.editorDrafts[tab.id] !== draft
-          )
-        })
-      ) {
-        return false
-      }
-      if (result.loadError !== undefined || result.isBinary || result.csvPreview) {
-        toast.error(
-          translate(
-            'editor.fileLoad.conflictReloadFailed',
-            'Could not reload from disk. Your edits were kept.'
-          )
-        )
-        return false
-      }
-      // This is the actual editor read, not a preflight followed by another fallible read.
-      commitTabReload(liveTab, reloadContent, true)
-      return true
+  const acceptDiskReplacement = (canPublish: boolean): boolean => {
+    const current = useAppStore.getState()
+    // A reopened buffer, later choice, or edit made while reading owns its draft.
+    if (
+      !acceptRequest(current) ||
+      editorDiscardEpoch(recordId) !== discardEpoch ||
+      editorKeepDecision(current, file.id) !== keepDecision
+    ) {
+      return false
     }
-  })
+    if (
+      hasPendingEditorBufferChange(current, file.id) ||
+      captured.some(({ tab, draft }) => {
+        const live = current.openFiles.find((candidate) =>
+          isSameEditorFileOperationIdentity(tab, candidate)
+        )
+        return (
+          !live ||
+          live.readOnly !== tab.readOnly ||
+          (writableDiff &&
+            (live.diffSource !== tab.diffSource ||
+              live.diffContentReloadNonce !== tab.diffContentReloadNonce)) ||
+          live.pendingOwnerMigration === true ||
+          live.isDirty !== tab.isDirty ||
+          live.lastKnownDiskSignature !== tab.lastKnownDiskSignature ||
+          live.externalMutation !== tab.externalMutation ||
+          current.editorDrafts[tab.id] !== draft
+        )
+      })
+    ) {
+      return false
+    }
+    if (!canPublish) {
+      toast.error(
+        translate(
+          'editor.fileLoad.conflictReloadFailed',
+          'Could not reload from disk. Your edits were kept.'
+        )
+      )
+      return false
+    }
+    // This is the actual editor read, not a preflight followed by another fallible read.
+    commitTabReload(liveTab, reloadContent, true)
+    return true
+  }
+  reloadContent(
+    liveTab,
+    writableDiff
+      ? {
+          acceptConflictDiffRead: (result) =>
+            acceptDiskReplacement(
+              result?.kind === 'text' &&
+                // Exact spelling only: a platform alias or same-name file cannot authorize discard.
+                result.verifiedWorkingTreeTextPath === liveTab.filePath &&
+                result.largeDiffRenderLimit === undefined
+            )
+        }
+      : {
+          acceptConflictRead: (result) =>
+            acceptDiskReplacement(
+              result.loadError === undefined && !result.isBinary && !result.csvPreview
+            )
+        }
+  )
 }
 
 function reportKeepComparedDiskChanged(): void {

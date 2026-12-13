@@ -46,6 +46,8 @@ export type EditorPanelReloadOptions = {
   wakeWslDistro?: boolean
   /** A conflict reload may publish only when the pending discard accepts the delivered read. */
   acceptConflictRead?: (result: FileContent) => boolean
+  /** A conflict Diff keeps its prior cache unless the exact replacement is accepted. */
+  acceptConflictDiffRead?: (result: DiffContent | null) => boolean
 }
 
 export type EditorPanelReloadContent = (file: OpenFile, options?: EditorPanelReloadOptions) => void

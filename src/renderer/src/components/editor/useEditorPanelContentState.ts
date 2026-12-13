@@ -185,18 +185,17 @@ export function useEditorPanelContentState({
   const reloadContent = useCallback<EditorPanelReloadContent>(
     (file, options): void => {
       if (file.mode === 'diff') {
-        setDiffContents((prev) => {
-          if (!prev[file.id]) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[file.id]
-          return next
-        })
-        void loadDiffContent(file, {
-          force: true,
-          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
-        })
+        if (!options?.acceptConflictDiffRead) {
+          setDiffContents((prev) => {
+            if (!prev[file.id]) {
+              return prev
+            }
+            const next = { ...prev }
+            delete next[file.id]
+            return next
+          })
+        }
+        void loadDiffContent(file, { force: true, ...options })
         return
       }
       delete fileLoadRetryAttemptsRef.current[file.id]

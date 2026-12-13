@@ -1,13 +1,16 @@
-import { rm, unlink, utimes, writeFile } from 'node:fs/promises'
+import fs, { rm, unlink, utimes, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
+import * as gitBlobRead from './git-blob-read'
 import { readGitBlobAtIndexPath, readGitBlobAtOidPath } from './git-blob-read'
 import { getCommitDiff } from './commit-diff'
 import { getDiff } from './file-diff'
+import { MAX_GIT_SHOW_BYTES } from './git-show-max-bytes'
 import { invalidateGitReadCaches, settledDiffCache } from './git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from './worktree-diff-stamp'
 
@@ -46,6 +49,10 @@ describe('real Git missing paths and failed blob reads', () => {
     return getDiff(repo, 'file.txt', staged)
   }
 
+  function fresh(): ReturnType<typeof getDiff> {
+    return getDiff(repo, 'file.txt', false, false, { freshWorkingTree: true })
+  }
+
   it('does not substitute HEAD for a corrupt index blob', async () => {
     await writeFile(path.join(repo, 'file.txt'), 'committed\n')
     gitCommit(repo, 'initial')
@@ -65,6 +72,7 @@ describe('real Git missing paths and failed blob reads', () => {
     })
 
     expect(await diff()).toMatchObject({ originalContent: '', modifiedContent: 'working\n' })
+    expect(await fresh()).not.toHaveProperty('verifiedWorkingTreeTextPath')
     expect(settledDiffCache.stats().entries).toBe(0)
     await git(['hash-object', '-w', '--stdin'], 'staged\n')
     const after = await readWorktreeDiffStamp(repo, 'file.txt', true)
@@ -74,7 +82,97 @@ describe('real Git missing paths and failed blob reads', () => {
       originalContent: 'staged\n',
       modifiedContent: 'working\n'
     })
+    expect(await fresh()).toMatchObject({
+      verifiedWorkingTreeTextPath: path.join(repo, 'file.txt')
+    })
     expect(settledDiffCache.stats().entries).toBe(1)
+  })
+
+  it('attests only real lossless working-tree text, not a missing or invalid file', async () => {
+    const file = path.join(repo, 'file.txt')
+    await writeFile(file, 'committed\n')
+    gitCommit(repo, 'initial')
+
+    await writeFile(file, '')
+    expect(await fresh()).toMatchObject({
+      kind: 'text',
+      modifiedContent: '',
+      verifiedWorkingTreeTextPath: file
+    })
+
+    expect(await diff()).not.toHaveProperty('verifiedWorkingTreeTextPath')
+
+    await unlink(file)
+    expect(await fresh()).toMatchObject({ kind: 'text', modifiedContent: '' })
+    expect(await fresh()).not.toHaveProperty('verifiedWorkingTreeTextPath')
+
+    await writeFile(file, Buffer.from([0x61, 0xff]))
+    expect(await fresh()).toMatchObject({ kind: 'text' })
+    expect(await fresh()).not.toHaveProperty('verifiedWorkingTreeTextPath')
+    expect(await diff(true)).not.toHaveProperty('verifiedWorkingTreeTextPath')
+  })
+
+  it('refuses a fresh file that grows beyond the byte cap after the initial stat', async () => {
+    const file = path.join(repo, 'file.txt')
+    await writeFile(file, 'initial\n')
+    gitCommit(repo, 'initial')
+    const stat = fs.stat
+    const spy = vi.spyOn(fs, 'stat').mockImplementation(async (candidate, options) => {
+      const snapshot = await stat(candidate, options)
+      if (candidate === file && snapshot.size < MAX_GIT_SHOW_BYTES) {
+        // Three-byte characters can fit the renderer's character cap but exceed the Git byte cap.
+        await writeFile(file, '界'.repeat(Math.floor(MAX_GIT_SHOW_BYTES / 3) + 1))
+      }
+      return snapshot
+    })
+    syncBuiltinESMExports()
+    try {
+      const result = await fresh()
+      expect(spy.mock.calls.some(([p]) => p === file)).toBe(true)
+      expect(result).toMatchObject({ kind: 'binary', tooLarge: true })
+      expect(result).not.toHaveProperty('verifiedWorkingTreeTextPath')
+    } finally {
+      spy.mockRestore()
+      syncBuiltinESMExports()
+    }
+  })
+
+  it('does not let an explicit Reload join an older host Git read', async () => {
+    const file = path.join(repo, 'file.txt')
+    await writeFile(file, 'initial\n')
+    gitCommit(repo, 'initial')
+    await writeFile(file, 'earlier\n')
+
+    const held = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const read = gitBlobRead.readWorkingTreeFile
+    const spy = vi
+      .spyOn(gitBlobRead, 'readWorkingTreeFile')
+      .mockImplementation(async (filePath, verifyLossless) => {
+        const result = await read(filePath, verifyLossless)
+        if (!verifyLossless) {
+          held.resolve()
+          await release.promise
+        }
+        return result
+      })
+    const earlier = getDiff(repo, 'file.txt', false)
+    try {
+      await held.promise
+      await writeFile(file, 'latest\n')
+      const current = fresh()
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(file, true))
+      expect(await current).toMatchObject({
+        modifiedContent: 'latest\n',
+        verifiedWorkingTreeTextPath: file
+      })
+    } finally {
+      release.resolve()
+      await earlier
+      spy.mockRestore()
+    }
+    expect(await earlier).toMatchObject({ modifiedContent: 'earlier\n' })
+    expect(await earlier).not.toHaveProperty('verifiedWorkingTreeTextPath')
   })
 
   it('retains added paths on an unborn branch', async () => {

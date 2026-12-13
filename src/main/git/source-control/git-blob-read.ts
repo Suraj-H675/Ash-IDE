@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { readFile, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../shared/binary-buffer'
 import { isMissingGitBlobPath } from '../../../shared/git/diff/git-blob-absence'
@@ -18,6 +19,8 @@ export type GitBlobReadResult = {
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Only the direct working-tree read can attest to its editable text bytes. */
+  losslessUtf8?: true
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -161,7 +164,10 @@ async function verifyMissingBlobPath(
   }
 }
 
-export async function readWorkingTreeFile(filePath: string): Promise<GitBlobReadResult> {
+export async function readWorkingTreeFile(
+  filePath: string,
+  verifyLossless = false
+): Promise<GitBlobReadResult> {
   let fileStat
   try {
     fileStat = await stat(filePath)
@@ -179,7 +185,14 @@ export async function readWorkingTreeFile(filePath: string): Promise<GitBlobRead
   }
   try {
     const buffer = await readFile(filePath)
-    return bufferToBlob(buffer, filePath)
+    // The file can grow after stat; a character limit does not bound multibyte UTF-8.
+    if (verifyLossless && buffer.length > MAX_GIT_SHOW_BYTES) {
+      return TOO_LARGE_BLOB
+    }
+    const result = bufferToBlob(buffer, filePath)
+    return verifyLossless && !result.isBinary && isUtf8(buffer)
+      ? { ...result, losslessUtf8: true }
+      : result
   } catch {
     return { content: '', isBinary: false, exists: true, failed: true }
   }

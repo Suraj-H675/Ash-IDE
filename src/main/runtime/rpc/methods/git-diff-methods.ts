@@ -15,15 +15,19 @@ export const GIT_DIFF_METHODS = [
     name: 'git.diff',
     permission: 'workspace',
     params: GitDiff,
-    handler: async (params, { runtime, clientKind, requestId }) =>
-      runtime.getRuntimeGitDiff(
+    handler: async (params, { runtime, clientKind, requestId }) => {
+      const args = [
         params.worktree,
         params.filePath,
         params.staged,
         params.compareAgainstHead,
-        remoteDiffContentBudget(clientKind, requestId),
-        ...(params.oldPath ? ([params.oldPath] as const) : [])
-      )
+        remoteDiffContentBudget(clientKind, requestId)
+      ] as const
+      if (params.freshWorkingTree) {
+        return runtime.getRuntimeGitDiff(...args, params.oldPath, true)
+      }
+      return runtime.getRuntimeGitDiff(...args, ...(params.oldPath ? [params.oldPath] : []))
+    }
   }),
   defineMethod({
     name: 'git.branchDiff',

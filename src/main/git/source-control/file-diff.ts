@@ -27,7 +27,7 @@ import {
 } from './submodule-gitlink-oid'
 import { buildSubmoduleInnerCommitRangeDiff, buildSubmodulePointerDiff } from './submodule-diff'
 
-type FileDiffOptions = GitRuntimeOptions & { oldPath?: string }
+type FileDiffOptions = GitRuntimeOptions & { oldPath?: string; freshWorkingTree?: true }
 
 export async function getDiff(
   worktreePath: string,
@@ -36,6 +36,11 @@ export async function getDiff(
   compareAgainstHead = false,
   options: FileDiffOptions = {}
 ): Promise<GitDiffResult> {
+  if (options.freshWorkingTree === true && !staged && !compareAgainstHead) {
+    // Conflict Reload is an explicit discard request. Neither an older in-flight read nor a
+    // settled comparison can authorize replacing its draft, even if the stamp still matches.
+    return (await loadDiff(worktreePath, filePath, staged, compareAgainstHead, options)).result
+  }
   const readKey = stableInFlightKey([
     'diff',
     worktreePath,
@@ -149,6 +154,7 @@ async function loadDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let modifiedDeleted = false
+  let verifiedWorkingTreeTextPath: string | undefined
   let readFailed = false
   let tooLarge = false
   const conversion = blobConversion(
@@ -187,12 +193,16 @@ async function loadDiff(
       // The index-to-HEAD fallback is sequential internally, but independent of the working-tree read.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+      const workingTreePath = hostWorktreePath ? path.join(hostWorktreePath, filePath) : null
       const [leftBlob, workingTreeBlob] = await Promise.all([
         compareAgainstHead
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
           : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
-        hostWorktreePath
-          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath))
+        workingTreePath
+          ? readWorkingTreeFile(
+              workingTreePath,
+              options.freshWorkingTree === true && !compareAgainstHead
+            )
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
       originalContent = leftBlob.content
@@ -201,6 +211,14 @@ async function loadDiff(
       modifiedIsBinary = workingTreeBlob.isBinary
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
+      if (
+        workingTreePath &&
+        path.isAbsolute(workingTreePath) &&
+        workingTreeBlob.exists &&
+        workingTreeBlob.losslessUtf8 === true
+      ) {
+        verifiedWorkingTreeTextPath = workingTreePath
+      }
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
     }
   } catch {
@@ -220,6 +238,14 @@ async function loadDiff(
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
+  }
+  if (
+    result.kind === 'text' &&
+    result.largeDiffRenderLimit === undefined &&
+    verifiedWorkingTreeTextPath &&
+    !readFailed
+  ) {
+    return { result: { ...result, verifiedWorkingTreeTextPath }, reusable }
   }
   return { result, reusable }
 }
