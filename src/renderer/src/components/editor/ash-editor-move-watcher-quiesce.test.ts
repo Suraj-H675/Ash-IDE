@@ -11,11 +11,15 @@ import {
 import { executeOpenEditorPathMove } from '@/lib/execute-open-editor-path-move'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
+import type { FileWriteDiskPrecondition } from '../../../../shared/file-write-disk-precondition'
+import { readLocalFileContent } from '../../../../main/ipc/filesystem/filesystem-file-content-inspection'
+import { writeLocalTextFileWithDiskPrecondition } from '../../../../main/ipc/filesystem/local-disk-write-precondition'
 import {
   installFixtureFileBridge,
   openTestFileInWorkspace
 } from './ash-external-change-real-file.test-fixture'
 import { attachEditorAutosaveController } from './autosave/editor-autosave-controller'
+import { requestEditorFileSave } from './autosave/editor-autosave'
 import {
   __clearEditorPathMovesForTests,
   hasActiveEditorPathMoves
@@ -162,4 +166,62 @@ it('still suppresses the move’s own source delete until the native move has re
     'moved.txt'
   )
   expect(hasActiveEditorPathMoves()).toBe(false)
+})
+
+it('does not recreate the old file when Save arrives before the rename reply', async () => {
+  const renameReachedDisk = Promise.withResolvers<void>()
+  const releaseReply = Promise.withResolvers<void>()
+  bridgeRename.mockImplementationOnce(async ({ oldPath, newPath }) => {
+    expect(oldPath).toBe(from)
+    expect(newPath).toBe(to)
+    await rename(oldPath, newPath)
+    renameReachedDisk.resolve()
+    await releaseReply.promise
+  })
+  const write = vi.fn(
+    async ({
+      filePath,
+      content,
+      diskPrecondition
+    }: {
+      filePath: string
+      content: string
+      diskPrecondition?: FileWriteDiskPrecondition
+    }) => {
+      expect([from, to]).toContain(filePath)
+      return writeLocalTextFileWithDiskPrecondition(filePath, content, diskPrecondition)
+    }
+  )
+  Object.assign(window.api.fs, {
+    writeFile: write,
+    readFile: async ({ filePath }: { filePath: string }) => {
+      expect([from, to]).toContain(filePath)
+      return readLocalFileContent(filePath)
+    }
+  })
+
+  const moving = moveOpenFile()
+  try {
+    await renameReachedDisk.promise
+    expect(useAppStore.getState().openFiles.find((tab) => tab.id === id)?.filePath).toBe(from)
+    const save = await requestEditorFileSave({ fileId: id }).then(
+      () => null,
+      (error: unknown) => error
+    )
+    await expect(readFile(from, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(save).toMatchObject({ message: expect.stringMatching(/being moved/i) })
+    expect(write).not.toHaveBeenCalled()
+    expect(useAppStore.getState().editorDrafts[id]).toBe(draft)
+  } finally {
+    releaseReply.resolve()
+    await moving
+  }
+
+  const movedView = useAppStore.getState().openFiles.find((tab) => tab.filePath === to)
+  if (!movedView) {
+    throw new Error('Expected the moved editor view')
+  }
+  await requestEditorFileSave({ fileId: movedView.id })
+  await expect(readFile(to, 'utf8')).resolves.toBe(draft)
+  await expect(readFile(from, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
 })

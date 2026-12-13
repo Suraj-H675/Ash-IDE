@@ -18,6 +18,7 @@ import { getRelativePathInsideWorktree } from '@/runtime/runtime-file-routing'
 import { chatScratchFileAddress } from '@/runtime/runtime-chat-scratch-file-address'
 import { grantRestoredHostFile } from '../../restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
+import { isActiveMoveSourcePath } from '../../editor-path-move-inflight'
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
 export type EditorSaveTrigger = 'autosave' | 'user' | 'convert' | 'restart' | 'overwrite'
@@ -29,6 +30,28 @@ export const EDITOR_STALE_SAVE_MESSAGE =
   'This file changed on disk since your edits. Use the banner to compare, reload, or overwrite.'
 
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
+
+export const EDITOR_MOVE_SAVE_MESSAGE =
+  'This file is being moved. Try saving again when it finishes.'
+
+export function isEditorSavePathInMove(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): boolean {
+  const runtimeOwner = context.target.kind === 'environment' ? context.target.environmentId : null
+  return Boolean(
+    context.worktreeId && isActiveMoveSourcePath(context.worktreeId, runtimeOwner, filePath)
+  )
+}
+
+export function assertEditorSavePathNotMoving(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): void {
+  if (isEditorSavePathInMove(context, filePath)) {
+    throw new Error(EDITOR_MOVE_SAVE_MESSAGE)
+  }
+}
 
 export function editorTabModelUri(state: AppState, file: OpenFile): string {
   return toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state))
@@ -178,6 +201,11 @@ export function writeEditorSave(
   beforeSend?: () => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
+  const assertBeforeWrite = (): void => {
+    beforeSend?.()
+    // Explicit writes can recreate missing files, but must not recreate our rename's old path.
+    assertEditorSavePathNotMoving(context, filePath)
+  }
   const precondition =
     write.kind === 'guarded'
       ? {
@@ -201,11 +229,11 @@ export function writeEditorSave(
         grantId: resolved.grantId,
         content,
         precondition,
-        beforeSend,
+        beforeSend: assertBeforeWrite,
         onGrantRenewed: resolved.onRenewed,
         expectedEnvironmentPairingRevision: resolved.expectedEnvironmentPairingRevision
       })
     )
   }
-  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
+  return writeRuntimeFile(context, filePath, content, access, precondition, assertBeforeWrite)
 }

@@ -1938,8 +1938,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/save/commands/editor-file-save-attempt.ts",
-      "sha256": "9607b39feeb07cefc57255d9fa8259c15834427ef78e2e7ed066f09de117c138",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "158cc0a04a2ee8522c64f82db13a9b770bef83eaa5ca6bb9758e8d4e954e77f0",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Explain how to retry a save refused while the editor is moving that file."
     },
     {
       "path": "src/renderer/src/components/editor/save/transforms/editor-save-transform-pipeline.ts",
@@ -2678,7 +2678,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "d25a97d7cf4e95afd83b62a906a665b4eae87b9436839a773d94e87ca329f3fa",
+      "sha256": "0ac4aadc795fab3d282608231e1cd858af57974894e8530f604a116b515562ce",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4553,8 +4553,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-disk-precondition.ts",
-      "sha256": "7492cb5c5b8598b31b53e205f3245e7569e83b2cff862803c25f2407e7584516",
-      "reason": "Move pending Keep coordination out of write preconditions and into the buffer-scoped decision lifetime."
+      "sha256": "2fc744d374fcdbc00da115e855a3bf115aef36198cb01d0e79a80d334e0bc92f",
+      "reason": "Move pending Keep coordination out of write preconditions and into the buffer-scoped decision lifetime. Refuse editor writes against the source of an active rename immediately before dispatch."
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-rebaseline.ts",
@@ -4568,8 +4568,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-queue.ts",
-      "sha256": "d9e5a0f4882809ba79d00e04c9de75ee1831947a807d8fe5e409e5ae7e9aa0b0",
-      "reason": "At dispatch, follow current Keep, preserve guarded writes, and keep stale refusals from undoing newer disk decisions."
+      "sha256": "bc528ee34668cfa540c8338cede4131c049b2eb414f38d34d82944ebb98e50ac",
+      "reason": "At dispatch, follow current Keep, preserve guarded writes, and keep stale refusals from undoing newer disk decisions. Decline an autosave or buffered byte write against an active move source until the file can be rekeyed."
     },
     {
       "path": "src/renderer/src/components/editor/save/queue/editor-save-slots.ts",

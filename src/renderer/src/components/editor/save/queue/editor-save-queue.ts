@@ -33,8 +33,10 @@ import {
 import { editorKeepDecision, waitForModelBaselineRestamps } from './editor-keep-baseline'
 import type { FileWriteResult } from '../../../../../../shared/file-write-disk-precondition'
 import {
+  assertEditorSavePathNotMoving,
   editorSavePrecondition,
   editorSaveGrant,
+  isEditorSavePathInMove,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -156,17 +158,15 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (trigger === 'overwrite' && request.keepDecision !== keepAtDispatch) {
       return 'failed'
     }
-    if (trigger === 'autosave' && isAutosaveSuspendedForFile(atWrite)) {
+    if (
+      trigger === 'autosave' &&
+      (isAutosaveSuspendedForFile(atWrite) || isEditorSavePathInMove(fileContext, atWrite.filePath))
+    ) {
       return 'failed'
     }
     if (hasEditorBytesDraft(fileId)) {
-      return saveEditorBytesDraft(
-        store.getState,
-        liveFile,
-        fileContext,
-        trigger,
-        discarded,
-        assertWriterCurrent
+      return saveEditorBytesDraft(store.getState, liveFile, fileContext, trigger, discarded, () =>
+        assertEditorSavePathNotMoving(fileContext, assertWriterCurrent().filePath)
       )
     }
     const precondition = editorSavePrecondition(atWrite, trigger)

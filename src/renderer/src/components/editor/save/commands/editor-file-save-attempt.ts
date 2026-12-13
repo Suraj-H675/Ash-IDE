@@ -4,6 +4,7 @@ import { basename } from '@/lib/path'
 import type { ConfirmationDialogContextValue } from '@/components/confirmation-dialog-context'
 import { requestEditorFileSave, type EditorSaveFileTarget } from '../../autosave/editor-autosave'
 import {
+  EDITOR_MOVE_SAVE_MESSAGE,
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE
 } from '../queue/editor-save-disk-precondition'
@@ -60,15 +61,17 @@ export async function attemptEditorFileSave(
               'auto.components.editor.editor.save.notUtf8.refused',
               EDITOR_NOT_UTF8_SAVE_MESSAGE
             )
-          : error instanceof Error && error.message === FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
-            ? translate(
-                'auto.components.editor.editor.save.bytesUpdateRequired',
-                FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
-              )
-            : translate(
-                'auto.components.editor.editor.save.failure.notice.8c59ce5075',
-                'Failed to save the file. Please try again.'
-              )
+          : error instanceof Error && error.message === EDITOR_MOVE_SAVE_MESSAGE
+            ? translate('auto.components.editor.editor.save.movePending', EDITOR_MOVE_SAVE_MESSAGE)
+            : error instanceof Error && error.message === FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
+              ? translate(
+                  'auto.components.editor.editor.save.bytesUpdateRequired',
+                  FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
+                )
+              : translate(
+                  'auto.components.editor.editor.save.failure.notice.8c59ce5075',
+                  'Failed to save the file. Please try again.'
+                )
     )
     return false
   }

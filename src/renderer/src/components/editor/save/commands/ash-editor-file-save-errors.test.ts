@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { requestEditorFileSave, type EditorSaveFileTarget } from '../../autosave/editor-autosave'
 import { attemptEditorFileSave } from './editor-file-save-attempt'
 import {
+  EDITOR_MOVE_SAVE_MESSAGE,
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE
 } from '../queue/editor-save-disk-precondition'
@@ -54,19 +55,20 @@ describe('Ash editor save errors without an app-plugin denial type', () => {
     expect(errorToast).not.toHaveBeenCalled()
   })
 
-  it.each([EDITOR_STALE_SAVE_MESSAGE, FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE])(
-    'preserves the specific refusal notice for %s',
-    async (message) => {
-      save.mockRejectedValueOnce(new Error(message))
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-      try {
-        await expect(attemptEditorFileSave(target)).resolves.toBe(false)
-        expect(errorToast).toHaveBeenCalledWith(message)
-      } finally {
-        consoleError.mockRestore()
-      }
+  it.each([
+    EDITOR_STALE_SAVE_MESSAGE,
+    EDITOR_MOVE_SAVE_MESSAGE,
+    FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE
+  ])('preserves the specific refusal notice for %s', async (message) => {
+    save.mockRejectedValueOnce(new Error(message))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(attemptEditorFileSave(target)).resolves.toBe(false)
+      expect(errorToast).toHaveBeenCalledWith(message)
+    } finally {
+      consoleError.mockRestore()
     }
-  )
+  })
 
   it('does not present a legacy plugin-specific denial as an active app-plugin feature', async () => {
     save.mockRejectedValueOnce(new Error('Untrusted plugin refused this save'))
