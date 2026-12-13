@@ -64,6 +64,10 @@ export async function writeRemoteFileStaged(
         ) {
           throw new RuntimeConnectionChangedError()
         }
+        // Only commit changes the target. Check its editor authority after RPC compatibility awaits.
+        if (method === STAGED_FILE_SAVE_METHODS.commit) {
+          beforeSend?.()
+        }
       }
     })
   try {
@@ -75,8 +79,6 @@ export async function writeRemoteFileStaged(
         contentBase64: bytesToBase64(chunk)
       })
     }
-    // The target changes only at the commit, so that is "the last moment before sending".
-    beforeSend?.()
     return parseFileWriteResult(
       await send(
         STAGED_FILE_SAVE_METHODS.commit,

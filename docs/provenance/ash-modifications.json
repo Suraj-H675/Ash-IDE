@@ -5400,6 +5400,11 @@
       "path": "src/renderer/src/lib/execute-open-editor-path-move.ts",
       "sha256": "2e0df9a554f99cfe87a7c718e61295ab10bc345b1d446cba688bacc70b6271fa",
       "reason": "Ash: begin suppressing rename echoes only after save quiescence and release suppression on every admitted move outcome."
+    },
+    {
+      "path": "src/renderer/src/runtime/runtime-staged-file-save.ts",
+      "sha256": "08436b05b987d65fe734aca6be45992c5b0ce2b7827ae1ef599607565eae4f41",
+      "reason": "Ash: check staged editor save authority at the actual commit dispatch after RPC compatibility checks."
     }
   ]
 }
