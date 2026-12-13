@@ -1,16 +1,30 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
+import { Suspense } from 'react'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../shared/global-settings-test-fixture'
+import { getDiskBaselineSignature } from '../../../shared/disk-baseline-signature'
+import { EditorDiffFileSurface } from './editor/EditorDiffFileSurface'
+import { useEditorPanelContentState } from './editor/useEditorPanelContentState'
+import { openUncommittedEntry } from './right-sidebar/source-control/listing/open-uncommitted-entry'
 import {
   installFixtureFileBridge,
   openTestFileInWorkspace
 } from './editor/ash-external-change-real-file.test-fixture'
 import { attachEditorAutosaveController } from './editor/autosave/editor-autosave-controller'
+import { useEditorContentChangeHandler } from './editor/model-lifetime/buffer-text/use-editor-content-change-handler'
 import { assessWindowCloseRunningWork } from './terminal/window-close-running-work'
 import { useTerminalEditorCloseDialogActions } from './use-terminal-editor-close-dialog-actions'
 import { useTerminalEditorCloseFoundation } from './use-terminal-editor-close-foundation'
@@ -18,6 +32,25 @@ import { useTerminalEditorCloseQueue } from './use-terminal-editor-close-queue'
 import { useTerminalWindowLifecycle } from './use-terminal-window-lifecycle'
 import { dispatchWindowCloseRequest } from './window-close-request-coordinator'
 
+// The modified editor is a DOM double; the actual Diff surface and loader decide its editability and contents.
+vi.mock('./editor/diff/monaco-view/DiffViewer', () => ({
+  default: ({
+    editable,
+    modifiedContent,
+    onContentChange
+  }: {
+    editable: boolean
+    modifiedContent: string
+    onContentChange?: (content: string) => void
+  }) => (
+    <textarea
+      aria-label="Modified diff text"
+      readOnly={!editable}
+      value={modifiedContent}
+      onChange={(event) => onContentChange?.(event.currentTarget.value)}
+    />
+  )
+}))
 vi.mock('./terminal/window-close-running-work', () => ({ assessWindowCloseRunningWork: vi.fn() }))
 vi.mock('@/lib/shutdown-checkpoint-failure-toast', () => ({
   showShutdownCheckpointFailureToast: vi.fn()
@@ -141,5 +174,213 @@ it.each(['written', 'disk changed'] as const)(
       act(() => result.current.handleSaveDialogCancel())
       expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
     }
+  }
+)
+
+it.each([
+  { name: 'new text', quitAfterEdit: false, undo: false },
+  { name: 'undo after Quit', quitAfterEdit: false, undo: true },
+  { name: 'undo before Quit', quitAfterEdit: true, undo: true }
+])(
+  'requires another explicit Save to close after a newer edit ($name)',
+  async ({ quitAfterEdit, undo }) => {
+    const newerDraft = undo ? saved : 'new content typed while saving\n'
+    const startWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const write = window.api.fs.writeFile
+    const writeGate = vi.spyOn(window.api.fs, 'writeFile').mockImplementation(async (args) => {
+      startWrite.resolve()
+      await releaseWrite.promise
+      return write(args)
+    })
+    const { result } = renderHook(useMountedEditorClose)
+    const editor = renderHook(() =>
+      useEditorContentChangeHandler({
+        fileContents: { [fileId]: { content: saved, isBinary: false } },
+        diffContents: {}
+      })
+    )
+    act(() => result.current.handleCloseFile(fileId))
+    expect(result.current.saveDialogFileId).toBe(fileId)
+    let saving: Promise<void> | undefined
+    try {
+      await act(async () => {
+        saving = result.current.handleSaveDialogSave()
+        await startWrite.promise
+      })
+      expect(result.current.saveDialogFileId).toBeNull()
+      if (!quitAfterEdit) {
+        await act(async () => dispatchWindowCloseRequest(request))
+      }
+      act(() => editor.result.current(useAppStore.getState().openFiles[0], newerDraft))
+      if (quitAfterEdit) {
+        await act(async () => dispatchWindowCloseRequest(request))
+      }
+      expect(assessWindowCloseRunningWork).not.toHaveBeenCalled()
+      expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+      expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => {
+        releaseWrite.resolve()
+        await saving
+      })
+    }
+
+    expect(await readFile(path, 'utf8')).toBe(draft)
+    expect(writeGate).toHaveBeenCalledOnce()
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe(newerDraft)
+    expect(useAppStore.getState().openFiles[0]?.isDirty).toBe(true)
+    expect(result.current.saveDialogFileId).toBe(fileId)
+    expect(assessWindowCloseRunningWork).not.toHaveBeenCalled()
+    expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+
+    await act(async () => result.current.handleSaveDialogSave())
+    expect(await readFile(path, 'utf8')).toBe(newerDraft)
+    expect(writeGate).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().openFiles).toHaveLength(0)
+    expect(ui.confirmWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+  }
+)
+
+const noDocumentOpen = async (): Promise<void> => {}
+const noDirectSave = async (): Promise<boolean> => false
+
+function MountedUnstagedDiff({ id }: { id: string }) {
+  const openFiles = useAppStore((state) => state.openFiles)
+  const activeFile = openFiles.find((file) => file.id === id) ?? null
+  const editBuffer = useAppStore((state) => state.editorDrafts[id])
+  const { fileContents, diffContents, reloadContent } = useEditorPanelContentState({
+    activeFile,
+    isChangesMode: false,
+    openFiles,
+    gitStatusEntries: undefined,
+    editorViewMode: {}
+  })
+  const change = useEditorContentChangeHandler({ fileContents, diffContents })
+  if (!activeFile) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <EditorDiffFileSurface
+        activeFile={activeFile}
+        diffContent={diffContents[id]}
+        editBuffer={editBuffer}
+        resolvedLanguage="plaintext"
+        sideBySide
+        viewStateScopeId={id}
+        diffViewStateKey={id}
+        mdViewMode="source"
+        isMarkdown={false}
+        showMarkdownTableOfContents={false}
+        onCloseMarkdownTableOfContents={() => {}}
+        markdownAnnotationsEnabled={false}
+        markdownDocuments={{
+          markdownDocuments: [],
+          openMarkdownDocument: noDocumentOpen,
+          onOpenDocLink: () => {},
+          previewProps: { markdownDocuments: [], onOpenDocument: noDocumentOpen },
+          mdSave: noDirectSave
+        }}
+        onContentChange={(content) => change(activeFile, content)}
+        onSave={noDirectSave}
+        reloadContent={reloadContent}
+      />
+    </Suspense>
+  )
+}
+
+it.each([false, true])(
+  'keeps Undo to disk text in a writable unstaged diff (Quit after Undo: %s)',
+  async (quitAfterUndo) => {
+    useAppStore.getState().closeFile(fileId, { captureRecentlyClosed: false })
+    useAppStore.setState({ activeWorktreeId: 'wt-1' })
+    const diff = vi.fn<typeof window.api.git.diff>(async () => ({
+      kind: 'text',
+      originalContent: 'original Git index text\n',
+      modifiedContent: await readFile(path, 'utf8'),
+      originalIsBinary: false,
+      modifiedIsBinary: false
+    }))
+    Object.assign(window.api, { git: { diff } })
+    openUncommittedEntry(
+      useAppStore.getState(),
+      'wt-1',
+      root,
+      { path: 'notes.txt', status: 'modified', area: 'unstaged' },
+      { preview: false }
+    )
+    const diffTab = useAppStore.getState().openFiles[0]
+    expect(diffTab).toMatchObject({ filePath: path, mode: 'diff', diffSource: 'unstaged' })
+    expect(diffTab.lastKnownDiskSignature).toBeUndefined()
+    render(<MountedUnstagedDiff id={diffTab.id} />)
+    const modifiedEditor = await screen.findByRole('textbox', { name: 'Modified diff text' })
+    expect(modifiedEditor).toHaveProperty('readOnly', false)
+    expect(modifiedEditor).toHaveProperty('value', saved)
+    await waitFor(() => {
+      expect(useAppStore.getState().openFiles[0]?.lastKnownDiskSignature).toBe(
+        getDiskBaselineSignature(saved)
+      )
+    })
+    expect(diff).toHaveBeenCalledWith(
+      expect.objectContaining({ worktreePath: root, filePath: 'notes.txt', staged: false })
+    )
+    fireEvent.change(modifiedEditor, { target: { value: draft } })
+    expect(useAppStore.getState().editorDrafts[diffTab.id]).toBe(draft)
+    expect(useAppStore.getState().openFiles[0]?.isDirty).toBe(true)
+
+    const startWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const write = window.api.fs.writeFile
+    const writeGate = vi.spyOn(window.api.fs, 'writeFile').mockImplementation(async (args) => {
+      startWrite.resolve()
+      await releaseWrite.promise
+      return write(args)
+    })
+    const { result } = renderHook(useMountedEditorClose)
+    act(() => result.current.handleCloseFile(diffTab.id))
+    expect(result.current.saveDialogFileId).toBe(diffTab.id)
+    let saving: Promise<void> | undefined
+    let repliesWhileHeld: number
+    try {
+      await act(async () => {
+        saving = result.current.handleSaveDialogSave()
+        await startWrite.promise
+      })
+      if (!quitAfterUndo) {
+        await act(async () => dispatchWindowCloseRequest(request))
+      }
+      fireEvent.change(modifiedEditor, { target: { value: saved } })
+      if (quitAfterUndo) {
+        await act(async () => dispatchWindowCloseRequest(request))
+      }
+      repliesWhileHeld =
+        ui.confirmWindowClose.mock.calls.length + ui.cancelWindowClose.mock.calls.length
+    } finally {
+      await act(async () => {
+        releaseWrite.resolve()
+        await saving
+      })
+    }
+
+    expect(await readFile(path, 'utf8')).toBe(draft)
+    expect(writeGate).toHaveBeenCalledOnce()
+    expect(useAppStore.getState().editorDrafts[diffTab.id]).toBe(saved)
+    expect(useAppStore.getState().openFiles[0]?.isDirty).toBe(true)
+    expect(modifiedEditor).toHaveProperty('value', saved)
+    expect(result.current.saveDialogFileId).toBe(diffTab.id)
+    expect(repliesWhileHeld).toBe(0)
+    expect(assessWindowCloseRunningWork).not.toHaveBeenCalled()
+    expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+
+    await act(async () => result.current.handleSaveDialogSave())
+    expect(await readFile(path, 'utf8')).toBe(saved)
+    expect(writeGate).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().openFiles).toHaveLength(0)
+    expect(ui.confirmWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+    expect(ui.cancelWindowClose).not.toHaveBeenCalled()
   }
 )

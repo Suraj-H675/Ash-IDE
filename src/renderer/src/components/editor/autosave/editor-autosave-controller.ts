@@ -9,7 +9,10 @@ import {
 } from './editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import {
+  flushPendingEditorBuffer,
+  hasPendingEditorBufferChange
+} from '../save/flush/editor-pending-flush'
 import {
   autosaveSubscriberInputsEqual,
   getAutosaveSubscriberInputs
@@ -23,6 +26,7 @@ import {
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
+import { retainDraftDuringSaveAndClose } from '../save/queue/editor-save-close-draft-hold'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
@@ -56,6 +60,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     const draft = store.getState().editorDrafts[fileId]
     // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
     if (draft !== undefined || hasEditorBytesDraft(fileId)) {
+      const releaseDraft = retainDraftDuringSaveAndClose(store.getState, fileId)
       try {
         // Close only after a written result so refusals retain the tab and edits.
         const result = await queueSave(file, draft ?? '')
@@ -63,9 +68,18 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
           onNotClosed?.(result === 'failed' ? 'not-saved' : result)
           return
         }
+        const current = store.getState()
+        const currentFile = current.openFiles.find((tab) => tab.id === fileId)
+        // A successful write can save an older snapshot while the editor receives more input.
+        if (currentFile && (currentFile.isDirty || hasPendingEditorBufferChange(current, fileId))) {
+          onNotClosed?.('newer-edits')
+          return
+        }
       } catch {
         onNotClosed?.('not-saved')
         return
+      } finally {
+        releaseDraft()
       }
     }
     store.getState().closeFile(fileId)

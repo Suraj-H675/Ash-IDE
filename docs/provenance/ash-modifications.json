@@ -2678,7 +2678,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "0ac4aadc795fab3d282608231e1cd858af57974894e8530f604a116b515562ce",
+      "sha256": "6fde216f423acc069f18bc9a824eefe5a8f755c7efe7c4edc2fc58b264346733",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5263,7 +5263,7 @@
     },
     {
       "path": "src/renderer/src/components/use-terminal-editor-close-dialog-actions.ts",
-      "sha256": "619ddd0c2ab6e07072f834194562ccd35468fa6390fde16254643363cad34b36",
+      "sha256": "0029fa63dd48c87e57c9662a5fe43c0936c0b170c0aa5eeb6fef71de39ed6790",
       "reason": "Ash: An ordinary editor-tab Cancel stays local; an enclosing window close sends its exact cancellation."
     },
     {
@@ -5287,8 +5287,18 @@
       "reason": "Ash: Report App-level guard or checkpoint refusal for the exact main-owned request."
     },
     {
+      "path": "src/renderer/src/components/editor/model-lifetime/buffer-text/use-editor-content-change-handler.ts",
+      "sha256": "940cccfe96a937c484f23a64cacd6333239cb58c5fc619eb73c9f5d01187a5ee",
+      "reason": "Ash: Retain explicit baseline-equal text while Save and Close is pending, when the disk can still change."
+    },
+    {
+      "path": "src/renderer/src/components/editor/autosave/editor-autosave-controller.ts",
+      "sha256": "fb8bf55065bc005bd586548c5e5ab6e54ba7233bfe245e4345a002310e12ab57",
+      "reason": "Ash: Keep the editor open when an earlier Save and Close write did not save newer edits."
+    },
+    {
       "path": "src/renderer/src/components/editor/autosave/editor-autosave.ts",
-      "sha256": "e7eff5b3752615d55b168e82a84b3fadecfe5395539af2483d56f8cdaafcb053",
+      "sha256": "79be1cb2e094dae3e8ee2bff4b93947ac24e4a2c786a34375e5b2a1643894b1d",
       "reason": "Carry the original watcher fence through delayed path notifications so an older event cannot cancel a newer Reload."
     },
     {

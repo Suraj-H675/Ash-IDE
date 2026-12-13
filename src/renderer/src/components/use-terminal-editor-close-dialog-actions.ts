@@ -5,7 +5,8 @@ import {
   ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT,
   ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
   type EditorRequestFileCloseDetail,
-  type EditorSaveAndCloseDetail
+  type EditorSaveAndCloseDetail,
+  type EditorSaveAndCloseRefusal
 } from './editor/autosave/editor-autosave'
 import {
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
@@ -30,6 +31,29 @@ export type TerminalEditorCloseDialogActionsInput = Pick<
   | 'waitForFileClosed'
   | 'windowCloseAfterDirtyRef'
 >
+
+function saveAndCloseRefusalMessage(reason: EditorSaveAndCloseRefusal | null): string {
+  switch (reason) {
+    case 'blocked-stale':
+      return translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)
+    case 'not-utf8':
+      return translate(
+        'auto.components.editor.editor.save.notUtf8.refused',
+        EDITOR_NOT_UTF8_SAVE_MESSAGE
+      )
+    case 'newer-edits':
+      return translate(
+        'auto.components.editor.editor.save.newerEditsBeforeClose',
+        'New edits arrived while saving. Save again before closing.'
+      )
+    case null:
+    case 'not-saved':
+      return translate(
+        'auto.components.Terminal.a2a279b32a',
+        'Save timed out or failed. Fix errors before closing.'
+      )
+  }
+}
 
 export function useTerminalEditorCloseDialogActions(
   controller: TerminalEditorCloseDialogActionsInput
@@ -63,7 +87,7 @@ export function useTerminalEditorCloseDialogActions(
     }
 
     setSaveDialogFileId(null)
-    let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | null = null
+    let notClosedReason: EditorSaveAndCloseRefusal | null = null
     const notClosed = new Promise<false>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
@@ -91,19 +115,7 @@ export function useTerminalEditorCloseDialogActions(
         releaseCloseDialogGuardAfterDebounce()
         return
       }
-      toast.error(
-        notClosedReason === 'blocked-stale'
-          ? translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)
-          : notClosedReason === 'not-utf8'
-            ? translate(
-                'auto.components.editor.editor.save.notUtf8.refused',
-                EDITOR_NOT_UTF8_SAVE_MESSAGE
-              )
-            : translate(
-                'auto.components.Terminal.a2a279b32a',
-                'Save timed out or failed. Fix errors before closing.'
-              )
-      )
+      toast.error(saveAndCloseRefusalMessage(notClosedReason))
       setSaveDialogFileId(fileId)
       isClosingRef.current = false
       return

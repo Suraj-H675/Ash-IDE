@@ -64,10 +64,12 @@ export type EditorSaveFileTarget = {
   convertToUtf8?: true
 }
 
+export type EditorSaveAndCloseRefusal = 'blocked-stale' | 'not-utf8' | 'not-saved' | 'newer-edits'
+
 export type EditorSaveAndCloseDetail = {
   fileId: string
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
-  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
+  onNotClosed?: (reason: EditorSaveAndCloseRefusal) => void
 }
 
 export type EditorSaveFileDetail = EditorSaveFileTarget & {
