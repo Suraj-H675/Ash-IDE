@@ -5273,7 +5273,7 @@
     },
     {
       "path": "src/renderer/src/components/use-terminal-editor-close-queue.ts",
-      "sha256": "9f302d6479563ddaf736194d8f20ec22fac6440475efd86fad1acd396b863051",
+      "sha256": "4b93e8c35a99f84b95fc1988dfedcf5b5ef4b81cdbd5ed34828cd1540b6d4d21",
       "reason": "Ash: Use the same close request identity after dirty editor handling."
     },
     {

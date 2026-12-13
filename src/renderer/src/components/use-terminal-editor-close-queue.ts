@@ -8,7 +8,23 @@ import { selectWorkspaceSurface } from '@/lib/workspace-surface-reveal'
 import type { TerminalEditorCloseFoundation } from './use-terminal-editor-close-foundation'
 import type { WindowCloseRequest } from '../../../shared/window-close-request'
 
-export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFoundation) {
+type NextEditorClose = { kind: 'empty' } | { kind: 'saving' } | { kind: 'prompt'; fileId: string }
+
+export function useTerminalEditorCloseQueue(
+  controller: Pick<
+    TerminalEditorCloseFoundation,
+    | 'activeWorktreeId'
+    | 'closeFile'
+    | 'closedReactionsRef'
+    | 'inFlightSaveFileIdRef'
+    | 'pendingEditorCloseQueueRef'
+    | 'proceedToNativeWindowClose'
+    | 'setActiveFile'
+    | 'setActiveTabType'
+    | 'setSaveDialogFileId'
+    | 'windowCloseAfterDirtyRef'
+  >
+) {
   const {
     activeWorktreeId,
     closeFile,
@@ -58,11 +74,11 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
     [closedReactionsRef, pendingEditorCloseQueueRef]
   )
 
-  const getNextQueuedEditorClose = useCallback((): string | null => {
+  const getNextQueuedEditorClose = useCallback((): NextEditorClose => {
     while (pendingEditorCloseQueueRef.current.length > 0) {
       const fileId = pendingEditorCloseQueueRef.current[0]
       if (inFlightSaveFileIdRef.current === fileId) {
-        return null
+        return { kind: 'saving' }
       }
       const state = useAppStore.getState()
       if (!state.openFiles.some((candidate) => candidate.id === fileId)) {
@@ -74,14 +90,19 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
         settleQueuedClose(fileId)
         continue
       }
-      return fileId
+      return { kind: 'prompt', fileId }
     }
-    return null
+    return { kind: 'empty' }
   }, [closeFile, inFlightSaveFileIdRef, pendingEditorCloseQueueRef, settleQueuedClose])
 
   const advanceEditorCloseQueue = useCallback(() => {
-    const nextFileId = getNextQueuedEditorClose()
-    if (nextFileId) {
+    const next = getNextQueuedEditorClose()
+    if (next.kind === 'saving') {
+      // A new Quit can join this queue while Save and Close still owns its head.
+      return
+    }
+    if (next.kind === 'prompt') {
+      const nextFileId = next.fileId
       const state = useAppStore.getState()
       const file = state.openFiles.find((candidate) => candidate.id === nextFileId)
       if (file && file.worktreeId !== state.activeWorktreeId) {
