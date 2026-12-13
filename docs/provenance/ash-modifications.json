@@ -3413,8 +3413,8 @@
     },
     {
       "path": "src/main/window/dashboard-popout-window.test.ts",
-      "sha256": "0ea0d772e43b0f64aaa3a0ebf542b5dafe5ae44997eb1a99d06e9897846170eb",
-      "reason": "Ash: verify close before debounce, maximized rectangle rejection and canceled quit with a pending Dashboard resize."
+      "sha256": "edd9e8e66fc4ed84117325ea80c41abbb8fe79f51c276d5c3375474b37541305",
+      "reason": "Ash: verify close before debounce, maximized rectangle rejection and canceled quit with a pending Dashboard resize. Verify that delayed or vetoed native close retains the current Dashboard owner and stale closed events cannot disconnect a replacement."
     },
     {
       "path": "src/preload/api/app-api.ts",
@@ -5213,8 +5213,8 @@
     },
     {
       "path": "src/main/window/dashboard-popout-window.ts",
-      "sha256": "7d578fb0b07757e5019a4bccc2a2a7af2bcfef4c6600b894eeca72011bcc06f6",
-      "reason": "Ash: hold pending geometry at app quit, persist only normal Dashboard bounds on close and resume the current popout when quit is vetoed."
+      "sha256": "c0ccca0ff058acbfcc32f9efd42559effc55673c42e154db4ac588a3789fa489",
+      "reason": "Ash: hold pending geometry at app quit, persist only normal Dashboard bounds on close and resume the current popout when quit is vetoed. Retire the registered Dashboard only when its native close completes or a known dead window must be replaced."
     },
     {
       "path": "src/main/window/main-window-state-lifecycle.test.ts",

@@ -100,6 +100,14 @@ function broadcastPopoutOpenChanged(open: boolean): void {
   }
 }
 
+function retireDashboardPopout(window: BrowserWindow): void {
+  // A delayed closed event from a retired window must not unplug its successor's snapshot relay.
+  if (dashboardPopoutWindow === window) {
+    dashboardPopoutWindow = null
+    broadcastPopoutOpenChanged(false)
+  }
+}
+
 function loadDashboardPopout(window: BrowserWindow): void {
   // Match main-window loading: dev server entry versus packaged emitted HTML.
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
@@ -146,6 +154,10 @@ export function createOrFocusDashboardPopout(
       dashboardPopoutWindow.focus()
     }
     return dashboardPopoutWindow
+  }
+  if (dashboardPopoutWindow) {
+    // Clear this window's cached snapshot before a successor can request it.
+    retireDashboardPopout(dashboardPopoutWindow)
   }
 
   const savedBounds = resolveRestoredBounds(store)
@@ -269,10 +281,7 @@ export function createOrFocusDashboardPopout(
     app.removeListener('before-quit', holdBoundsForQuit)
     resumeBoundsByPopout.delete(window)
     unsubscribeUIChanged?.()
-    if (dashboardPopoutWindow === window) {
-      dashboardPopoutWindow = null
-    }
-    broadcastPopoutOpenChanged(false)
+    retireDashboardPopout(window)
   })
 
   loadDashboardPopout(window)
@@ -282,7 +291,7 @@ export function createOrFocusDashboardPopout(
 /** Close with the owning main window so the dashboard cannot become orphaned. */
 export function closeDashboardPopout(): void {
   if (dashboardPopoutWindow && !dashboardPopoutWindow.isDestroyed()) {
+    // Electron can defer or veto close. Keep this window registered until it actually closes.
     dashboardPopoutWindow.close()
   }
-  dashboardPopoutWindow = null
 }

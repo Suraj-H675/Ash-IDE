@@ -150,6 +150,7 @@ vi.mock('./privileged-window-navigation', () => ({
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
+  getDashboardPopoutWindow,
   isDashboardPopoutRenderer,
   resumeDashboardPopoutBoundsPersistence,
   zoomDashboardPopoutIfFocused
@@ -211,6 +212,49 @@ describe('createOrFocusDashboardPopout', () => {
     closeDashboardPopout()
     vi.unstubAllEnvs()
     vi.clearAllMocks()
+  })
+
+  it('keeps the same popout registered while Electron can still veto closing it', () => {
+    const old = createOrFocusDashboardPopout(null)
+    const first = instances[0]
+    first.close.mockImplementationOnce(() => {
+      first.emit('close')
+    })
+    try {
+      closeDashboardPopout()
+      expect(first.close).toHaveBeenCalledOnce()
+      first.emitWebContents('will-prevent-unload')
+      expect(getDashboardPopoutWindow()).toBe(old)
+      expect(createOrFocusDashboardPopout(null)).toBe(old)
+      expect(instances).toHaveLength(1)
+      expect(sendToTrustedUIRendererMock.mock.calls).toEqual([
+        ['dashboard:popoutOpenChanged', true]
+      ])
+    } finally {
+      if (!first.destroyed) {
+        first.close()
+      }
+    }
+    expect(getDashboardPopoutWindow()).toBeNull()
+    expect(sendToTrustedUIRendererMock).toHaveBeenLastCalledWith(
+      'dashboard:popoutOpenChanged',
+      false
+    )
+  })
+
+  it('retires old snapshots before reopening and ignores the old window’s delayed closed event', () => {
+    createOrFocusDashboardPopout(null)
+    const first = instances[0]
+    first.destroyed = true
+    const next = createOrFocusDashboardPopout(null)
+    first.emit('closed')
+    expect(getDashboardPopoutWindow()).toBe(next)
+    expect(sendToTrustedUIRendererMock.mock.calls).toEqual([
+      ['dashboard:popoutOpenChanged', true],
+      ['dashboard:popoutOpenChanged', false],
+      ['dashboard:popoutOpenChanged', true]
+    ])
+    expect(instances).toHaveLength(2)
   })
 
   it('prepares the English title and unsubscribes when closed', async () => {
