@@ -198,14 +198,26 @@ function reloadTabContentFromDisk(file: OpenFile, reloadContent: EditorPanelRelo
   })
 }
 
-export function keepTabEditsOverExternalChange(file: OpenFile): void {
+function reportKeepComparedDiskChanged(): void {
+  toast.error(
+    translate(
+      'editor.fileLoad.conflictKeepReviewChanged',
+      'Could not verify the version shown in Compare. Your edits were kept. Compare again before saving.'
+    )
+  )
+}
+
+export function keepTabEditsOverExternalChange(file: OpenFile, reviewedDiskContent?: string): void {
   const state = useAppStore.getState()
   cancelEditorConflictReload(state, file.id)
   cancelEditorBaselineRestamp(state, file.id)
-  // Clear model-wide or siblings would retain banners and suspended autosave when the read fails.
-  setModelExternalMutation(state, file.id, null)
-  // Advance the disk baseline so dismissal survives restart; a failed read safely leaves the banner eligible to return.
   const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
+  if (!target && reviewedDiskContent !== undefined) {
+    reportKeepComparedDiskChanged()
+    return
+  }
+  // Clear model-wide so a later watcher mark can invalidate this decision for every sibling.
+  setModelExternalMutation(state, file.id, null)
   if (!target) {
     return
   }
@@ -219,23 +231,26 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     expectedExternalSshTargetId: file.externalSshTargetId,
     access: editorTabFileAccess(state, file),
     terminalArtifactGrantId: file.terminalArtifactGrantId
-  })
+  }).catch(() => null)
   trackEditorBaselineRestamp(useAppStore, file.id, read, (result, liveViewId) => {
-    if (result.isBinary) {
-      return
-    }
     const current = useAppStore.getState()
     const liveFile = current.openFiles.find((openFile) => openFile.id === liveViewId)
     // Only stamp if dismissal still stands; newer conflicts and completed saves own the baseline.
     if (!liveFile || liveFile.externalMutation) {
       return
     }
+    // Compare showed one concrete version. A later read cannot authorize overwriting unseen bytes.
+    const diskContent = result && !result.isBinary ? result.content : undefined
+    if (reviewedDiskContent !== undefined && diskContent !== reviewedDiskContent) {
+      setModelExternalMutation(current, liveViewId, 'changed')
+      reportKeepComparedDiskChanged()
+      return
+    }
+    if (diskContent === undefined) {
+      return
+    }
     // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(
-      current,
-      liveViewId,
-      getDiskBaselineSignature(result.content)
-    )
+    const moved = setEditorDiskBaseline(current, liveViewId, getDiskBaselineSignature(diskContent))
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
     for (const tab of moved) {
@@ -259,6 +274,23 @@ export function overwriteDiskWithTabEdits(file: OpenFile): Promise<boolean> {
     : Promise.resolve(false)
 }
 
+type CompareSource = { file: OpenFile; views: readonly string[] }
+
+function isSameCompareSource(
+  source: CompareSource,
+  file: OpenFile,
+  views: readonly string[] | undefined
+): boolean {
+  return (
+    source.views === views &&
+    isSameEditorFileOperationIdentity(source.file, file) &&
+    source.file.operationProvenance === file.operationProvenance &&
+    source.file.terminalArtifactGrantId === file.terminalArtifactGrantId &&
+    source.file.readOnly === file.readOnly &&
+    !file.pendingOwnerMigration
+  )
+}
+
 export function ExternalFileChangeBanner({
   file,
   currentContent,
@@ -273,7 +305,15 @@ export function ExternalFileChangeBanner({
   /** A binary custom editor's tab: its edits can't be compared or kept as text. */
   binary?: boolean
 }): React.JSX.Element {
-  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareSource, setCompareSource] = useState<CompareSource | null>(null)
+  const views = useAppStore(
+    (state) => state.editorBufferViews[editorBufferIdOfView(state, file.id)]
+  )
+  const compareOpen = compareSource !== null && isSameCompareSource(compareSource, file, views)
+  // The banner can stay mounted across tabs; retire the old comparison before rendering the next.
+  if (!compareOpen && compareSource !== null) {
+    setCompareSource(null)
+  }
   // A sibling of this code model may own its unsaved text.
   const isModelDirty = useAppStore((state) => {
     const live = state.openFiles.find((openFile) => openFile.id === file.id)
@@ -289,9 +329,9 @@ export function ExternalFileChangeBanner({
     trackExternalChangeConflictAction(file, 'reload')
     reloadTabContentFromDisk(file, reloadContent)
   }
-  const handleKeepEdits = (): void => {
+  const handleKeepEdits = (reviewedDiskContent?: string): void => {
     trackExternalChangeConflictAction(file, 'keep')
-    keepTabEditsOverExternalChange(file)
+    keepTabEditsOverExternalChange(file, reviewedDiskContent)
   }
   const handleOverwrite = (): void => {
     void (binary
@@ -299,8 +339,25 @@ export function ExternalFileChangeBanner({
       : overwriteDiskWithTabEdits(file))
   }
   const handleCompare = (): void => {
-    trackExternalChangeConflictAction(file, 'compare')
-    setCompareOpen(true)
+    if (views) {
+      trackExternalChangeConflictAction(file, 'compare')
+      setCompareSource({ file, views })
+    }
+  }
+  const withCurrentCompare = (action: () => void): void => {
+    const state = useAppStore.getState()
+    const live = state.openFiles.find((tab) => tab.id === file.id)
+    if (
+      live?.externalMutation === 'changed' &&
+      compareSource &&
+      isSameCompareSource(
+        compareSource,
+        live,
+        state.editorBufferViews[editorBufferIdOfView(state, live.id)]
+      )
+    ) {
+      action()
+    }
   }
 
   return (
@@ -340,7 +397,7 @@ export function ExternalFileChangeBanner({
               type="button"
               size="xs"
               variant="ghost"
-              onClick={handleKeepEdits}
+              onClick={() => handleKeepEdits()}
               title={translate(
                 'auto.components.editor.ExternalFileChangeBanner.keepHint',
                 'Keeps your version. Your next save replaces the version on disk.'
@@ -359,9 +416,13 @@ export function ExternalFileChangeBanner({
           file={file}
           currentContent={modelDraft ?? currentContent}
           open={compareOpen}
-          onOpenChange={setCompareOpen}
-          onReload={handleReload}
-          onKeepEdits={handleKeepEdits}
+          onOpenChange={(open) => {
+            if (!open) {
+              setCompareSource(null)
+            }
+          }}
+          onReload={() => withCurrentCompare(handleReload)}
+          onKeepEdits={(reviewed) => withCurrentCompare(() => handleKeepEdits(reviewed))}
         />
       )}
     </div>

@@ -1903,18 +1903,18 @@
     },
     {
       "path": "src/renderer/src/components/editor/diff/monaco-view/DiffViewer.tsx",
-      "sha256": "fca9c04378e8dcad4ed623947db52cf7ca1d8cc048d33f5e61a2c47427a05054",
+      "sha256": "c596658e65a473430b39ead8209531a911ab0d1fea9bfeefb5efa96949a9c342",
       "reason": "Ash M8: use the file-detected core language and remove plugin grammar options and model overrides. ED-04: allow transient comparison models without changing ordinary diff undo."
     },
     {
       "path": "src/renderer/src/components/editor/diff/monaco-view/diff-viewer-props.ts",
-      "sha256": "1687e95d3caa4ca5e701223fe9933a2c2f554fd14a8a8c4fa2cad22ac1fc4d98",
+      "sha256": "669dd2c661106d863ece890323a08267a81a1d4b689444a86f94cd7ea913d0a5",
       "reason": "Ash ED-04: let read-only comparison views opt out of retaining Monaco models."
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeCompareDialog.tsx",
-      "sha256": "543a400ef2baf819339c07032a7091793e8937317872df13976a81602d2b1fae",
-      "reason": "Ash ED-04: reopen external-change comparisons with the current disk text and editor draft."
+      "sha256": "f5d6abe7c4b2ce9db2a993fca0830148cd58297b8926a12575f8768664e26371",
+      "reason": "Ash ED-04: show the current disk text on open and restrict Compare Keep to the text shown."
     },
     {
       "path": "src/renderer/src/components/editor/diff/sections/DiffSectionBody.tsx",
@@ -2678,7 +2678,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "270db42499c52b50f36824022919e47a87a724fd7e23f4a1aa208c5ab75571be",
+      "sha256": "d25a97d7cf4e95afd83b62a906a665b4eae87b9436839a773d94e87ca329f3fa",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4543,8 +4543,8 @@
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/ExternalFileChangeBanner.tsx",
-      "sha256": "4d3042dac4675418f2cbd1408f662b5450e95d35c3d8286b5e0d1de161cb9ae0",
-      "reason": "Keep and Reload preserve shared drafts; Reload discards only after an accepted text read and keeps Undo tied to its original buffer."
+      "sha256": "3d2548aacf2a710744cecc1c8c1c29352a0b2fe9ff7feb9e12c413e340cdaa7b",
+      "reason": "Keep and Reload preserve shared drafts; Compare Keep verifies the shown text, and Reload commits only on an accepted read."
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/editor-changed-on-disk-mark.ts",

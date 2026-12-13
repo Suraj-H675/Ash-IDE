@@ -30,6 +30,8 @@ export type DiffViewerProps = {
   addLineCommentPlaceholder?: string
   onContentChange?: (content: string) => void
   onSave?: (content: string) => void
+  /** Acknowledge rendering of the requested text models; revoke on retirement. */
+  onComparisonRendered?: (rendered: boolean) => void
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean

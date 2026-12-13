@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,9 +45,28 @@ export function ExternalFileChangeCompareDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   onReload: () => void
-  onKeepEdits: () => void
+  onKeepEdits: (reviewedDiskContent: string) => void
 }): React.JSX.Element {
   const [diskState, setDiskState] = useState<DiskReadState>({ kind: 'loading' })
+  const [comparison, setComparison] = useState({ diskState, currentContent, revision: 0 })
+  if (comparison.diskState !== diskState || comparison.currentContent !== currentContent) {
+    // Monaco keeps the old diff while recomputing after a model update. Each review needs fresh models.
+    setComparison({ diskState, currentContent, revision: comparison.revision + 1 })
+  }
+  const { revision } = comparison
+  const [renderedRevision, setRenderedRevision] = useState<number | null>(null)
+  const markComparisonRendered = useCallback(
+    (rendered: boolean) => {
+      setRenderedRevision((previous) => {
+        if (rendered) {
+          return Math.max(previous ?? revision, revision)
+        }
+        return previous === revision ? null : previous
+      })
+    },
+    [revision]
+  )
+  const reviewed = revision === renderedRevision && diskState.kind === 'ready' ? diskState : null
   const access = editorTabFileAccess(useAppStore.getState(), file)
 
   useEffect(() => {
@@ -164,6 +183,7 @@ export function ExternalFileChangeCompareDialog({
             >
               <div className="flex h-full min-h-0 flex-col">
                 <DiffViewer
+                  key={revision}
                   modelKey={`external-change-compare:${file.id}`}
                   retainModelsOnUnmount={false}
                   originalContent={diskState.content}
@@ -171,6 +191,7 @@ export function ExternalFileChangeCompareDialog({
                   language={language}
                   filePath={file.filePath}
                   relativePath={file.relativePath}
+                  onComparisonRendered={markComparisonRendered}
                   sideBySide
                 />
               </div>
@@ -196,9 +217,12 @@ export function ExternalFileChangeCompareDialog({
             type="button"
             size="sm"
             variant="ghost"
+            disabled={!reviewed}
             onClick={() => {
-              onOpenChange(false)
-              onKeepEdits()
+              if (reviewed) {
+                onOpenChange(false)
+                onKeepEdits(reviewed.content)
+              }
             }}
           >
             {translate(

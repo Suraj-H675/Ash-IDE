@@ -54,6 +54,7 @@ export default function DiffViewer({
   addLineCommentPlaceholder,
   onContentChange,
   onSave,
+  onComparisonRendered,
   largeDiffRenderLimit,
   largeDiffSaveContentAvailable
 }: DiffViewerProps): React.JSX.Element {
@@ -294,6 +295,71 @@ export default function DiffViewer({
     },
     [editable, setupCopy, modelKey, filePath, sideBySide, registerDiffEditor, unregisterDiffEditor]
   )
+
+  useEffect(() => {
+    const diffEditor = diffEditorRef.current
+    if (!onComparisonRendered || !diffEditor || !modifiedEditor || renderLimit.limited) {
+      return
+    }
+    const originalEditor = diffEditor.getOriginalEditor()
+    let frame: number | null = null
+    let rendered = false
+    let retired = false
+    const retire = (): void => {
+      retired = true
+      if (frame !== null) {
+        cancelAnimationFrame(frame)
+        frame = null
+      }
+      if (rendered) {
+        rendered = false
+        onComparisonRendered(false)
+      }
+    }
+    const check = (): void => {
+      if (retired || rendered || frame !== null) {
+        return
+      }
+      frame = requestAnimationFrame(() => {
+        frame = null
+        const model = diffEditor.getModel()
+        const node = diffEditor.getContainerDomNode()
+        if (
+          diffEditorRef.current !== diffEditor ||
+          !node.isConnected ||
+          node.clientWidth === 0 ||
+          node.clientHeight === 0 ||
+          !model ||
+          diffEditor.getLineChanges() === null
+        ) {
+          return
+        }
+        // Monaco presents normalized line endings; authorization still uses the raw read text.
+        const displayText = (text: string): string => text.replace(/\r\n?/g, '\n')
+        if (
+          displayText(model.original.getValue(undefined, true)) !== displayText(originalContent) ||
+          displayText(model.modified.getValue(undefined, true)) !== displayText(modifiedContent)
+        ) {
+          return
+        }
+        originalEditor.render(true)
+        modifiedEditor.render(true)
+        rendered = true
+        onComparisonRendered(true)
+      })
+    }
+    const subscriptions = [
+      diffEditor.onDidUpdateDiff(check),
+      originalEditor.onDidLayoutChange(check),
+      modifiedEditor.onDidLayoutChange(check),
+      diffEditor.onDidDispose(retire)
+    ]
+    check()
+    return () => {
+      retire()
+      subscriptions.forEach((subscription) => subscription.dispose())
+    }
+  }, [modifiedEditor, onComparisonRendered, originalContent, modifiedContent, renderLimit.limited])
 
   // Snapshot on layout cleanup before unmount, avoiding scroll-time writes.
   useLayoutEffect(() => {
