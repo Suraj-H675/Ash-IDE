@@ -4,7 +4,30 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../editor-panel-content-types'
 import { isEditorContentUnchanged } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
-import { shouldRetainSaveAndCloseDraft } from '../../save/queue/editor-save-close-draft-hold'
+import { shouldRetainExplicitSaveDraft } from '../../save/queue/editor-explicit-save-draft-hold'
+import {
+  editorLoadedBaselineSignature,
+  type EditorDiskTextSnapshot
+} from './editor-loaded-baseline-signature'
+
+function loadedBaselineIsCurrent(
+  fileId: string,
+  snapshot: EditorDiskTextSnapshot | undefined
+): boolean {
+  const current = useAppStore.getState().openFiles.find((tab) => tab.id === fileId)
+  if (!current) {
+    return false
+  }
+  const known = current.lastKnownDiskSignature
+  if (known === undefined) {
+    return true
+  }
+  if (!snapshot) {
+    return false
+  }
+  // Save can settle in the store before React commits the updated content in this pane.
+  return editorLoadedBaselineSignature(snapshot) === known
+}
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
 export function useEditorContentChangeHandler({
@@ -36,32 +59,37 @@ export function useEditorContentChangeHandler({
       applyEditorBufferText(useAppStore.getState(), file, content)
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
-        const original = fileContentsRef.current[file.id]?.content ?? ''
-        // During Save and Close, the cached baseline may predate the pending write.
+        const loaded = fileContentsRef.current[file.id]
+        const original = loaded?.content ?? ''
+        // During an explicit save, the cached baseline may predate the pending write.
         const keepDraft =
-          content === original && shouldRetainSaveAndCloseDraft(useAppStore.getState, file.id)
-        markFileDirty(
-          file.id,
-          keepDraft || !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)
-        )
-        if (content === original && !keepDraft) {
+          content === original && shouldRetainExplicitSaveDraft(useAppStore.getState, file.id)
+        const clean =
+          !keepDraft &&
+          isEditorContentUnchanged(content, original, ignoreTrailingWhitespace) &&
+          loadedBaselineIsCurrent(file.id, loaded)
+        markFileDirty(file.id, !clean)
+        if (clean && content === original) {
           clearEditorDraft(file.id)
         }
         return
       }
       const diffContent = diffContentsRef.current[file.id]
       const original = diffContent?.kind === 'text' ? diffContent.modifiedContent : ''
-      const keepDraft =
+      const writableTextDiff =
         file.mode === 'diff' &&
         file.diffSource === 'unstaged' &&
         file.readOnly !== true &&
-        diffContent?.kind === 'text' &&
+        diffContent?.kind === 'text'
+      const keepDraft =
+        writableTextDiff &&
         content === original &&
-        shouldRetainSaveAndCloseDraft(useAppStore.getState, file.id)
-      markFileDirty(
-        file.id,
-        keepDraft || !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)
-      )
+        shouldRetainExplicitSaveDraft(useAppStore.getState, file.id)
+      const clean =
+        !keepDraft &&
+        isEditorContentUnchanged(content, original, ignoreTrailingWhitespace) &&
+        (!writableTextDiff || loadedBaselineIsCurrent(file.id, diffContent))
+      markFileDirty(file.id, !clean)
     },
     [clearEditorDraft, markFileDirty, setEditorDraft]
   )

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { DiffTooLargeNotice } from './diff/large-files/DiffTooLargeNotice'
 import { translate } from '@/i18n/i18n'
 import type { OpenFile } from '@/store/slices/editor'
@@ -7,6 +8,7 @@ import { DiffViewer, ImageDiffViewer, MarkdownPreview } from './editor-lazy-view
 import { ExternalFileChangeBanner } from './external-changes/ExternalFileChangeBanner'
 import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import type { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
+import { editorLoadedBaselineSignature } from './model-lifetime/buffer-text/editor-loaded-baseline-signature'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -45,6 +47,37 @@ export function EditorDiffFileSurface({
   onSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
+  const isEditable = activeFile.diffSource === 'unstaged'
+  const textDiff = diffContent?.kind === 'text' ? diffContent : undefined
+  const diffReloadNonce = activeFile.diffContentReloadNonce ?? 0
+  const modifiedModelKey = textDiff
+    ? `${diffViewStateKey}:modified:${getDiffContentSignature(textDiff.modifiedContent)}:${diffReloadNonce}`
+    : ''
+  const modifiedScope = JSON.stringify([viewStateScopeId, activeFile.id, modifiedModelKey])
+  const committedModified = useRef<{ scope: string; text: string } | null>(null)
+  const showsMarkdownPreview =
+    isMarkdown && mdViewMode === 'preview' && textDiff?.largeDiffRenderLimit?.limited !== true
+  const tracksWritableModel =
+    isEditable && activeFile.readOnly !== true && textDiff !== undefined && !showsMarkdownPreview
+  const knownDisk = activeFile.lastKnownDiskSignature
+  const staleControlledBaseline =
+    tracksWritableModel &&
+    editBuffer === undefined &&
+    knownDisk !== undefined &&
+    editorLoadedBaselineSignature(textDiff) !== knownDisk
+  // The wrapper writes changed controlled text into this model and reports it as input.
+  // Keep its last committed text while Save has cleared the draft but the disk cache still lags.
+  const controlledModified =
+    staleControlledBaseline && committedModified.current?.scope === modifiedScope
+      ? committedModified.current.text
+      : (editBuffer ?? textDiff?.modifiedContent)
+  useLayoutEffect(() => {
+    committedModified.current =
+      tracksWritableModel && controlledModified !== undefined
+        ? { scope: modifiedScope, text: controlledModified }
+        : null
+  }, [controlledModified, modifiedScope, tracksWritableModel])
+
   if (!diffContent) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -53,7 +86,6 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice />
@@ -106,11 +138,7 @@ export function EditorDiffFileSurface({
       />
     ) : null
 
-  if (
-    isMarkdown &&
-    mdViewMode === 'preview' &&
-    diffContent.largeDiffRenderLimit?.limited !== true
-  ) {
+  if (showsMarkdownPreview) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {externalChangeBanner}
@@ -143,9 +171,7 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const diffReloadNonce = activeFile.diffContentReloadNonce ?? 0
   const originalModelKey = `${diffViewStateKey}:original:${getDiffContentSignature(diffContent.originalContent)}`
-  const modifiedModelKey = `${diffViewStateKey}:modified:${getDiffContentSignature(diffContent.modifiedContent)}:${diffReloadNonce}`
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
@@ -155,7 +181,7 @@ export function EditorDiffFileSurface({
       originalModelKey={originalModelKey}
       modifiedModelKey={modifiedModelKey}
       originalContent={diffContent.originalContent}
-      modifiedContent={modifiedDiffContent}
+      modifiedContent={controlledModified ?? modifiedDiffContent}
       largeDiffRenderLimit={diffContent.largeDiffRenderLimit}
       largeDiffSaveContentAvailable={largeDiffSaveContentAvailable}
       language={resolvedLanguage}

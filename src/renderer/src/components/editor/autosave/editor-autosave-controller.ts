@@ -26,7 +26,7 @@ import {
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
-import { retainDraftDuringSaveAndClose } from '../save/queue/editor-save-close-draft-hold'
+import { retainDraftDuringExplicitSave } from '../save/queue/editor-explicit-save-draft-hold'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
@@ -60,7 +60,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     const draft = store.getState().editorDrafts[fileId]
     // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
     if (draft !== undefined || hasEditorBytesDraft(fileId)) {
-      const releaseDraft = retainDraftDuringSaveAndClose(store.getState, fileId)
+      const releaseDraft = retainDraftDuringExplicitSave(store.getState, fileId)
       try {
         // Close only after a written result so refusals retain the tab and edits.
         const result = await queueSave(file, draft ?? '')
@@ -91,6 +91,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       return
     }
 
+    let releaseDraft: (() => void) | undefined
     try {
       detail.claim()
       const file = store.getState().openFiles.find((openFile) => openFile.id === detail.fileId)
@@ -112,6 +113,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       }
 
       const trigger = detail.overwrite ? 'overwrite' : detail.convertToUtf8 ? 'convert' : 'user'
+      releaseDraft = retainDraftDuringExplicitSave(store.getState, file.id)
       const result = await queueSave(file, content ?? '', trigger)
       if (result !== 'written') {
         detail.reject(
@@ -127,6 +129,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     } catch (error) {
       // Why pass Errors whole: a plugin's denial must reach the toast with its reason.
       detail.reject(error instanceof Error ? error : String(error))
+    } finally {
+      releaseDraft?.()
     }
   }
 

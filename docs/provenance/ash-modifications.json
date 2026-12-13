@@ -5287,14 +5287,19 @@
       "reason": "Ash: Report App-level guard or checkpoint refusal for the exact main-owned request."
     },
     {
+      "path": "src/renderer/src/components/editor/EditorDiffFileSurface.tsx",
+      "sha256": "c426135a00b0d7ce0b31e6ae4acd5d92d6199661f8d663e70e38ab847dd7d488",
+      "reason": "Ash: Do not feed a stale controlled modified value back into a writable diff after Save."
+    },
+    {
       "path": "src/renderer/src/components/editor/model-lifetime/buffer-text/use-editor-content-change-handler.ts",
-      "sha256": "940cccfe96a937c484f23a64cacd6333239cb58c5fc619eb73c9f5d01187a5ee",
-      "reason": "Ash: Retain explicit baseline-equal text while Save and Close is pending, when the disk can still change."
+      "sha256": "0561549f8537f725d094fbd2623c623544fe2267d82da6a82da74d9846ba23aa",
+      "reason": "Ash: Keep edits while an explicit save is pending and before the mounted editor sees its settled disk baseline."
     },
     {
       "path": "src/renderer/src/components/editor/autosave/editor-autosave-controller.ts",
-      "sha256": "fb8bf55065bc005bd586548c5e5ab6e54ba7233bfe245e4345a002310e12ab57",
-      "reason": "Ash: Keep the editor open when an earlier Save and Close write did not save newer edits."
+      "sha256": "40389bcea7001ed1e71bb1463228a2f96973cc4cc88b50aa7bcd0fc944762695",
+      "reason": "Ash: Preserve newer edits during explicit saves and before completing Save and Close."
     },
     {
       "path": "src/renderer/src/components/editor/autosave/editor-autosave.ts",

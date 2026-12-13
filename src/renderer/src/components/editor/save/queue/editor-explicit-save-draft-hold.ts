@@ -7,8 +7,8 @@ type ReadEditorBuffers = () => EditorBufferViewIndex
 
 const pending = new WeakMap<ReadEditorBuffers, Map<string, Set<symbol>>>()
 
-/** Keep explicit input matching the cached baseline until this record's close-owned save settles. */
-export function retainDraftDuringSaveAndClose(
+/** Keep baseline-equal input until this record's explicit save settles. */
+export function retainDraftDuringExplicitSave(
   getState: ReadEditorBuffers,
   fileId: string
 ): () => void {
@@ -26,7 +26,7 @@ export function retainDraftDuringSaveAndClose(
   }
 }
 
-export function shouldRetainSaveAndCloseDraft(
+export function shouldRetainExplicitSaveDraft(
   getState: ReadEditorBuffers,
   fileId: string
 ): boolean {
