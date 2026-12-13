@@ -50,7 +50,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, closeSignal, onNotClosed }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -82,7 +82,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         releaseDraft()
       }
     }
-    store.getState().closeFile(fileId)
+    if (!closeSignal?.aborted) {
+      store.getState().closeFile(fileId)
+    }
   }
 
   const handleSaveFile = async (event: Event): Promise<void> => {

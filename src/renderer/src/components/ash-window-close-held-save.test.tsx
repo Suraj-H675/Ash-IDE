@@ -23,6 +23,7 @@ import {
   installFixtureFileBridge,
   openTestFileInWorkspace
 } from './editor/ash-external-change-real-file.test-fixture'
+import { ORCA_EDITOR_FILE_SAVED_EVENT } from './editor/autosave/editor-autosave'
 import { attachEditorAutosaveController } from './editor/autosave/editor-autosave-controller'
 import { useEditorContentChangeHandler } from './editor/model-lifetime/buffer-text/use-editor-content-change-handler'
 import { assessWindowCloseRunningWork } from './terminal/window-close-running-work'
@@ -173,6 +174,72 @@ it.each(['written', 'disk changed'] as const)(
       expect(ui.cancelWindowClose).not.toHaveBeenCalled()
       act(() => result.current.handleSaveDialogCancel())
       expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+    }
+  }
+)
+
+it.each(['cancel', 'retry'] as const)(
+  'preserves the tab when a timed-out Save and Close settles before a new decision (%s)',
+  async (decision) => {
+    vi.useFakeTimers()
+    const startWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const didSave = Promise.withResolvers<void>()
+    const watchSave = () => didSave.resolve()
+    window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, watchSave, { once: true })
+    const write = window.api.fs.writeFile
+    const writeGate = vi.spyOn(window.api.fs, 'writeFile').mockImplementation(async (args) => {
+      startWrite.resolve()
+      await releaseWrite.promise
+      return write(args)
+    })
+    const { result } = renderHook(useMountedEditorClose)
+    let saving: Promise<void> | undefined
+    try {
+      await act(async () => dispatchWindowCloseRequest(request))
+      expect(result.current.saveDialogFileId).toBe(fileId)
+      await act(async () => {
+        saving = result.current.handleSaveDialogSave()
+        await startWrite.promise
+      })
+      expect(result.current.saveDialogFileId).toBeNull()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+        await saving
+      })
+      expect(result.current.saveDialogFileId).toBe(fileId)
+      expect(await readFile(path, 'utf8')).toBe(saved)
+      expect(useAppStore.getState().editorDrafts[fileId]).toBe(draft)
+
+      if (decision === 'cancel') {
+        act(() => result.current.handleSaveDialogCancel())
+        expect(result.current.saveDialogFileId).toBeNull()
+        expect(ui.cancelWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+      }
+
+      await act(async () => {
+        releaseWrite.resolve()
+        await didSave.promise
+      })
+      expect(await readFile(path, 'utf8')).toBe(draft)
+      expect(writeGate).toHaveBeenCalledOnce()
+      expect(ui.confirmWindowClose).not.toHaveBeenCalled()
+      expect(useAppStore.getState().openFiles).toEqual([
+        expect.objectContaining({ id: fileId, isDirty: false })
+      ])
+      if (decision === 'retry') {
+        expect(result.current.saveDialogFileId).toBe(fileId)
+        expect(ui.cancelWindowClose).not.toHaveBeenCalled()
+        await act(async () => result.current.handleSaveDialogSave())
+        expect(ui.confirmWindowClose).toHaveBeenCalledExactlyOnceWith(request.requestId)
+        expect(useAppStore.getState().openFiles).toHaveLength(0)
+        expect(writeGate).toHaveBeenCalledOnce()
+      }
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, watchSave)
+      releaseWrite.resolve()
+      vi.useRealTimers()
     }
   }
 )

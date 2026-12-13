@@ -68,6 +68,8 @@ export type EditorSaveAndCloseRefusal = 'blocked-stale' | 'not-utf8' | 'not-save
 
 export type EditorSaveAndCloseDetail = {
   fileId: string
+  /** Ends the tab-close attempt without canceling an admitted save. */
+  closeSignal?: AbortSignal
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
   onNotClosed?: (reason: EditorSaveAndCloseRefusal) => void
 }

@@ -87,10 +87,12 @@ export function useTerminalEditorCloseDialogActions(
     }
 
     setSaveDialogFileId(null)
+    const closeAttempt = new AbortController()
     let notClosedReason: EditorSaveAndCloseRefusal | null = null
     const notClosed = new Promise<false>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
+        closeSignal: closeAttempt.signal,
         onNotClosed: (reason) => {
           notClosedReason = reason
           resolve(false)
@@ -104,6 +106,8 @@ export function useTerminalEditorCloseDialogActions(
       // Why the race: a refused save keeps the tab open, so don't wait out the timeout for it.
       closed = await Promise.race([waitForFileClosed(fileId, 10_000), notClosed])
     } finally {
+      // A late disk write may settle, but this attempt no longer owns tab closure.
+      closeAttempt.abort()
       if (inFlightSaveFileIdRef.current === fileId) {
         inFlightSaveFileIdRef.current = null
       }
