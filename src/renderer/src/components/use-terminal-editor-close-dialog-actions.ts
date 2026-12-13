@@ -145,7 +145,11 @@ export function useTerminalEditorCloseDialogActions(
     isClosingRef.current = true
     const fileId = saveDialogFileId
     setSaveDialogFileId(null)
-    await discardEditorFileChangesAndClose(fileId)
+    if (!(await discardEditorFileChangesAndClose(fileId))) {
+      setSaveDialogFileId(fileId)
+      isClosingRef.current = false
+      return
+    }
     settleQueuedClose(fileId)
     advanceEditorCloseQueue()
     releaseCloseDialogGuardAfterDebounce()

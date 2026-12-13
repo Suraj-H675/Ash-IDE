@@ -4563,7 +4563,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/save/flush/discard-editor-file-changes.ts",
-      "sha256": "b603c3ebbd9326b9440a30132793fbb208f21fdbb6583369c466adb3ca82df47",
+      "sha256": "42abb91a0649a50c1936b1fa800a8136d41fae89763d6321c21493e0886bfec0",
       "reason": "Retire pending Keep before settling saves for a last-view discard, so a stalled disk read cannot delay closure."
     },
     {
@@ -5263,7 +5263,7 @@
     },
     {
       "path": "src/renderer/src/components/use-terminal-editor-close-dialog-actions.ts",
-      "sha256": "60fb75986b88b323601514005361e297262f9909520b2b74275218a2d54f3014",
+      "sha256": "c974ed9bbe3411e88f157a9b1234bd390405caf2e6c2636f8371734d457f8e0e",
       "reason": "Ash: An ordinary editor-tab Cancel stays local; an enclosing window close sends its exact cancellation."
     },
     {
