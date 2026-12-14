@@ -5,7 +5,7 @@ import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
+import type { LocalRepoAddResult, Repo } from '../../../shared/repo-types'
 import { DEFAULT_REPO_BADGE_COLOR, getDefaultWorkspaceDir } from '../../../shared/constants'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
@@ -60,7 +60,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
     async (
       _event,
       args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
-    ): Promise<{ repo: Repo } | { error: string }> => {
+    ): Promise<LocalRepoAddResult> => {
       const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
       if ('error' in result) {
         return result
@@ -71,7 +71,8 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
       emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
-      return { repo: result.repo }
+      const { repo, selectedCheckout } = result
+      return { repo, ...(selectedCheckout ? { selectedCheckout } : {}) }
     }
   )
 

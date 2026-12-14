@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
+import type { LocalGitCheckoutSelection, Repo } from '../../../shared/repo-types'
 import { isFolderRepo } from '../../../shared/repo-kind'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/constants'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
@@ -21,12 +21,15 @@ export async function addLocalRepoFromPath(
   path: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string
-): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
+): Promise<
+  | { repo: Repo; alreadyExisted: boolean; selectedCheckout?: LocalGitCheckoutSelection }
+  | { error: string }
+> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
   }
-  const gitInfo = repoKind === 'git' ? await inspectGitRepoForRegistrationAsync(path) : null
+  const gitInfo = repoKind === 'git' ? await inspectGitRepoForRegistrationAsync(path, true) : null
   if (gitInfo && !gitInfo.isRepo) {
     return {
       error:
@@ -35,13 +38,14 @@ export async function addLocalRepoFromPath(
     }
   }
 
+  const checkout = gitInfo?.selectedCheckout ? { selectedCheckout: gitInfo.selectedCheckout } : {}
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
   const existing = store
     .getRepos()
     .find((repo) => !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === pathKey)
   if (existing) {
-    return { repo: existing, alreadyExisted: true }
+    return { repo: existing, alreadyExisted: true, ...checkout }
   }
 
   const resolvedPathKey = normalizeRuntimePathForComparison(resolvedPath)
@@ -53,7 +57,7 @@ export async function addLocalRepoFromPath(
           !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
-      return { repo: existingAfterRootResolve, alreadyExisted: true }
+      return { repo: existingAfterRootResolve, alreadyExisted: true, ...checkout }
     }
   }
   const existingAtRealPath = await findProjectAtSameRealPath(
@@ -61,7 +65,7 @@ export async function addLocalRepoFromPath(
     resolvedPath
   )
   if (existingAtRealPath) {
-    return { repo: existingAtRealPath, alreadyExisted: true }
+    return { repo: existingAtRealPath, alreadyExisted: true, ...checkout }
   }
 
   // Linked worktrees report their own toplevel; resolve the main checkout to avoid duplicate host setups.
@@ -82,7 +86,7 @@ export async function addLocalRepoFromPath(
             normalizeRuntimePathForComparison(repo.path) === mainRepoKey
         )
       if (trackedMainRepo) {
-        return { repo: trackedMainRepo, alreadyExisted: true }
+        return { repo: trackedMainRepo, alreadyExisted: true, ...checkout }
       }
     }
   }
@@ -105,7 +109,7 @@ export async function addLocalRepoFromPath(
     )
   })
   if (raceWinner) {
-    return { repo: raceWinner, alreadyExisted: true }
+    return { repo: raceWinner, alreadyExisted: true, ...checkout }
   }
   const repo: Repo = {
     id: randomUUID(),
@@ -126,5 +130,5 @@ export async function addLocalRepoFromPath(
 
   store.addRepo(repo)
   await prepareLocalWorktreeRootForRepo(store, repo)
-  return { repo, alreadyExisted: false }
+  return { repo, alreadyExisted: false, ...checkout }
 }

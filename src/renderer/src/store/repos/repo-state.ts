@@ -22,7 +22,7 @@ import type {
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
 } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { LocalGitCheckoutSelection, Repo } from '../../../../shared/repo-types'
 import type { RepoHostTarget } from '../../../../shared/repo-host-identity'
 import type {
   FolderWorkspacePathStatus,
@@ -155,6 +155,8 @@ export type AddRepoPathOptions = {
   displayName?: string
   /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
   onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
+  /** Read the local add receipt without persisting it on the project. */
+  onLocalCheckoutSelection?: (checkout: LocalGitCheckoutSelection) => void
 }
 
 export type RuntimeCatalogFetchOptions = {

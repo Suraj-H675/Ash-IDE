@@ -8,10 +8,17 @@ import {
 } from '../dialog/add-repo-existing-workspaces-telemetry'
 import { compareWorktreeDisplayName } from '@/lib/worktree-display-name-order'
 import { finishProjectAddWithDefaultCheckout } from './project-added-default-checkout'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host'
+import type { LocalGitCheckoutSelection } from '../../../../../../shared/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspace-record-selectors'
 
-export type GitRepoAddOutcome = { importedProjectGroupId?: string }
+export type GitRepoAddOutcome = {
+  importedProjectGroupId?: string
+  selectedLocalCheckout?: LocalGitCheckoutSelection
+}
 
 export type CompleteGitRepoAdd = (
   repoId: string,
@@ -73,6 +80,8 @@ export function useCompleteGitRepoAdd({
         repoId,
         source,
         executionHostId,
+        selectedLocalCheckout:
+          executionHostId === LOCAL_EXECUTION_HOST_ID ? outcome?.selectedLocalCheckout : undefined,
         closeModal,
         setHideDefaultBranchWorkspace
       })

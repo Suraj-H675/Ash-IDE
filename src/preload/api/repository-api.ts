@@ -20,7 +20,12 @@ import type {
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
 } from '../../shared/project-types'
-import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '../../shared/repo-types'
+import type {
+  BaseRefDefaultResult,
+  BaseRefSearchResult,
+  LocalRepoAddResult,
+  Repo
+} from '../../shared/repo-types'
 import type { WslMovedProject } from '../../shared/wsl-move/wsl-moved-project'
 import type { HostRepoCatalogSnapshot } from '../../shared/host-repo-catalog-snapshot'
 
@@ -34,7 +39,7 @@ export type RepositoryApi = {
     path: string
     kind?: 'git' | 'folder'
     displayName?: string
-  }) => Promise<{ repo: Repo } | { error: string }>
+  }) => Promise<LocalRepoAddResult>
   removeForHost: (args: { repoId: string; hostId: string }) => Promise<void>
   reorder: (args: { orderedIds: string[] }) => Promise<{ status: 'applied' | 'rejected' }>
   reorderForHost: (args: {

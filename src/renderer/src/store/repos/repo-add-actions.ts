@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { LocalGitCheckoutSelection, Repo } from '../../../../shared/repo-types'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
 import { getRepoHostIdentity } from '../slices/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
@@ -44,6 +44,7 @@ export function createRepoAddActions(
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
         let repo: Repo
+        let selectedCheckout: LocalGitCheckoutSelection | undefined
         try {
           if (target.kind === 'local') {
             const result = await window.api.repos.add({
@@ -55,6 +56,7 @@ export function createRepoAddActions(
               throw new Error(result.error)
             }
             repo = result.repo
+            selectedCheckout = result.selectedCheckout
           } else {
             const environmentId = target.environmentId
             // Queued behind any replayed removal, so a re-add of the same project is never undone.
@@ -145,6 +147,9 @@ export function createRepoAddActions(
           await warnIfProjectKnownInAnotherProfile(repo, get().activeOrcaProfileId)
           // Why after the set(): the project row carrying the runtime override only exists once the repo is in state.
           warnIfProjectCrossesWslFilesystemBoundary(repo, get().projects, get().settings)
+        }
+        if (selectedCheckout) {
+          options?.onLocalCheckoutSelection?.(selectedCheckout)
         }
         return repo
       } catch (err) {

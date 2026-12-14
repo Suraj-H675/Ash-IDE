@@ -5515,6 +5515,66 @@
       "path": "src/renderer/src/store/running-terminal-close-confirm.ts",
       "sha256": "f1a5cca067096fd0ca762ff7a3cb3696872504a33f489d739e404309f864bc8c",
       "reason": "Only merge duplicate running-process close requests that have the same attachment scope."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/project-admission/completion/project-added-default-checkout.ts",
+      "sha256": "3eeedd659823b7d595534c12c4a064c41be4ec006d1c1fd99f589f0f9989d7b4",
+      "reason": "Open the exact visible local checkout explicitly selected in Add Project."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/project-admission/completion/use-complete-git-repo-add.ts",
+      "sha256": "fe564109e2deabe8eb7e27faed6409467e6a6dfeaf61b413da31ab0c18f11b92",
+      "reason": "Carry an explicit single local folder pick through existing project completion."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts",
+      "sha256": "e2a6d71b8ac80f12bb401808319bc07aefe116cd8d26e2b79b22f01a25b4faea",
+      "reason": "Retain the selected local folder separately from the deduplicated Git project."
+    },
+    {
+      "path": "src/main/git/repo-detection-async.test.ts",
+      "sha256": "6525949ba7aa8b7cb44816d1ddb71ee92ef45026a66fe10d9b2c8ad71cb5b5de",
+      "reason": "Verify that only a positive Git registration snapshot supplies the optional checkout receipt."
+    },
+    {
+      "path": "src/main/git/repo-detection.ts",
+      "sha256": "f82e201b16626775d2d40b14ef4d47966f3ceba097ae078b56e16d3d27a12cdc",
+      "reason": "Capture an optional checkout root and cwd from the existing successful Git registration probe."
+    },
+    {
+      "path": "src/main/ipc/repos/local-repo-registration.ts",
+      "sha256": "b9209dc67d200e279d27fc5b81c01801456500a0f4db43391e8a7d73c205931e",
+      "reason": "Keep the verified checkout selection separate from project deduplication."
+    },
+    {
+      "path": "src/main/ipc/repos/repo-creation-handlers.ts",
+      "sha256": "ad23a1ef7a07229c42f4df0058590e5276cbd15fc58b098b4d3aebbb67428d6f",
+      "reason": "Forward the transient local checkout selection to the Add Project caller."
+    },
+    {
+      "path": "src/preload/api/repository-api.ts",
+      "sha256": "396572f0935ea3af7fd6d03042d1059fa04fee0c7ea6ec44c4aa40ec92da8549",
+      "reason": "Type the optional local checkout receipt without changing the persisted project."
+    },
+    {
+      "path": "src/renderer/src/components/sidebar/project-admission/dialog/AddProjectFromFolderDialog.tsx",
+      "sha256": "2e3b2fca44ea0dfb964c21664b56a2b4b3b7fbee17d4891e9d13805200f45b2a",
+      "reason": "Use the transient verified checkout from the local folder Add path."
+    },
+    {
+      "path": "src/renderer/src/store/repos/repo-add-actions.ts",
+      "sha256": "3760de3e0184f1a7cf153f9dff96396ec6dc2bc0539f3985fc85fa9adc93696e",
+      "reason": "Relay the local checkout receipt without persisting it as a project field."
+    },
+    {
+      "path": "src/renderer/src/store/repos/repo-state.ts",
+      "sha256": "eae0e222d22b3360a92cc31460ef24c6e7c317256e0edbeb56cfb0f58d65a677",
+      "reason": "Type the one-shot callback for a local checkout receipt."
+    },
+    {
+      "path": "src/shared/repo-types.ts",
+      "sha256": "b1230dccf801fe9a33e52d8072ddffba547859f4f8e0bf463555e9a2c8965565",
+      "reason": "Separate the transient verified checkout selection from its persistent Git project."
     }
   ]
 }

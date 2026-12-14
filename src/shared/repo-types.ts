@@ -12,6 +12,16 @@ import type { EditorFormatter } from './editor-formatter'
 
 export type RepoKind = 'git' | 'folder'
 
+/** Transient local Add receipt; never store this on the deduplicated project. */
+export type LocalGitCheckoutSelection = {
+  rootPath: string
+  initialCwd?: string
+}
+
+export type LocalRepoAddResult =
+  | { repo: Repo; selectedCheckout?: LocalGitCheckoutSelection }
+  | { error: string }
+
 /** Explicit choices survive remote-topology changes; absent/auto uses upstream when present, otherwise origin.
  * Explicit upstream falls back to origin with a toast if that remote vanishes. */
 export type IssueSourcePreference = 'upstream' | 'origin' | 'auto'

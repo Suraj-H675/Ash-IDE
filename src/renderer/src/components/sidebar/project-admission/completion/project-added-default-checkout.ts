@@ -5,11 +5,24 @@ import type {
   AddRepoDefaultCheckoutHandoffSource,
   EventProps
 } from '../../../../../../shared/telemetry-events'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { relativePathInsideRoot } from '../../../../../../shared/cross-platform-path'
+import type {
+  DetectedWorktree,
+  DetectedWorktreeListResult,
+  Worktree
+} from '../../../../../../shared/worktree/types'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
+} from '../../../../../../shared/cross-platform-path'
+import type { LocalGitCheckoutSelection } from '../../../../../../shared/repo-types'
 import { markOnboardingProjectAdded } from '@/lib/onboarding-project-checklist'
 import { finalizeImportedRepoAfterSkip } from './add-repo-skip-finalization'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -19,6 +32,27 @@ type DefaultCheckoutHandoffReason = EventProps<'add_repo_default_checkout_handof
 
 export function getProjectDefaultCheckout(worktrees: readonly Worktree[]): Worktree | null {
   return worktrees.find((worktree) => worktree.isMainWorktree) ?? null
+}
+
+function sameSelectedLocalCheckout(root: string, candidate: string): boolean {
+  if (isWindowsAbsolutePathLike(root)) {
+    return normalizeRuntimePathForComparison(root) === normalizeRuntimePathForComparison(candidate)
+  }
+  // On POSIX, different byte spellings can denote different physical checkouts.
+  return root.replace(/\/+$/, '') === candidate.replace(/\/+$/, '')
+}
+
+function getSelectedLocalCheckout(
+  worktrees: readonly Worktree[],
+  detected: readonly DetectedWorktree[],
+  root: string
+): Worktree | null {
+  const matchesPickedRoot = (worktree: Worktree) => sameSelectedLocalCheckout(root, worktree.path)
+  // A checkout's verified Git root can be hidden even when its supplied path is under visible main.
+  if (detected.some((row) => matchesPickedRoot(row) && (!row.visible || row.isArchived))) {
+    return null
+  }
+  return worktrees.find((row) => matchesPickedRoot(row) && !row.isArchived) ?? null
 }
 
 function getProjectWorktreesForHost<T extends Worktree>(
@@ -134,21 +168,36 @@ export async function openProjectDefaultCheckout({
   repoId,
   source,
   selectedPath,
+  selectedLocalCheckout,
   setHideDefaultBranchWorkspace,
   executionHostId
 }: {
   repoId: string
   source: AddRepoDefaultCheckoutHandoffSource
   selectedPath?: string
+  selectedLocalCheckout?: LocalGitCheckoutSelection
   setHideDefaultBranchWorkspace: (value: boolean) => void
   executionHostId?: ExecutionHostId
 }): Promise<void> {
-  let defaultCheckout = getProjectDefaultCheckout(
-    getProjectWorktreesForHost(
-      selectWorktreesByRepo(useAppStore.getState())[repoId] ?? [],
-      executionHostId
-    )
+  const snapshot = useAppStore.getState()
+  const worktrees = getProjectWorktreesForHost(
+    selectWorktreesByRepo(snapshot)[repoId] ?? [],
+    executionHostId
   )
+  // A local folder picker can deduplicate to the main project while selecting a visible linked checkout.
+  const localSelection =
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? selectedLocalCheckout : undefined
+  const selectedCheckout = localSelection
+    ? getSelectedLocalCheckout(
+        worktrees,
+        getProjectWorktreesForHost(
+          selectDetectedWorktreesByRepo(snapshot)[repoId]?.worktrees ?? [],
+          executionHostId
+        ),
+        localSelection.rootPath
+      )
+    : null
+  let defaultCheckout = selectedCheckout ?? getProjectDefaultCheckout(worktrees)
   let reason: DefaultCheckoutHandoffReason = 'loaded_default_checkout'
   if (!defaultCheckout) {
     const detectedDefaultCheckout = await findDetectedDefaultCheckout(repoId, executionHostId)
@@ -159,7 +208,7 @@ export async function openProjectDefaultCheckout({
   if (defaultCheckout) {
     // Onboarding must reveal its default checkout even when the normal sidebar preference hides it.
     const state = useAppStore.getState()
-    if (state.hideDefaultBranchWorkspace) {
+    if (state.hideDefaultBranchWorkspace && (!selectedCheckout || defaultCheckout.isMainWorktree)) {
       setHideDefaultBranchWorkspace(false)
     }
     track('add_repo_default_checkout_handoff', {
@@ -167,7 +216,10 @@ export async function openProjectDefaultCheckout({
       result: 'opened_default_checkout',
       reason
     })
-    const initialCwd = resolveInitialCwdForDefaultCheckout(defaultCheckout, selectedPath)
+    const initialCwd =
+      executionHostId === LOCAL_EXECUTION_HOST_ID
+        ? selectedCheckout && localSelection?.initialCwd
+        : resolveInitialCwdForDefaultCheckout(defaultCheckout, selectedPath)
     // Why user-open: adding the project is the user's open, so its first tab follows their Chat UI/Terminal choice.
     activateAndRevealWorktree(defaultCheckout.id, {
       navigationIntent: 'user-open',
@@ -189,6 +241,7 @@ export async function finishProjectAddWithDefaultCheckout({
   repoId,
   source,
   selectedPath,
+  selectedLocalCheckout,
   closeModal,
   setHideDefaultBranchWorkspace,
   executionHostId
@@ -196,6 +249,7 @@ export async function finishProjectAddWithDefaultCheckout({
   repoId: string
   source: AddRepoDefaultCheckoutHandoffSource
   selectedPath?: string
+  selectedLocalCheckout?: LocalGitCheckoutSelection
   closeModal: () => void
   setHideDefaultBranchWorkspace: (value: boolean) => void
   executionHostId?: ExecutionHostId
@@ -206,6 +260,7 @@ export async function finishProjectAddWithDefaultCheckout({
     repoId,
     source,
     selectedPath,
+    selectedLocalCheckout,
     executionHostId,
     setHideDefaultBranchWorkspace
   })

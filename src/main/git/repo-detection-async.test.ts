@@ -66,6 +66,15 @@ describe('asynchronous repository detection with real Git', () => {
     expect(await isGitRepoAsync(folder)).toBe(false)
     expect(await isGitRepoAsync(bare)).toBe(true)
     expect((await inspectGitRepoForRegistrationAsync(linked)).mainRepoPath).not.toBeNull()
+    const rootPath = realpathSync(repo).replaceAll('\\', '/')
+    expect((await inspectGitRepoForRegistrationAsync(nested, true)).selectedCheckout).toEqual({
+      rootPath,
+      initialCwd: `${rootPath}/packages/web`
+    })
+    expect((await inspectGitRepoForRegistrationAsync(repo, true)).selectedCheckout).toEqual({
+      rootPath
+    })
+    expect((await inspectGitRepoForRegistrationAsync(bare, true)).selectedCheckout).toBeUndefined()
   })
 
   it('preserves genuine metadata fallback when asynchronous Git cannot answer', async () => {
@@ -77,6 +86,9 @@ describe('asynchronous repository detection with real Git', () => {
     expect(await isGitRepoAsync(nested)).toBe(true)
     expect(await getGitRepoRootAsync(nested)).toBe(repo.replaceAll('\\', '/'))
     expect(await isGitRepoAsync(join(repo, '.git'))).toBe(false)
+    expect(
+      (await inspectGitRepoForRegistrationAsync(nested, true)).selectedCheckout
+    ).toBeUndefined()
   })
 
   it.skipIf(process.platform === 'win32')(

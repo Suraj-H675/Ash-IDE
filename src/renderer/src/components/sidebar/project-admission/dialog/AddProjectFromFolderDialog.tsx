@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../../shared/repo-kind'
+import type { LocalGitCheckoutSelection } from '../../../../../../shared/repo-types'
 import { finishProjectAddWithDefaultCheckout } from '../completion/project-added-default-checkout'
 import { translate } from '@/i18n/i18n'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -67,8 +68,12 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
     setIsAdding(true)
     setError(null)
     try {
+      let selectedLocalCheckout: LocalGitCheckoutSelection | undefined
       const repo = await addRepoPath(folderPath, 'git', {
-        runtimeEnvironmentId
+        runtimeEnvironmentId,
+        onLocalCheckoutSelection: (checkout) => {
+          selectedLocalCheckout = checkout
+        }
       })
 
       if (!mountedRef.current || gen !== addGenRef.current) {
@@ -91,6 +96,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
         repoId: repo.id,
         source: runtimeEnvironmentId ? 'runtime_server_path' : 'local_folder_picker',
         selectedPath: folderPath,
+        selectedLocalCheckout,
         executionHostId: ownerOptions.executionHostId,
         closeModal,
         setHideDefaultBranchWorkspace

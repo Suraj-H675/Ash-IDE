@@ -7,7 +7,7 @@ import {
   createNestedRepoTelemetryAttemptId
 } from '../../../../../../shared/nested-repo-telemetry'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry-events'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { LocalGitCheckoutSelection, Repo } from '../../../../../../shared/repo-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktree-helpers'
 import type { RepoSlice } from '@/store/repos/repo-state'
 import type { AppState } from '@/store/types'
@@ -15,9 +15,9 @@ import type { ShowNestedRepoReviewArgs } from '../nested-import/useAddRepoNested
 import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { translate } from '@/i18n/i18n'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
+import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 
 type LocalPathAddResult =
   | { status: 'completed'; repo: Repo }
@@ -53,11 +53,7 @@ export function useAddRepoLocalFolderFlow({
   setActiveNestedScanId: (scanId: string | null, runtimeEnvironmentId?: string | null) => void
   setNestedScanInProgress: (inProgress: boolean) => void
   showNestedRepoReview: (args: ShowNestedRepoReviewArgs) => void
-  onGitRepoReady: (
-    repoId: string,
-    source: AddRepoExistingWorkspaceSource,
-    executionHostId?: ExecutionHostId
-  ) => Promise<void>
+  onGitRepoReady: CompleteGitRepoAdd
   setIsAdding: (isAdding: boolean) => void
   setAddProjectBusyLabel: (label: string | null) => void
   /** True when it held this single local path to offer running its WSL distro as a host. */
@@ -163,8 +159,16 @@ export function useAddRepoLocalFolderFlow({
           return { status: 'paused' }
         }
         setAddProjectBusyLabel(addRepoBusyLabels.openingProject())
+        let selectedLocalCheckout: LocalGitCheckoutSelection | undefined
         const repo = await addRepoPath(path, undefined, {
-          runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null
+          runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null,
+          ...(mode === 'single'
+            ? {
+                onLocalCheckoutSelection: (checkout: LocalGitCheckoutSelection) => {
+                  selectedLocalCheckout = checkout
+                }
+              }
+            : {})
         })
         if (gen !== localAddGenRef.current) {
           return { status: 'cancelled' }
@@ -182,7 +186,9 @@ export function useAddRepoLocalFolderFlow({
           if (mode === 'batch') {
             return { status: 'completed', repo }
           }
-          await onGitRepoReady(repo.id, source, ownerOptions.executionHostId)
+          await onGitRepoReady(repo.id, source, ownerOptions.executionHostId, {
+            selectedLocalCheckout
+          })
         } else {
           // Folder projects activate their synthetic root through the add flow instead of Git checkout completion.
           closeModal()

@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../shared/cross-platform-path'
+import type { LocalGitCheckoutSelection } from '../../shared/repo-types'
 import { parseWslUncPath, toWindowsWslPath } from '../../shared/wsl-paths'
 import { scanGitMarkerSync, resolveRealPathSync } from './repo-git-marker-scan'
 import {
@@ -22,6 +23,7 @@ export type GitRepoRegistrationInfo = {
   isRepo: boolean
   rootPath: string
   mainRepoPath: string | null
+  selectedCheckout?: LocalGitCheckoutSelection
 }
 
 let warnedMarkerFallbackThisSession = false
@@ -88,7 +90,8 @@ function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<G
 }
 
 function* inspectGitRepoForRegistrationCommands(
-  path: string
+  path: string,
+  includeCheckoutSelection = false
 ): GitRepoCommands<GitRepoRegistrationInfo> {
   try {
     if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
@@ -101,6 +104,7 @@ function* inspectGitRepoForRegistrationCommands(
   const isRepo = isGitRepoFromProbe(path, probe.result)
   let rootPath = path
   let mainRepoPath: string | null = null
+  let selectedCheckout: LocalGitCheckoutSelection | undefined
   if (isRepo && probe.insideWorkTree) {
     try {
       const records = readGitPathOutput(
@@ -110,16 +114,18 @@ function* inspectGitRepoForRegistrationCommands(
             '--is-inside-work-tree',
             '--show-toplevel',
             '--git-dir',
-            '--git-common-dir'
+            '--git-common-dir',
+            ...(includeCheckoutSelection ? ['--show-prefix'] : [])
           ],
           { cwd: path }
         )
       ).split('\n')
-      const [insideWorkTree, toplevel, gitDir, commonDir] = records
+      const [insideWorkTree, toplevel, gitDir, commonDir, prefix] = records
       if (insideWorkTree === 'true') {
         // Newlines in paths make the combined records ambiguous.
+        const complete = records.length === (includeCheckoutSelection ? 5 : 4)
         const location =
-          records.length === 4 && toplevel && gitDir && commonDir
+          complete && toplevel && gitDir && commonDir
             ? { toplevel, gitDir, commonDir }
             : {
                 toplevel: readGitPathOutput(
@@ -129,6 +135,22 @@ function* inspectGitRepoForRegistrationCommands(
               }
         if (location.toplevel) {
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
+          if (includeCheckoutSelection && complete && toplevel && gitDir && commonDir) {
+            // Use the same Git cwd snapshot, not the picker's potentially symlinked input.
+            const relative = prefix.slice(0, -1)
+            const initialCwd = `${rootPath.replace(/\/$/, '')}/${relative}`
+            selectedCheckout = {
+              rootPath,
+              ...(prefix.endsWith('/') &&
+              relative
+                .split('/')
+                .every((segment) => segment && segment !== '.' && segment !== '..') &&
+              initialCwd === initialCwd.trim() &&
+              !initialCwd.includes('\\')
+                ? { initialCwd }
+                : {})
+            }
+          }
           mainRepoPath = mainRepoPathFromProbe(path, {
             result: 'repo',
             insideWorkTree: true,
@@ -146,7 +168,7 @@ function* inspectGitRepoForRegistrationCommands(
   } else if (isRepo) {
     rootPath = rootPathFromMarker(path)
   }
-  return { isRepo, rootPath, mainRepoPath }
+  return { isRepo, rootPath, mainRepoPath, ...(selectedCheckout ? { selectedCheckout } : {}) }
 }
 
 function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
@@ -245,8 +267,11 @@ export function inspectGitRepoForRegistration(path: string): GitRepoRegistration
   return runGitRepoCommandsSync(inspectGitRepoForRegistrationCommands(path))
 }
 
-export function inspectGitRepoForRegistrationAsync(path: string): Promise<GitRepoRegistrationInfo> {
-  return runGitRepoCommands(inspectGitRepoForRegistrationCommands(path))
+export function inspectGitRepoForRegistrationAsync(
+  path: string,
+  includeCheckoutSelection = false
+): Promise<GitRepoRegistrationInfo> {
+  return runGitRepoCommands(inspectGitRepoForRegistrationCommands(path, includeCheckoutSelection))
 }
 
 export function getGitRepoRoot(path: string): string {
