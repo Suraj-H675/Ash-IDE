@@ -81,11 +81,10 @@ const controllerFields = {
 } as const
 
 function useShortcutsForSelection(activeWorktreeId: string | null): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the production shortcut hook and handler only read the listed controller fields.
-  useTerminalKeyboardShortcuts({
-    ...controllerFields,
-    activeWorktreeId
-  } as TerminalActivationController)
+  const input = { ...controllerFields, activeWorktreeId }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The production shortcut hook and handler only read the listed controller fields.
+  const controller = input as unknown as TerminalActivationController
+  useTerminalKeyboardShortcuts(controller)
 }
 
 function pressReopen(): KeyboardEvent {
@@ -195,7 +194,7 @@ describe('desktop Reopen Closed Tab after the workspace empties', () => {
         setActiveTabType: vi.fn()
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only renderer close/reopen slices and their required records are initialized in this isolated store.
-      return initial as AppState
+      return initial as unknown as AppState
     })
     const reopen = vi.fn(store.getState().reopenClosedTab)
     store.setState({ reopenClosedTab: reopen })
