@@ -3,6 +3,7 @@ import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
 } from '../../../shared/worktree/launch-types'
+import type { TerminalCheckoutCwd } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui'
 import type { WorktreeStartupPayload } from '@/lib/worktree-startup-payload'
@@ -21,6 +22,7 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   worktreeCreationId?: string
   startup?: WorktreeStartupPayload
   initialCwd?: string
+  localCheckoutReopenCwd?: TerminalCheckoutCwd
   setup?: WorktreeSetupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch
   issueCommand?: IssueCommandLaunch

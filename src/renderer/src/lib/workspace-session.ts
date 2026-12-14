@@ -214,11 +214,13 @@ export function buildSanitizedTabsByWorktree(
           pendingActivationSpawn: _unused,
           recovery: _recovery,
           restoredFromSession: _restored,
+          localCheckoutReopenCwd: _checkoutCwd,
           ...rest
         } = tab
         void _unused
         void _recovery
         void _restored
+        void _checkoutCwd
         return rest.agentLaunchPane
           ? { ...rest, agentLaunchPane: pendingAgentLaunchPane(rest.agentLaunchPane) }
           : rest

@@ -16,7 +16,7 @@ import {
   getFolderWorkspacePathStatusTitle
 } from './folder-workspace-path-status'
 import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
@@ -47,6 +47,7 @@ import {
   readPreviousActive
 } from './worktree-activation-visit'
 import { selectFolderWorkspaces } from '@/store/workspace-record-selectors'
+import { isCurrentLocalTerminalCheckout } from './local-terminal-checkout-cwd'
 
 /** Share palette/dialog activation; derive repoId and no-op if the selected worktree vanished. */
 export type ActivateAndRevealResult = {
@@ -242,11 +243,27 @@ export function activateAndRevealWorktree(
     // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
     resumeSleepingAgentSessionsForWorktree(worktreeId)
   }
+  const localCheckoutReopenCwd = opts?.localCheckoutReopenCwd
+  const checkoutCwdOptions =
+    localCheckoutReopenCwd &&
+    opts?.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    localCheckoutReopenCwd.worktreeId === wt.id &&
+    localCheckoutReopenCwd.repoId === wt.repoId &&
+    localCheckoutReopenCwd.worktreePath === wt.path &&
+    localCheckoutReopenCwd.cwd === opts.initialCwd
+      ? { localCheckoutReopenCwd }
+      : {}
+  // A failed explicit local scope must not be forwarded as an unscoped startup cwd.
+  const initialCwd =
+    !localCheckoutReopenCwd || checkoutCwdOptions.localCheckoutReopenCwd
+      ? opts?.initialCwd
+      : undefined
   if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(worktreeId, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
-      ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+      ...(initialCwd ? { initialCwd } : {}),
+      ...checkoutCwdOptions,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
   }
@@ -267,12 +284,22 @@ export function activateAndRevealWorktree(
             ...(opts?.createNewTerminalForStartup ? { createNewTerminalForStartup: true } : {}),
             ...(providesInitialSurface ? { callerProvidesSurface: true } : {}),
             ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
-            ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+            ...(initialCwd ? { initialCwd } : {}),
+            ...checkoutCwdOptions,
             reseedEmptiedWorkspace: !providesInitialSurface
           }
         )
-  if (primaryTabId && opts?.initialCwd) {
-    useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
+  if (primaryTabId && initialCwd) {
+    const current = useAppStore.getState()
+    // The explicit local choice already queued its first cwd atomically with the tab.
+    if (
+      (!localCheckoutReopenCwd ||
+        isCurrentLocalTerminalCheckout(current, worktreeId, localCheckoutReopenCwd)) &&
+      !current.tabsByWorktree[worktreeId]?.find((tab) => tab.id === primaryTabId)
+        ?.localCheckoutReopenCwd
+    ) {
+      current.queueTabInitialCwd(primaryTabId, initialCwd)
+    }
   }
 
   if (opts?.showWorkspaceList) {

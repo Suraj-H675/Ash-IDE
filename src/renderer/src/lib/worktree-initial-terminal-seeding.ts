@@ -28,6 +28,7 @@ import { applyDefaultTerminalTabs } from '@/lib/worktree-default-terminal-tabs'
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/empty-workspace-default-agent-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/empty-workspace-default-surface-claims'
 import { findPendingWorktreeCreationId } from './pending-worktree-creation'
+import { isCurrentLocalTerminalCheckout } from './local-terminal-checkout-cwd'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
   return getSetupRunnerCommandPlatformForPath(
@@ -40,6 +41,7 @@ export type GatedEmptyWorkspaceReseedIntent = {
   callerProvidesSurface: boolean
   seedUserDefaultSurface: boolean
   initialCwd?: string
+  localCheckoutReopenCwd?: InitialTerminalOptions['localCheckoutReopenCwd']
   executionHostId?: ExecutionHostId
 }
 
@@ -48,7 +50,13 @@ export function reseedGatedEmptyWorkspace(
   workspaceKey: string,
   intent: GatedEmptyWorkspaceReseedIntent
 ): void {
-  const { callerProvidesSurface, seedUserDefaultSurface, executionHostId, initialCwd } = intent
+  const {
+    callerProvidesSurface,
+    seedUserDefaultSurface,
+    executionHostId,
+    initialCwd,
+    localCheckoutReopenCwd
+  } = intent
   const state = useAppStore.getState()
   if (
     callerProvidesSurface === true ||
@@ -68,6 +76,7 @@ export function reseedGatedEmptyWorkspace(
     {
       reseedEmptiedWorkspace: true,
       ...(initialCwd ? { initialCwd } : {}),
+      ...(localCheckoutReopenCwd ? { localCheckoutReopenCwd } : {}),
       ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {})
     }
   )
@@ -108,6 +117,11 @@ export function ensureWorktreeHasInitialTerminal(
   defaultTabs?: WorktreeDefaultTabsLaunch,
   opts?: InitialTerminalOptions
 ): string | null {
+  const checkout = opts?.localCheckoutReopenCwd
+  // In an asynchronously seeded workspace the selected id can outlive its catalog entry.
+  if (checkout && !isCurrentLocalTerminalCheckout(useAppStore.getState(), worktreeId, checkout)) {
+    return null
+  }
   const { renderableTabCount } = store.reconcileWorktreeTabModel(worktreeId)
   // Editor/browser-only workspaces need no extra terminal merely because the legacy terminal slice is empty.
   const ownerState =
@@ -253,6 +267,9 @@ export function ensureWorktreeHasInitialTerminal(
   if (templatedTabId) {
     return templatedTabId
   }
+  if (checkout && !isCurrentLocalTerminalCheckout(useAppStore.getState(), worktreeId, checkout)) {
+    return null
+  }
   if (
     opts?.seedUserDefaultSurface === true &&
     !hasExplicitLaunchWork &&
@@ -288,9 +305,10 @@ export function ensureWorktreeHasInitialTerminal(
     pendingActivationSpawn: true,
     ...(launchAgent ? { launchAgent } : {}),
     ...(opts?.activateCreatedTabs === false ? { activate: false } : {}),
-    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {})
+    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {}),
+    ...(opts?.localCheckoutReopenCwd ? { localCheckoutReopenCwd: opts.localCheckoutReopenCwd } : {})
   })
-  if (opts?.initialCwd) {
+  if (opts?.initialCwd && !opts.localCheckoutReopenCwd) {
     store.queueTabInitialCwd(terminalTab.id, opts.initialCwd)
   }
   if (opts?.activateCreatedTabs !== false) {

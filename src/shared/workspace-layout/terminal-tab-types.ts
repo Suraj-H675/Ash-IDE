@@ -40,6 +40,14 @@ export type TerminalTabRecoveryLedger = {
   tabGeneration: number
 }
 
+/** A folder chosen explicitly for the first shell of a verified local checkout. In-window only. */
+export type TerminalCheckoutCwd = {
+  worktreeId: string
+  repoId: string
+  worktreePath: string
+  cwd: string
+}
+
 export type TerminalTab = {
   id: string
   ptyId: string | null
@@ -71,6 +79,8 @@ export type TerminalTab = {
   forceHostRuntime?: boolean
   /** An explorer cwd below root retains workspace tab/session ownership. */
   startupCwd?: string
+  /** Preserve only the Add Project choice when explicitly reopening, not any live shell cwd. */
+  localCheckoutReopenCwd?: TerminalCheckoutCwd
   /** Show the launched agent’s icon before its first hook; live status later wins. Plain terminals/manually started agents omit this. */
   launchAgent?: TuiAgent
   /** Session-only agent.launch pane reservation, cleared on attachment/return to an ordinary terminal.

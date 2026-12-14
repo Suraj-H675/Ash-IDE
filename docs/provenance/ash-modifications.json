@@ -5523,7 +5523,7 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/project-admission/completion/project-added-default-checkout.ts",
-      "sha256": "3eeedd659823b7d595534c12c4a064c41be4ec006d1c1fd99f589f0f9989d7b4",
+      "sha256": "33a8e4e63de8cd91dff628005568003ac83b6538efd3fc6aabe2128dbe3e1c34",
       "reason": "Open the exact visible local checkout explicitly selected in Add Project."
     },
     {
@@ -5593,7 +5593,7 @@
     },
     {
       "path": "src/renderer/src/store/slices/recently-closed-tabs.ts",
-      "sha256": "4299bd57bc6de2a20a319c503c9b6bf5cbd4c9abafda7d126c669302f519c677",
+      "sha256": "c102c5fd3ddb1e44b94f318ca4d8f7c781d1f56a9f02fbab3425bc49e88c0a03",
       "reason": "Fence Welcome terminal reopen to the exact explicit close and current local workspace."
     },
     {
@@ -5613,8 +5613,48 @@
     },
     {
       "path": "src/renderer/src/store/terminals/terminal-tab-close.ts",
-      "sha256": "453283c1fffeecb591c7cee4d106bba9ba06c47fbdaa06a437b4059433994fda",
+      "sha256": "bfbfd4b2dd6daeb302e5e3e512a1432364d18bc4bc6e4b45217ea8c5aefb18e0",
       "reason": "Pass only the captured explicit terminal close snapshot to the last-tab landing path."
+    },
+    {
+      "path": "src/renderer/src/lib/workspace-session.ts",
+      "sha256": "2091d7e0c2129b92022da0f7de6ff0ca7c08a47cff520eb651dd1a5881ee2711",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/lib/worktree-activation-store-contract.ts",
+      "sha256": "16b458e25f1ec584d8aed6f93fb8273c0be4ec850c185e54fe0eadb773218ad4",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/lib/worktree-activation-surface-selection.ts",
+      "sha256": "012e03cd77c42f23890da63a202dfa6e7e2555e46a5490cd2f8ae378c3f8b776",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/lib/worktree-activation.ts",
+      "sha256": "60cb20dd560a1a78fe7aa8cc2e39d453b8df8888d061b73fb3899432407432bb",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/lib/worktree-initial-terminal-seeding.ts",
+      "sha256": "74f00027baa3810eee509a7abd5993cd68953c53ed8b86c64961d3b7e17aa6f2",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/store/terminals/terminal-actions.ts",
+      "sha256": "e9c60ad7a708fdb5f0e5e0bb04dc0e0927f01a2a33bba36840a495174c424f6f",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/renderer/src/store/terminals/terminal-tab-creation.ts",
+      "sha256": "19e84d384b94e527b3fdd72a0ed364970fab84e416bc280d7b3906b413e8737c",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/shared/workspace-layout/terminal-tab-types.ts",
+      "sha256": "569e165302196a627a4091f69d1dfcab04b9d7ea0ee9a79311a66f138b0a7e54",
+      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
     }
   ]
 }

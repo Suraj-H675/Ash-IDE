@@ -224,6 +224,16 @@ export async function openProjectDefaultCheckout({
     activateAndRevealWorktree(defaultCheckout.id, {
       navigationIntent: 'user-open',
       ...(initialCwd ? { initialCwd } : {}),
+      ...(selectedCheckout && initialCwd
+        ? {
+            localCheckoutReopenCwd: {
+              worktreeId: selectedCheckout.id,
+              repoId: selectedCheckout.repoId,
+              worktreePath: selectedCheckout.path,
+              cwd: initialCwd
+            }
+          }
+        : {}),
       ...(executionHostId ? { executionHostId } : {})
     })
     return

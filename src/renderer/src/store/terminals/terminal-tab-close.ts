@@ -117,6 +117,9 @@ export function createTerminalTabCloseActions(
             closedWorktreeId
               ? {
                   ...(closedTab.startupCwd ? { startupCwd: closedTab.startupCwd } : {}),
+                  ...(closedTab.localCheckoutReopenCwd
+                    ? { localCheckoutReopenCwd: closedTab.localCheckoutReopenCwd }
+                    : {}),
                   ...(closedTab.shellOverride ? { shellOverride: closedTab.shellOverride } : {}),
                   ...(closedTab.customTitle ? { customTitle: closedTab.customTitle } : {}),
                   ...(closedTab.color ? { color: closedTab.color } : {}),

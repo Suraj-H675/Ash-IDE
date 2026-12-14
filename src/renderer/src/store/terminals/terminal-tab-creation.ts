@@ -33,6 +33,7 @@ import {
 } from './terminal-tab-create-through-layout-owner'
 import type { AppState } from '../types'
 import { normalizeTabStartupCommand } from './terminal-startup-queues'
+import { isCurrentLocalTerminalCheckout } from '@/lib/local-terminal-checkout-cwd'
 
 export function createTerminalTabCreationActions(
   set: TerminalStoreSet,
@@ -91,6 +92,14 @@ export function createTerminalTabCreationActions(
         const defaultTitle = `Terminal ${nextOrdinal}`
         const quickCommandLabel = options?.quickCommandLabel?.trim()
         const startupCwd = options?.startupCwd
+        const checkout = options?.localCheckoutReopenCwd
+        const localCheckoutReopenCwd =
+          checkout &&
+          !startupCwd &&
+          !options?.initialPtyId &&
+          isCurrentLocalTerminalCheckout(s, worktreeId, checkout)
+            ? checkout
+            : undefined
         const facts = options?.executionFacts
         const { folder, createdShellOverride } = resolveTerminalCreatedShell(
           s,
@@ -114,6 +123,7 @@ export function createTerminalTabCreationActions(
           createdAt: Date.now(),
           ...(createdShellOverride !== undefined ? { shellOverride: createdShellOverride } : {}),
           ...(startupCwd && startupCwd.length > 0 ? { startupCwd } : {}),
+          ...(localCheckoutReopenCwd ? { localCheckoutReopenCwd } : {}),
           ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {}),
           ...(options?.launchAgent ? { launchAgent: options.launchAgent } : {}),
           ...(options?.agentLaunchPane ? { agentLaunchPane: options.agentLaunchPane } : {}),
@@ -252,6 +262,12 @@ export function createTerminalTabCreationActions(
             ...orphanCleanupPatch.ptyIdsByTabId,
             [tab.id]: options?.initialPtyId ? [options.initialPtyId] : []
           },
+          pendingInitialCwdByTabId: localCheckoutReopenCwd
+            ? {
+                ...orphanCleanupPatch.pendingInitialCwdByTabId,
+                [tab.id]: localCheckoutReopenCwd.cwd
+              }
+            : orphanCleanupPatch.pendingInitialCwdByTabId,
           pendingStartupByTabId: options?.pendingStartup
             ? {
                 ...orphanCleanupPatch.pendingStartupByTabId,

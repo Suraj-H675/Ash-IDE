@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { TerminalCheckoutCwd } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../types'
 import { resolveOwner, runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { selectWorkspaceByHostTarget } from '../workspace-record-selectors'
@@ -28,6 +29,7 @@ export type {
 /** Reopen user-closed terminals as fresh shells at original cwd, never old PTYs, scrollback or agent sessions (Ghostty semantics). */
 export type ClosedTerminalTabSnapshot = {
   startupCwd?: string
+  localCheckoutReopenCwd?: TerminalCheckoutCwd
   shellOverride?: string
   customTitle?: string
   color?: string
@@ -86,8 +88,18 @@ function openClosedTerminalSnapshot(
   worktreeId: string,
   snapshot: ClosedTerminalTabSnapshot
 ): void {
-  const tab = get().createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
+  const state = get()
+  const checkout = snapshot.localCheckoutReopenCwd
+  const workspace = checkout ? visibleLocalWorkspace(state, worktreeId) : undefined
+  const keepCheckoutCwd =
+    checkout?.worktreeId === worktreeId &&
+    workspace?.path === checkout.worktreePath &&
+    workspace.repoId === checkout.repoId &&
+    (!state.activeWorkspaceExecutionHostId ||
+      state.activeWorkspaceExecutionHostId === LOCAL_EXECUTION_HOST_ID)
+  const tab = state.createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
     ...(snapshot.startupCwd ? { startupCwd: snapshot.startupCwd } : {}),
+    ...(keepCheckoutCwd ? { localCheckoutReopenCwd: checkout } : {}),
     activate: true
   })
   if (snapshot.customTitle) {

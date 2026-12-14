@@ -1,3 +1,4 @@
+import type { TerminalCheckoutCwd } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { Tab } from '../../../shared/tab-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -25,6 +26,7 @@ export type WorktreeActivationStore = Partial<WorktreeRuntimeOwnerState> & {
       recordInteraction?: boolean
       viewMode?: Tab['viewMode']
       activate?: boolean
+      localCheckoutReopenCwd?: TerminalCheckoutCwd
       pendingStartup?: {
         command: string
         env?: Record<string, string>
@@ -70,6 +72,7 @@ export type InitialTerminalOptions = {
    *  default agent chat instead of a bare shell. */
   seedUserDefaultSurface?: boolean
   initialCwd?: string
+  localCheckoutReopenCwd?: TerminalCheckoutCwd
   /** The host a create targeted: a same-path twin on another host cannot make the owner ambiguous. */
   executionHostId?: ExecutionHostId
 }

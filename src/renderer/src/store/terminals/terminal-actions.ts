@@ -93,6 +93,7 @@ export type TerminalActions = {
       quickCommandLabel?: string | null
       viewMode?: Tab['viewMode']
       startupCwd?: string
+      localCheckoutReopenCwd?: TerminalTab['localCheckoutReopenCwd']
       forceHostRuntime?: boolean
     }
   ) => TerminalTab

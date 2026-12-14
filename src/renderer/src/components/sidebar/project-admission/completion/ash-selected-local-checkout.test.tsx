@@ -152,6 +152,12 @@ describe('local Add Project checkout handoff', () => {
     expect(activateAndRevealWorktree).toHaveBeenCalledExactlyOnceWith('linked', {
       navigationIntent: 'user-open',
       initialCwd: selection.replaceAll('\\', '/'),
+      localCheckoutReopenCwd: {
+        worktreeId: 'linked',
+        repoId: repo.id,
+        worktreePath: linked,
+        cwd: selection.replaceAll('\\', '/')
+      },
       executionHostId: 'local'
     })
   })
@@ -212,6 +218,12 @@ describe('local Add Project checkout handoff', () => {
     expect(activateAndRevealWorktree).toHaveBeenCalledExactlyOnceWith('linked', {
       navigationIntent: 'user-open',
       initialCwd: selection.replaceAll('\\', '/'),
+      localCheckoutReopenCwd: {
+        worktreeId: 'linked',
+        repoId: repo.id,
+        worktreePath: linked,
+        cwd: selection.replaceAll('\\', '/')
+      },
       executionHostId: 'local'
     })
   })
@@ -293,6 +305,12 @@ describe('local Add Project checkout handoff', () => {
     expect(activateAndRevealWorktree).toHaveBeenCalledExactlyOnceWith('linked', {
       navigationIntent: 'user-open',
       initialCwd: selection.replaceAll('\\', '/'),
+      localCheckoutReopenCwd: {
+        worktreeId: 'linked',
+        repoId: repo.id,
+        worktreePath: linked,
+        cwd: selection.replaceAll('\\', '/')
+      },
       executionHostId: 'local'
     })
   })
@@ -430,6 +448,12 @@ describe('local Add Project checkout handoff', () => {
     expect(activateAndRevealWorktree).toHaveBeenCalledExactlyOnceWith('selected', {
       navigationIntent: 'user-open',
       initialCwd: selectedPath,
+      localCheckoutReopenCwd: {
+        worktreeId: 'selected',
+        repoId: repo.id,
+        worktreePath: selectedRoot,
+        cwd: selectedPath
+      },
       executionHostId: 'local'
     })
   })
