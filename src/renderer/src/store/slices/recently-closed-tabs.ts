@@ -1,6 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
+import { resolveOwner, runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
+import { selectWorkspaceByHostTarget } from '../workspace-record-selectors'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -31,6 +35,88 @@ export type ClosedTerminalTabSnapshot = {
 }
 
 export type RecentlyClosedTabKind = 'terminal' | 'browser' | 'editor'
+
+type WelcomeTerminalClose = {
+  worktreeId: string
+  path: string
+  repoId: string
+  snapshot: ClosedTerminalTabSnapshot
+}
+
+function visibleLocalWorkspace(state: AppState, worktreeId: string) {
+  if (isFloatingWorkspaceId(worktreeId)) {
+    return undefined
+  }
+  // The close history is keyed by bare id; an active host hint must not mask a twin.
+  const owner = resolveOwner(
+    state.activeWorktreeId === worktreeId
+      ? { ...state, activeWorkspaceExecutionHostId: null }
+      : state,
+    { workspaceId: worktreeId }
+  )
+  if (
+    owner.kind !== 'resolved' ||
+    owner.owner.endpoint.kind !== 'self' ||
+    owner.owner.at !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return undefined
+  }
+  const row = selectWorkspaceByHostTarget(
+    state,
+    hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID })
+  )
+  return row?.isArchived ? undefined : row
+}
+
+function isWorkspaceWelcome(state: AppState): boolean {
+  return (
+    state.activeWorktreeId === null &&
+    state.activeView === 'terminal' &&
+    state.activePendingCreationId === null
+  )
+}
+
+function matchesWelcomeWorkspace(state: AppState, receipt: WelcomeTerminalClose): boolean {
+  const row = visibleLocalWorkspace(state, receipt.worktreeId)
+  return row?.path === receipt.path && row.repoId === receipt.repoId
+}
+
+function openClosedTerminalSnapshot(
+  get: () => AppState,
+  worktreeId: string,
+  snapshot: ClosedTerminalTabSnapshot
+): void {
+  const tab = get().createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
+    ...(snapshot.startupCwd ? { startupCwd: snapshot.startupCwd } : {}),
+    activate: true
+  })
+  if (snapshot.customTitle) {
+    get().setTabCustomTitle(tab.id, snapshot.customTitle)
+  }
+  if (snapshot.color) {
+    get().setTabColor(tab.id, snapshot.color)
+  }
+  get().setActiveTabType('terminal', worktreeId)
+  restoreRecentlyClosedTabPosition(get, worktreeId, tab.id, snapshot.position)
+}
+
+export function captureWelcomeTerminalClose(
+  state: AppState,
+  worktreeId: string,
+  snapshot: ClosedTerminalTabSnapshot | undefined
+): WelcomeTerminalClose | null {
+  if (
+    !snapshot ||
+    state.activeWorktreeId !== worktreeId ||
+    (state.activeWorkspaceExecutionHostId &&
+      state.activeWorkspaceExecutionHostId !== LOCAL_EXECUTION_HOST_ID) ||
+    state.recentlyClosedTerminalTabsByWorktree[worktreeId]?.[0] !== snapshot
+  ) {
+    return null
+  }
+  const row = visibleLocalWorkspace(state, worktreeId)
+  return row ? { worktreeId, path: row.path, repoId: row.repoId, snapshot } : null
+}
 
 const MAX_RECENT_CLOSED_TERMINAL_TABS = 10
 // Cross-type history exceeds per-type cap 10; drained snapshot kinds are skipped on pop.
@@ -100,6 +186,9 @@ export type RecentlyClosedTabsSlice = {
   /** Newest-first close order across the terminal/browser/editor reopen stacks
    *  so Cmd+Shift+T pops true cross-type MRU (Chrome/Ghostty semantics). */
   recentlyClosedTabKindsByWorktree: Record<string, RecentlyClosedTabKind[]>
+  /** One explicit local terminal close that landed the workbench on Welcome. Not persisted. */
+  welcomeTerminalClose: WelcomeTerminalClose | null
+  reopenWelcomeTerminalTab: () => boolean
   reopenClosedTerminalTab: (worktreeId: string) => boolean
   reopenClosedTab: (worktreeId: string) => boolean
 }
@@ -112,6 +201,82 @@ export const createRecentlyClosedTabsSlice: StateCreator<
 > = (set, get) => ({
   recentlyClosedTerminalTabsByWorktree: {},
   recentlyClosedTabKindsByWorktree: {},
+  welcomeTerminalClose: null,
+
+  reopenWelcomeTerminalTab: () => {
+    const state = get()
+    const receipt = state.welcomeTerminalClose
+    if (!receipt || !isWorkspaceWelcome(state)) {
+      return false
+    }
+    const { worktreeId, snapshot } = receipt
+    const snapshots = state.recentlyClosedTerminalTabsByWorktree[worktreeId]
+    const kinds = state.recentlyClosedTabKindsByWorktree[worktreeId]
+    if (
+      snapshots?.[0] !== snapshot ||
+      kinds?.[0] !== 'terminal' ||
+      !matchesWelcomeWorkspace(state, receipt)
+    ) {
+      set({ welcomeTerminalClose: null })
+      return false
+    }
+
+    // Claim the exact receipt and both history entries in one publish. The ordinary multi-kind
+    // reopen has fallback semantics and can observe different entries across its publishes.
+    const remainingSnapshots = snapshots.slice(1)
+    const remainingKinds = kinds.slice(1)
+    set({
+      welcomeTerminalClose: null,
+      recentlyClosedTerminalTabsByWorktree: {
+        ...state.recentlyClosedTerminalTabsByWorktree,
+        [worktreeId]: remainingSnapshots
+      },
+      recentlyClosedTabKindsByWorktree: {
+        ...state.recentlyClosedTabKindsByWorktree,
+        [worktreeId]: remainingKinds
+      }
+    })
+    const live = get()
+    if (
+      !isWorkspaceWelcome(live) ||
+      live.welcomeTerminalClose !== null ||
+      live.recentlyClosedTerminalTabsByWorktree[worktreeId] !== remainingSnapshots ||
+      live.recentlyClosedTabKindsByWorktree[worktreeId] !== remainingKinds ||
+      !matchesWelcomeWorkspace(live, receipt)
+    ) {
+      // A synchronous subscriber can navigate during the claim. Restore the history only if
+      // these are still our arrays on the same workspace; never overwrite another close.
+      set((current) =>
+        current.recentlyClosedTerminalTabsByWorktree[worktreeId] === remainingSnapshots &&
+        current.recentlyClosedTabKindsByWorktree[worktreeId] === remainingKinds &&
+        matchesWelcomeWorkspace(current, receipt)
+          ? {
+              recentlyClosedTerminalTabsByWorktree: {
+                ...current.recentlyClosedTerminalTabsByWorktree,
+                [worktreeId]: snapshots
+              },
+              recentlyClosedTabKindsByWorktree: {
+                ...current.recentlyClosedTabKindsByWorktree,
+                [worktreeId]: kinds
+              }
+            }
+          : current
+      )
+      return false
+    }
+
+    openClosedTerminalSnapshot(get, worktreeId, snapshot)
+    // Select the already reopened tab. Opening an empty workspace first would seed another tab.
+    const after = get()
+    if (
+      isWorkspaceWelcome(after) &&
+      after.welcomeTerminalClose === null &&
+      matchesWelcomeWorkspace(after, receipt)
+    ) {
+      after.setActiveWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    }
+    return true
+  },
 
   reopenClosedTerminalTab: (worktreeId) => {
     // Skip local reopen for runtime-owned terminals: phantom shells race host snapshots; dispatcher falls through to browser/editor. Direct import avoids store cycle. Local/SSH are supported; remote terminal reopen remains deferred.
@@ -139,18 +304,7 @@ export const createRecentlyClosedTabsSlice: StateCreator<
       return false
     }
 
-    const tab = get().createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
-      ...(snapshot.startupCwd ? { startupCwd: snapshot.startupCwd } : {}),
-      activate: true
-    })
-    if (snapshot.customTitle) {
-      get().setTabCustomTitle(tab.id, snapshot.customTitle)
-    }
-    if (snapshot.color) {
-      get().setTabColor(tab.id, snapshot.color)
-    }
-    get().setActiveTabType('terminal', worktreeId)
-    restoreRecentlyClosedTabPosition(get, worktreeId, tab.id, snapshot.position)
+    openClosedTerminalSnapshot(get, worktreeId, snapshot)
     return true
   },
 

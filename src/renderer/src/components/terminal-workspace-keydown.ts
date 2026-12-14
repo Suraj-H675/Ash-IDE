@@ -47,9 +47,6 @@ export function handleTerminalWorkspaceKeyDown(
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
-  if (!activeWorktreeId) {
-    return
-  }
   const context = getKeybindingContext(event.target)
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
@@ -57,6 +54,27 @@ export function handleTerminalWorkspaceKeyDown(
       context,
       terminalShortcutPolicy
     })
+  const live = useAppStore.getState()
+  if (!activeWorktreeId || live.activeWorktreeId === null) {
+    if (
+      !event.repeat &&
+      !event.defaultPrevented &&
+      !floatingWorkspaceFocused &&
+      !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
+      !isAgentTerminalPreviewTarget(event.target) &&
+      context === 'app' &&
+      matchShortcut('tab.reopenClosed')
+    ) {
+      try {
+        if (live.reopenWelcomeTerminalTab()) {
+          event.preventDefault()
+        }
+      } catch (error) {
+        showClientCreationActionError(error)
+      }
+    }
+    return
+  }
   const notifyTerminalCapture = (actionId: KeybindingActionId): void => {
     if (context !== 'terminal' || terminalShortcutPolicy !== 'orca-first') {
       return

@@ -3,7 +3,8 @@ import { sweepRetiredTerminalTabState } from '../slices/retired-terminal-tab-sta
 import {
   getRecentlyClosedTabPosition,
   pushClosedTerminalTabSnapshot,
-  pushRecentlyClosedTabKind
+  pushRecentlyClosedTabKind,
+  type ClosedTerminalTabSnapshot
 } from '../slices/recently-closed-tabs'
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/terminal-parked-watcher-registry'
@@ -43,6 +44,7 @@ export function createTerminalTabCloseActions(
           ? opts.precomputedRetirementPlan
           : buildTerminalTabRetirementPlan(get(), tabId)
       let closingWorktreeId: string | null = null
+      let welcomeTerminalSnapshot: ClosedTerminalTabSnapshot | undefined
       // Why: a parked tab has no mounted TerminalPane cleanup, so revoke its observer/candidate state before provider exit races.
       retireParkedTerminalTab(tabId)
       if (retiresSession) {
@@ -121,6 +123,7 @@ export function createTerminalTabCloseActions(
                   ...(closedPosition ? { position: closedPosition } : {})
                 }
               : null
+          welcomeTerminalSnapshot = capturedSnapshot ?? undefined
           const nextExpanded = omitByTabId(s.expandedPaneByTabId)
           const nextCanExpand = omitByTabId(s.canExpandPaneByTabId)
           const nextLayouts = omitByTabId(s.terminalLayoutsByTabId)
@@ -272,7 +275,8 @@ export function createTerminalTabCloseActions(
             get().closeUnifiedTab(workspaceItem.id, {
               recordInteraction: opts?.recordInteraction,
               ...(opts?.preserveWorktreeSelection ? { preserveWorktreeSelection: true } : {}),
-              terminalRetirementHandled: true
+              terminalRetirementHandled: true,
+              ...(welcomeTerminalSnapshot ? { welcomeTerminalSnapshot } : {})
             })
           }
           if (closeReason === 'pty-exit') {

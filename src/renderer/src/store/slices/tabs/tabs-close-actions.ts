@@ -31,6 +31,10 @@ import type { AppState } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import {
+  captureWelcomeTerminalClose,
+  type ClosedTerminalTabSnapshot
+} from '../recently-closed-tabs'
 import { forgetDesktopCreatedServerTab } from '@/lib/desktop-created-server-tabs'
 
 export function createTabsCloseActions(
@@ -180,7 +184,9 @@ export function createTabsCloseActions(
                 : {}),
               ...structuredAttention,
               // Why: closing the last tab can leave the worktree selected but render-empty, so write the landing-state fallback directly.
-              ...(shouldDeactivateWorktree ? emptiedWorktreeLandingPatch(current, worktreeId) : {}),
+              ...(shouldDeactivateWorktree
+                ? emptiedWorktreeLandingPatch(current, worktreeId, opts?.welcomeTerminalSnapshot)
+                : {}),
               ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
                 ? buildActiveSurfacePatch(
                     {
@@ -269,9 +275,14 @@ function landsOnEmptiedWorktree(
   )
 }
 
-function emptiedWorktreeLandingPatch(current: LandingState, worktreeId: string) {
+function emptiedWorktreeLandingPatch(
+  current: AppState,
+  worktreeId: string,
+  terminalSnapshot?: ClosedTerminalTabSnapshot
+) {
   return {
     activeWorktreeId: null,
+    welcomeTerminalClose: captureWelcomeTerminalClose(current, worktreeId, terminalSnapshot),
     activeWorkspaceKey: null,
     activeWorkspaceExecutionHostId: null,
     activeTabId: null,

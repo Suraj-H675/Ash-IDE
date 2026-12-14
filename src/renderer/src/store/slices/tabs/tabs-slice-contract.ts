@@ -7,6 +7,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { ClosedTerminalTabSnapshot } from '../recently-closed-tabs'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace-session-hydration-keys'
 
 export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
@@ -106,6 +107,8 @@ export type TabsSlice = {
       preserveWorktreeSelection?: boolean
       recordInteraction?: boolean
       terminalRetirementHandled?: boolean
+      /** Exact snapshot of this explicit terminal close, if it emptied the selected workspace. */
+      welcomeTerminalSnapshot?: ClosedTerminalTabSnapshot
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

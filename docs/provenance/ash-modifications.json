@@ -5575,6 +5575,41 @@
       "path": "src/shared/repo-types.ts",
       "sha256": "b1230dccf801fe9a33e52d8072ddffba547859f4f8e0bf463555e9a2c8965565",
       "reason": "Separate the transient verified checkout selection from its persistent Git project."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-workspace-keydown.ts",
+      "sha256": "2e37c347517c703eba678a8e3cfcd1b8b2d87f64b76499a4d5ec67e680d6272a",
+      "reason": "Allow the existing Reopen Closed Tab command to consume a bounded local-terminal close from Welcome."
+    },
+    {
+      "path": "src/renderer/src/components/use-terminal-keyboard-shortcuts.ts",
+      "sha256": "d26379b75911368b4fef5014aa9e41d73b87bdecd026a76a0f6f391cf926aa7c",
+      "reason": "Keep the established workbench shortcut entry point alive while the last close shows Welcome."
+    },
+    {
+      "path": "src/renderer/src/store/slices/recently-closed-tabs.ts",
+      "sha256": "4299bd57bc6de2a20a319c503c9b6bf5cbd4c9abafda7d126c669302f519c677",
+      "reason": "Fence Welcome terminal reopen to the exact explicit close and current local workspace."
+    },
+    {
+      "path": "src/renderer/src/store/slices/tabs/tabs-close-actions.ts",
+      "sha256": "2ca04cab251f5f56c72971e5046d9bd9d11cfc4b164f7a70db17086bf4f3f7de",
+      "reason": "Carry an exact terminal close snapshot into the empty-workspace landing state."
+    },
+    {
+      "path": "src/renderer/src/store/slices/tabs/tabs-slice-contract.ts",
+      "sha256": "e5b0dcb8f73e591a39e3142611c21eb2eb16aa616535a60bd4ec79bdcaa7c91d",
+      "reason": "Type the one-shot terminal close snapshot passed to empty-workspace landing."
+    },
+    {
+      "path": "src/renderer/src/store/slices/worktrees/session/set-active-worktree.ts",
+      "sha256": "0505e900fd9e8369d76789b04fb04e36c34d20b2e53e4ea6b4021787c21fffbd",
+      "reason": "Clear any pending Welcome reopen when the user changes workspace selection."
+    },
+    {
+      "path": "src/renderer/src/store/terminals/terminal-tab-close.ts",
+      "sha256": "453283c1fffeecb591c7cee4d106bba9ba06c47fbdaa06a437b4059433994fda",
+      "reason": "Pass only the captured explicit terminal close snapshot to the last-tab landing path."
     }
   ]
 }
