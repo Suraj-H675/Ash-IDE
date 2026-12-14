@@ -7,15 +7,19 @@ const {
   inspectRuntimeTerminalProcessMock,
   isWebRuntimeSessionActiveMock,
   requestPinnedTabCloseConfirmMock,
-  resolveHostSessionTabIdForWebSessionTabMock
+  resolveHostSessionTabIdForWebSessionTabMock,
+  warnCloseChanged
 } = vi.hoisted(() => ({
   closeWebRuntimeSessionTabMock: vi.fn(),
   getStateMock: vi.fn(),
   inspectRuntimeTerminalProcessMock: vi.fn(),
   isWebRuntimeSessionActiveMock: vi.fn(() => false),
   requestPinnedTabCloseConfirmMock: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTabMock: vi.fn<() => string | null>(() => null)
+  resolveHostSessionTabIdForWebSessionTabMock: vi.fn<() => string | null>(() => null),
+  warnCloseChanged: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { warning: warnCloseChanged } }))
 
 vi.mock('@/store', () => ({
   useAppStore: { getState: getStateMock }
@@ -52,8 +56,14 @@ import { closeTerminalTab } from './terminal-tab-actions'
 import { terminalOwnerRows } from './terminal-tab-owner-rows.test-fixture'
 
 const LEAF = '33333333-3333-4333-8333-333333333333'
+const NEW_LEAF = '44444444-4444-4444-8444-444444444444'
 
 const closeTab = vi.fn()
+let clock = 1_000
+
+function advancePastGuard(): void {
+  clock += 400
+}
 
 function busyTabState(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -90,6 +100,17 @@ function busyTabState(overrides: Record<string, unknown> = {}): Record<string, u
   }
 }
 
+function bindNewPane(): void {
+  getStateMock.mockReturnValue(
+    busyTabState({
+      // A split can publish its PTY in the layout before the liveness map catches up.
+      terminalLayoutsByTabId: {
+        'tab-busy': { ptyIdsByLeafId: { [LEAF]: 'pty-busy', [NEW_LEAF]: 'pty-new' } }
+      }
+    })
+  )
+}
+
 function visibleRequest() {
   return useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
 }
@@ -104,6 +125,9 @@ async function settleProbe(): Promise<void> {
 describe('closeTerminalTab running-process confirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // The singleton queue keeps the last reveal deadline across fixtures.
+    clock += 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
     getStateMock.mockReturnValue(busyTabState())
     isWebRuntimeSessionActiveMock.mockReturnValue(false)
     resolveHostSessionTabIdForWebSessionTabMock.mockReturnValue(null)
@@ -116,8 +140,20 @@ describe('closeTerminalTab running-process confirmation', () => {
   afterEach(() => {
     const store = useRunningTerminalCloseConfirmStore.getState()
     while (visibleRequest()) {
+      advancePastGuard()
       store.dismissRunningTerminalClose()
     }
+    vi.mocked(Date.now).mockRestore()
+  })
+
+  it('closes a terminal tab with no bound PTY without a probe or preference decision', () => {
+    getStateMock.mockReturnValue(busyTabState({ ptyIdsByTabId: {}, terminalLayoutsByTabId: {} }))
+
+    closeTerminalTab('tab-busy', { reason: 'user' })
+
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith('tab-busy', { reason: 'user' })
+    expect(inspectRuntimeTerminalProcessMock).not.toHaveBeenCalled()
+    expect(visibleRequest()).toBeNull()
   })
 
   it('closes a busy tab only after the confirmation is accepted', async () => {
@@ -134,6 +170,96 @@ describe('closeTerminalTab running-process confirmation', () => {
     useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
 
     expect(closeTab).toHaveBeenCalledWith('tab-busy', { reason: 'user' })
+  })
+
+  it('does not use a held idle result to close a split which bound a new PTY', async () => {
+    const firstProbe = Promise.withResolvers<{
+      foregroundProcess: string
+      hasChildProcesses: boolean
+    }>()
+    inspectRuntimeTerminalProcessMock.mockReturnValueOnce(firstProbe.promise)
+    const onCancel = vi.fn()
+
+    closeTerminalTab('tab-busy', { reason: 'user', onCancel })
+    expect(inspectRuntimeTerminalProcessMock).toHaveBeenCalledExactlyOnceWith('pty-busy', {
+      scanChildProcesses: true
+    })
+    bindNewPane()
+    firstProbe.resolve({ foregroundProcess: 'zsh', hasChildProcesses: false })
+    await settleProbe()
+
+    expect(closeTab).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(warnCloseChanged).toHaveBeenCalledExactlyOnceWith(
+      'A terminal pane changed while closing. Try closing the tab again.',
+      { id: 'terminal-close-panes-changed:tab-busy' }
+    )
+    expect(visibleRequest()).toBeNull()
+
+    // A deliberate retry probes the new split, and can then consent to stopping its command.
+    inspectRuntimeTerminalProcessMock.mockImplementation(async (ptyId: string) => ({
+      foregroundProcess: ptyId === 'pty-new' ? 'sleep' : 'zsh',
+      hasChildProcesses: ptyId === 'pty-new'
+    }))
+    closeTerminalTab('tab-busy', { reason: 'user' })
+    await settleProbe()
+    expect(inspectRuntimeTerminalProcessMock).toHaveBeenCalledWith('pty-new', {
+      scanChildProcesses: true
+    })
+    expect(closeTab).not.toHaveBeenCalled()
+    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-busy' })
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith('tab-busy', { reason: 'user' })
+  })
+
+  it('does not extend a visible process confirmation to a newly attached split', async () => {
+    const onCancel = vi.fn()
+    closeTerminalTab('tab-busy', { reason: 'user', onCancel })
+    await settleProbe()
+    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-busy' })
+
+    bindNewPane()
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+
+    expect(closeTab).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(visibleRequest()).toBeNull()
+  })
+
+  it('does not merge a later close of changed panes into the earlier visible confirmation', async () => {
+    const firstCancel = vi.fn()
+    const secondClosed = vi.fn()
+    closeTerminalTab('tab-busy', { reason: 'user', onCancel: firstCancel })
+    await settleProbe()
+    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-busy' })
+    bindNewPane()
+    closeTerminalTab('tab-busy', { reason: 'user', onClosed: secondClosed })
+    await settleProbe()
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+
+    expect(closeTab).not.toHaveBeenCalled()
+    expect(firstCancel).toHaveBeenCalledOnce()
+    expect(secondClosed).not.toHaveBeenCalled()
+    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-busy' })
+    advancePastGuard()
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith('tab-busy', { reason: 'user' })
+    expect(secondClosed).toHaveBeenCalledOnce()
+  })
+
+  it('still shares one confirmation between duplicate requests for unchanged panes', async () => {
+    const firstClosed = vi.fn()
+    const secondClosed = vi.fn()
+    closeTerminalTab('tab-busy', { reason: 'user', onClosed: firstClosed })
+    closeTerminalTab('tab-busy', { reason: 'user', onClosed: secondClosed })
+    await settleProbe()
+
+    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-busy' })
+    useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
+    expect(firstClosed).toHaveBeenCalledOnce()
+    expect(secondClosed).toHaveBeenCalledOnce()
+    expect(visibleRequest()).toBeNull()
+    expect(warnCloseChanged).not.toHaveBeenCalled()
   })
 
   it('keeps the tab and runs onCancel when the confirmation is dismissed', async () => {

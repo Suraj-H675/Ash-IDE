@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useRunningTerminalCloseConfirmStore } from '@/store/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/slices/terminal-tab-retirement'
@@ -5,6 +7,7 @@ import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
 import type { AppState } from '@/store/types'
 import { resolveBusyPtyCloseCopyKind } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
+import { resolveTerminalCloseTarget } from './terminal-close-target'
 
 export type RunningTerminalCloseGuardOptions = {
   force?: boolean
@@ -64,11 +67,46 @@ export function guardRunningTerminalClose(params: {
   const { terminalTabId, tabLabel, consentedPtyId, onClose, onCancel } = params
   const state = useAppStore.getState()
   const settings = state.settings
-  const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  const readPtyIds = (current: AppState): string[] =>
+    collectTabPtyIds(current, terminalTabId).filter((id) => id !== consentedPtyId)
+  const ptyIds = readPtyIds(state)
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
     onClose()
     return
+  }
+
+  const inspectedPtyIds = new Set(ptyIds)
+  const subjectKey = JSON.stringify([terminalTabId, consentedPtyId ?? null, [...ptyIds].sort()])
+  const hasNewPty = (): boolean =>
+    readPtyIds(useAppStore.getState()).some((id) => !inspectedPtyIds.has(id))
+  const isOptOutScopeCurrent = (): boolean => {
+    const current = useAppStore.getState()
+    const currentPtyIds = readPtyIds(current)
+    // A durable preference needs the tab and its probed PTYs, not merely an absence of new ones.
+    return (
+      currentPtyIds.length === inspectedPtyIds.size &&
+      currentPtyIds.every((id) => inspectedPtyIds.has(id)) &&
+      resolveTerminalCloseTarget(current, terminalTabId, undefined)?.terminalTabId === terminalTabId
+    )
+  }
+  const cancelChangedClose = (): void => {
+    toast.warning(
+      translate(
+        'auto.components.terminal.pane.CloseTerminalDialog.panes_changed',
+        'A terminal pane changed while closing. Try closing the tab again.'
+      ),
+      { id: `terminal-close-panes-changed:${terminalTabId}` }
+    )
+    onCancel?.()
+  }
+  const closeIfCovered = (): void => {
+    // Both a probe and its later confirmation cover only the PTYs present when probing began.
+    if (hasNewPty()) {
+      cancelChangedClose()
+      return
+    }
+    onClose()
   }
 
   // Probe, timeout, and errors race; only the first decision may own the close.
@@ -78,10 +116,15 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
-    onClose()
+    closeIfCovered()
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
     if (decided) {
+      return
+    }
+    if (hasNewPty()) {
+      decided = true
+      cancelChangedClose()
       return
     }
     const copyKind = resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds)
@@ -89,7 +132,8 @@ export function guardRunningTerminalClose(params: {
       terminalTabId,
       tabLabel,
       copyKind,
-      onConfirm: onClose,
+      scope: { key: subjectKey, isCurrent: isOptOutScopeCurrent, onStale: cancelChangedClose },
+      onConfirm: closeIfCovered,
       ...(onCancel ? { onCancel } : {})
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.

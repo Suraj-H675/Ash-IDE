@@ -7,6 +7,12 @@ export type RunningTerminalCloseConfirmRequest = {
   terminalTabId: string
   tabLabel: string
   copyKind: CloseTerminalDialogCopyKind
+  /** The PTY scope that the visible decision actually represents. */
+  scope?: {
+    key: string
+    isCurrent: () => boolean
+    onStale: () => void
+  }
   onConfirm: () => void
   onCancel?: () => void
 }
@@ -15,18 +21,43 @@ export type RunningTerminalCloseConfirmState = {
   runningTerminalCloseConfirm: RunningTerminalCloseConfirmRequest | null
   requestRunningTerminalCloseConfirm: (request: RunningTerminalCloseConfirmRequest) => void
   confirmRunningTerminalClose: () => void
-  /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
-  confirmAllRunningTerminalCloses: () => void
+  /** Only a current, actionable visible subject can opt out and accept queued requests. */
+  confirmAllRunningTerminalCloses: (
+    expected: RunningTerminalCloseConfirmRequest,
+    persistOptOut: () => void
+  ) => void
   dismissRunningTerminalClose: () => void
 }
 
-/** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
+function sameSubject(
+  pending: RunningTerminalCloseConfirmRequest | null,
+  request: RunningTerminalCloseConfirmRequest
+): pending is RunningTerminalCloseConfirmRequest {
+  return (
+    pending?.terminalTabId === request.terminalTabId && pending.scope?.key === request.scope?.key
+  )
+}
+
+/** Merge duplicate requests for the same scope so both initiating surfaces receive callbacks. */
 function mergeRequests(
   pending: RunningTerminalCloseConfirmRequest,
   duplicate: RunningTerminalCloseConfirmRequest
 ): RunningTerminalCloseConfirmRequest {
+  const pendingScope = pending.scope
+  const duplicateScope = duplicate.scope
   return {
     ...pending,
+    ...(pendingScope && duplicateScope
+      ? {
+          scope: {
+            ...pendingScope,
+            onStale: () => {
+              pendingScope.onStale()
+              duplicateScope.onStale()
+            }
+          }
+        }
+      : {}),
     onConfirm: () => {
       pending.onConfirm()
       duplicate.onConfirm()
@@ -67,13 +98,11 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm
       // Async process probes allow duplicate clicks before opening; share one prompt while resolving both closes.
-      if (visible?.terminalTabId === request.terminalTabId) {
+      if (sameSubject(visible, request)) {
         set({ runningTerminalCloseConfirm: mergeRequests(visible, request) })
         return
       }
-      const queuedIndex = queuedRequests.findIndex(
-        (queued) => queued.terminalTabId === request.terminalTabId
-      )
+      const queuedIndex = queuedRequests.findIndex((queued) => sameSubject(queued, request))
       if (queuedIndex !== -1) {
         queuedRequests[queuedIndex] = mergeRequests(queuedRequests[queuedIndex]!, request)
         return
@@ -96,15 +125,23 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
       request.onConfirm()
     },
 
-    confirmAllRunningTerminalCloses: () => {
-      if (Date.now() < nextRequestActionAllowedAt) {
+    confirmAllRunningTerminalCloses: (expected, persistOptOut) => {
+      const request = get().runningTerminalCloseConfirm
+      if (!sameSubject(request, expected) || Date.now() < nextRequestActionAllowedAt) {
         return
       }
-      const pending = [get().runningTerminalCloseConfirm, ...queuedRequests.splice(0)]
+      // The opt-out is broader than the visible close; don't apply it from stale consent.
+      if (request.scope && !request.scope.isCurrent()) {
+        guardNextAction(advanceRequest())
+        request.scope.onStale()
+        return
+      }
+      persistOptOut()
+      const pending = [request, ...queuedRequests.splice(0)]
       set({ runningTerminalCloseConfirm: null })
       // No guard to arm: the queue is empty, so there is no next prompt to mis-click.
-      for (const request of pending) {
-        request?.onConfirm()
+      for (const approved of pending) {
+        approved.onConfirm()
       }
     },
 

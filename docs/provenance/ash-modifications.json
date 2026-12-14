@@ -2678,7 +2678,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "6fde216f423acc069f18bc9a824eefe5a8f755c7efe7c4edc2fc58b264346733",
+      "sha256": "aa4b4be6b638172fe054e1e504a90d109353ea193d44d5da643ccb9e0b368801",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5490,6 +5490,31 @@
       "path": "src/shared/rpc-contract/git-params.ts",
       "sha256": "47d06c586fcea8e9f8767c5f2412cd8cdb0ecf93626f8d2337edc8748e93695d",
       "reason": "Validate the opt-in fresh working-tree flag on the existing Git diff RPC."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/RunningTerminalCloseDialog.test.tsx",
+      "sha256": "b5d511758c68eaa16b4d8586325b58c59427f4f3fabaf9a2db7b16597daa39bf",
+      "reason": "Verify that queued PTY scope changes reset close confirmation choices within the same tab."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/RunningTerminalCloseDialog.tsx",
+      "sha256": "1e75273088255b17cd13991dd256b5ae546a29759865f1d93e5a76e7ec57ec0c",
+      "reason": "Key close confirmation state to the probed attachment scope, not only the tab."
+    },
+    {
+      "path": "src/renderer/src/components/terminal/running-terminal-close-guard.ts",
+      "sha256": "38f919efff8da617cf9641fb6e14694360da34334b74c78158c3c89aeef00e0f",
+      "reason": "Fence interactive close and confirmation against newly bound PTYs in the target tab."
+    },
+    {
+      "path": "src/renderer/src/components/terminal/terminal-tab-close-running-confirm.test.ts",
+      "sha256": "a6db874abda982ccd28eace882be1a15b39350f77cbbf474d2215a730b8ce467",
+      "reason": "Exercise stale idle and busy process decisions against newly attached split panes."
+    },
+    {
+      "path": "src/renderer/src/store/running-terminal-close-confirm.ts",
+      "sha256": "f1a5cca067096fd0ca762ff7a3cb3696872504a33f489d739e404309f864bc8c",
+      "reason": "Only merge duplicate running-process close requests that have the same attachment scope."
     }
   ]
 }
