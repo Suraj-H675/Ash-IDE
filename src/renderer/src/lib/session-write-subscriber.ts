@@ -131,13 +131,16 @@ export function createSessionWriteSubscriber({
       if (disposed) {
         return
       }
+      // A change queued during IPC has already woken the writer, even if this write failed.
+      // Check before restoring failed fields so a quiet failure cannot start a retry loop.
+      const hasNewerChanges = pendingChangedFields.size > 0
       if (failed) {
         for (const field of changed) {
           pendingChangedFields.add(field)
         }
-        // A rejection waits for the next store wake, not a retry loop.
         onPersistError?.(error)
-      } else if (pendingChangedFields.size > 0) {
+      }
+      if (hasNewerChanges) {
         armFlushTimer()
       }
     }

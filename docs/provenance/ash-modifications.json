@@ -2752,6 +2752,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/lib/session-write-subscriber.ts",
+      "sha256": "c74f5e4adaf7e20aae68f2c8e5b1d65df3f5a684099ddcc9686995c1650f3106",
+      "reason": "Retain a queued draft or Undo wake when a previous renderer session patch rejects, without retrying quiet failures."
+    },
+    {
       "path": "src/renderer/src/lib/settings-navigation-types.ts",
       "sha256": "3bb7776dbd4be2534825e6fe32794d0caa5f23170e5af81b553cc87e19c99e39",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
