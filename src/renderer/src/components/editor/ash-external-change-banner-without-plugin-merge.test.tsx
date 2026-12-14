@@ -1,5 +1,14 @@
 // @vitest-environment happy-dom
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { act, type ComponentProps } from 'react'
@@ -11,7 +20,13 @@ import { buildHydratedEditorSessionState } from '@/store/slices/editor/actions/h
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { EditorEditFileSurface } from './EditorEditFileSurface'
-import { readLocalFileContent } from '../../../../main/ipc/filesystem/filesystem-file-content-inspection'
+import {
+  MAX_TEXT_FILE_SIZE,
+  readLocalFileContent
+} from '../../../../main/ipc/filesystem/filesystem-file-content-inspection'
+import { useAppStore } from '@/store'
+import { useEditorPanelContentState } from './useEditorPanelContentState'
+import { openTestFileInWorkspace } from './ash-external-change-real-file.test-fixture'
 
 vi.mock('./editor-lazy-views', () => ({
   MonacoEditor: () => <div>Built-in text editor</div>,
@@ -72,7 +87,32 @@ const props = {
   reloadContent: () => {}
 } as unknown as ComponentProps<typeof EditorEditFileSurface>
 
-async function renderSurface(overrides: Partial<typeof props>): Promise<{
+function RestoredPanel(input: typeof props) {
+  const openFiles = useAppStore((state) => state.openFiles)
+  const drafts = useAppStore((state) => state.editorDrafts)
+  const activeFile = openFiles.find((entry) => entry.id === input.activeFile.id) ?? null
+  const { fileContents, reloadContent } = useEditorPanelContentState({
+    activeFile,
+    openFiles,
+    isChangesMode: false,
+    gitStatusEntries: undefined,
+    editorViewMode: {}
+  })
+  return activeFile ? (
+    <EditorEditFileSurface
+      {...input}
+      activeFile={activeFile}
+      fileContent={fileContents[activeFile.id]}
+      editBuffer={drafts[activeFile.id]}
+      reloadContent={reloadContent}
+    />
+  ) : null
+}
+
+async function renderSurface(
+  overrides: Partial<typeof props>,
+  useRestoredPanel = false
+): Promise<{
   host: HTMLDivElement
   unmount: () => Promise<void>
 }> {
@@ -80,7 +120,8 @@ async function renderSurface(overrides: Partial<typeof props>): Promise<{
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  await act(async () => root.render(<EditorEditFileSurface {...props} {...overrides} />))
+  const Surface = useRestoredPanel ? RestoredPanel : EditorEditFileSurface
+  await act(async () => root.render(<Surface {...props} {...overrides} />))
   return {
     host,
     unmount: async () => {
@@ -259,6 +300,96 @@ describe('Ash external file changes always use the built-in recovery warning', (
           await view.unmount()
         }
       } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each(['read limit', 'unrelated denial', 'retired read receipt'] as const)(
+    'keeps the restored local draft recoverable only for the admitted oversized-file read (%s)',
+    async (result) => {
+      const dir = mkdtempSync(join(tmpdir(), 'ash-oversize-draft-fixture-'))
+      try {
+        const path = join(dir, 'notes.txt')
+        const initial = 'disk text before restart'
+        const draft = 'the exact unsaved draft\n'
+        writeFileSync(path, initial)
+        openTestFileInWorkspace({ id: path, dir, path, baseline: initial })
+        const dirty = {
+          ...useAppStore.getState().openFiles[0]!,
+          isDirty: true
+        }
+        const restore = saveFixtureDraft(dir, dirty, draft)
+        useAppStore.setState(restore())
+        const restored = useAppStore.getState().openFiles[0]!
+        // The regular file is logically large but sparse; the native read rejects at fstat.
+        const oversized = MAX_TEXT_FILE_SIZE + 4096
+        truncateSync(path, oversized)
+        const read = vi.fn(async ({ filePath }: { filePath: string }) => {
+          expect(filePath).toBe(path)
+          try {
+            return await readLocalFileContent(filePath)
+          } catch (error) {
+            const message = String(error)
+            throw new Error(
+              result !== 'unrelated denial'
+                ? `Error invoking remote method 'fs:readFile': ${message}`
+                : `EACCES: permission denied, previous failure: ${message}`
+            )
+          }
+        })
+        const write = vi.fn()
+        vi.stubGlobal('api', { fs: { readFile: read, writeFile: write } })
+        const view = await renderSurface({ activeFile: restored }, true)
+        try {
+          await vi.waitFor(() => expect(view.host.textContent).toContain('File too large:'))
+          const copy = view.host.querySelector('textarea')
+          if (result !== 'unrelated denial') {
+            expect(copy?.value).toBe(draft)
+            expect(copy?.readOnly).toBe(true)
+            expect(copy?.disabled).toBe(false)
+            expect(copy?.closest('label')?.textContent).toContain('Unsaved draft (select to copy)')
+            expect(view.host.querySelector('button')?.textContent).toContain('Retry')
+          } else {
+            expect(copy).toBeNull()
+          }
+          expect(useAppStore.getState().editorDrafts[restored.id]).toBe(draft)
+          expect(read).toHaveBeenCalledTimes(1)
+          expect(write).not.toHaveBeenCalled()
+          expect(statSync(path).size).toBe(oversized)
+          if (result === 'retired read receipt') {
+            const replacementDraft = 'draft from the replacement tab'
+            await act(async () => {
+              useAppStore.getState().closeFile(restored.id, { captureRecentlyClosed: false })
+              const replacementId = useAppStore.getState().openFile({
+                filePath: path,
+                relativePath: 'notes.txt',
+                worktreeId: restored.worktreeId,
+                mode: 'edit',
+                language: 'plaintext'
+              })
+              expect(replacementId).toBe(restored.id)
+              useAppStore.getState().setEditorDraft(replacementId, replacementDraft)
+              useAppStore.getState().markFileDirty(replacementId, true)
+            })
+            expect(useAppStore.getState().editorDrafts[restored.id]).toBe(replacementDraft)
+            expect(read).toHaveBeenCalledTimes(1)
+            expect(view.host.querySelector('textarea')).toBeNull()
+
+            await act(async () => view.host.querySelector('button')?.click())
+            await vi.waitFor(() =>
+              expect(view.host.querySelector('textarea')?.value).toBe(replacementDraft)
+            )
+            expect(read).toHaveBeenCalledTimes(2)
+            expect(view.host.querySelector('textarea')?.readOnly).toBe(true)
+            expect(write).not.toHaveBeenCalled()
+            expect(statSync(path).size).toBe(oversized)
+          }
+        } finally {
+          await view.unmount()
+        }
+      } finally {
+        useAppStore.setState(useAppStore.getInitialState(), true)
         rmSync(dir, { recursive: true, force: true })
       }
     }

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
 import type { OpenFile } from '@/store/slices/editor'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { getConnectionIdForFile, isWorktreeConnectionResolved } from '@/lib/connection-context'
 import { useAppStore } from '@/store'
 import { getRuntimeFileReadScope } from '@/runtime/runtime-file-routing'
@@ -39,6 +40,11 @@ import {
   isSameEditorFileOperationIdentity
 } from '@/lib/editor-file-operation-owner'
 
+// Electron serializes the typed native size-cap exception as a message. Accept
+// only its whole local read error, never an error that merely quotes it.
+const LOCAL_READ_SIZE_LIMIT =
+  /^(?:(?:Error invoking remote method|Error occurred in handler for) 'fs:readFile': (?:Error: )?)?File too large: \d+\.\dMB exceeds \d+MB limit$/
+
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
   fileReadGenerationCounterRef,
@@ -60,6 +66,7 @@ export function useEditorPanelFileContentLoader({
       outstandingFileReadsRef.current[id] = generation
       let readConnectionId: string | undefined
       let acquisition: ReturnType<typeof acquireEditorFileOperation> | null = null
+      let canCopyDraftAfterLocalReadSizeLimit: (() => boolean) | undefined
       let requestedFile: OpenFile | undefined
       let requiredLive = false
       const matchesRequest = (file: OpenFile): boolean =>
@@ -229,6 +236,21 @@ export function useEditorPanelFileContentLoader({
           pageOversizedBinary: true,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
+        if (
+          acquisition?.context.expectedExecutionHostId === LOCAL_EXECUTION_HOST_ID &&
+          readTarget.kind === 'local' &&
+          readConnectionId === undefined
+        ) {
+          const state = useAppStore.getState()
+          const bufferId = editorBufferIdOfView(state, id)
+          const views = state.editorBufferViews[bufferId]
+          if (views) {
+            // A cached error can survive a same-ID reopen. Keep the read receipt
+            // scoped to the buffer lifetime as well as the current owner and read.
+            canCopyDraftAfterLocalReadSizeLimit = () =>
+              requestCurrent() && useAppStore.getState().editorBufferViews[bufferId] === views
+          }
+        }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}`
         const result = await readEditorPanelFileContent(key, options, () =>
@@ -276,7 +298,13 @@ export function useEditorPanelFileContentLoader({
           fileId: id,
           filePath,
           tabs: openFilesRef.current,
-          failure,
+          failure:
+            canCopyDraftAfterLocalReadSizeLimit &&
+            failure.loadErrorCode === undefined &&
+            failure.loadError &&
+            LOCAL_READ_SIZE_LIMIT.test(failure.loadError)
+              ? { ...failure, canCopyDraftAfterLocalReadSizeLimit }
+              : failure,
           setFileContents: (update) =>
             setFileContents((prev) =>
               requestCurrent() ? (typeof update === 'function' ? update(prev) : update) : prev

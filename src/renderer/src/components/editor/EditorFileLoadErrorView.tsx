@@ -1,6 +1,7 @@
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import { displayIpcErrorMessage } from '@/lib/ipc-error'
 import { isFileTooLargeCodeMessage } from '../../../../shared/file-write-disk-precondition'
 import { WORKTREE_HOST_UNRESOLVED_CODE } from './editor-panel-content-types'
@@ -31,6 +32,7 @@ export function EditorFileLoadErrorView({
   message,
   code,
   recoverableDraft,
+  canCopyRecoverableDraft,
   worktreeId,
   onRetry,
   onHostStarted
@@ -38,12 +40,16 @@ export function EditorFileLoadErrorView({
   message: string
   code?: string
   recoverableDraft?: string
+  canCopyRecoverableDraft?: () => boolean
   /** The file's workspace; a stopped WSL host there gets Start instead of this error. */
   worktreeId?: string
   onRetry: () => void
   /** Reloads after Start without asking to wake again: the click already booted the host. */
   onHostStarted?: () => void
 }): React.JSX.Element {
+  const canShowDraft = useAppStore(
+    () => recoverableDraft !== undefined && (canCopyRecoverableDraft?.() ?? true)
+  )
   const stoppedWslHost = useStoppedWslHost(worktreeId)
   if (stoppedWslHost) {
     return (
@@ -60,7 +66,7 @@ export function EditorFileLoadErrorView({
   return (
     <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm text-muted-foreground">
       <div
-        className={`flex max-w-xl items-start gap-3 rounded-md border border-border bg-background p-4${recoverableDraft === undefined ? '' : ' w-full'}`}
+        className={`flex max-w-xl items-start gap-3 rounded-md border border-border bg-background p-4${canShowDraft ? ' w-full' : ''}`}
       >
         <AlertCircle className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
         <div className="min-w-0 flex-1">
@@ -68,7 +74,7 @@ export function EditorFileLoadErrorView({
             {translate('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
           <div className="mt-1 break-words">{localizeFileLoadError(message, code)}</div>
-          {recoverableDraft !== undefined && (
+          {canShowDraft && (
             <label className="mt-3 block text-foreground">
               {translate('editor.fileLoad.missingDraft', 'Unsaved draft (select to copy)')}
               <textarea

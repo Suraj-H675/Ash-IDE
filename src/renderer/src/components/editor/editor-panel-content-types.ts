@@ -35,6 +35,8 @@ export type FileContent = {
   loadError?: string
   /** Machine code from a runtime RPC failure; `loadError` alone may be prose (#21041). */
   loadErrorCode?: string
+  /** Receipt for a local size-cap read; copying requires its owner, read and buffer to still be current. */
+  canCopyDraftAfterLocalReadSizeLimit?: () => boolean
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
   /** How the loader reached the file, so a binary custom editor can page its bytes from the same host. */

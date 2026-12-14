@@ -170,14 +170,19 @@ export function EditorEditFileSurface({
   const recoveringBinaryDraft =
     !fileContent.loadError && fileContent.isBinary && retainedDraft !== undefined
   if (fileContent.loadError || recoveringBinaryDraft) {
+    const hasExistingRecovery =
+      recoveringBinaryDraft || isMissingDraftSource(fileContent, activeFile.filePath)
     return (
       <EditorFileLoadErrorView
         message={fileContent.loadError ?? binaryFileMessage()}
         code={fileContent.loadErrorCode}
         recoverableDraft={
-          recoveringBinaryDraft || isMissingDraftSource(fileContent, activeFile.filePath)
+          hasExistingRecovery || fileContent.canCopyDraftAfterLocalReadSizeLimit
             ? retainedDraft
             : undefined
+        }
+        canCopyRecoverableDraft={
+          hasExistingRecovery ? undefined : fileContent.canCopyDraftAfterLocalReadSizeLimit
         }
         worktreeId={activeFile.worktreeId}
         onRetry={() => reloadContent(activeFile, USER_RETRY)}

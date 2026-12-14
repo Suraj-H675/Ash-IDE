@@ -1848,7 +1848,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorFileLoadErrorView.tsx",
-      "sha256": "cbdba2a120acf2dc0006d43c0547efc6c6f36578169f748a353b9d1eb04b877e",
+      "sha256": "9e48068ef5defde7dbcadbff1c8df1d07250e68b2b52fdc98ca54c018b2b42d5",
       "reason": "Ash ED-04/ED-08: show recoverable unsaved text as a selectable read-only draft without saving or recreating a missing or binary disk file."
     },
     {
@@ -1858,12 +1858,12 @@
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelFileContentLoader.ts",
-      "sha256": "53037e4247a450889c5b699f604752769d4df21fa6469b6461adc0f81cd57630",
+      "sha256": "39e7a85d7417d8d5d659bb56300ca6b62809266237c41adeb5df68910b560041",
       "reason": "Deliver the actual Reload read for acceptance before replacing the editor cache or discarding an unsaved draft."
     },
     {
       "path": "src/renderer/src/components/editor/editor-panel-content-types.ts",
-      "sha256": "a60bb305cc198c7bf710d69db0f9a52187472cdf63770b9cddf5cbadcad6a093",
+      "sha256": "4d59bfa3b43bf89e760bd1ed6cc4e366bdf573e5f8c653de5e0bcb3894b7979a",
       "reason": "Represent conflict Diff read acceptance alongside the existing text Reload acceptance."
     },
     {
@@ -1878,7 +1878,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorEditFileSurface.tsx",
-      "sha256": "ac6763e9d0207cf4aa1bb37628e4e14a5442f308bbbe374f7409e95c073b584f",
+      "sha256": "0c0fc2c0bd1e6e875b5fdaf60624dd87b64c7dc5af5f63d436832953fdccde87",
       "reason": "Ash ED-04/ED-08: keep a restored unsaved text draft copyable if its current disk file reads as binary; ordinary text, error and binary viewers keep their existing behavior."
     },
     {
