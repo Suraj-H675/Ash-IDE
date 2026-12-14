@@ -5655,6 +5655,11 @@
       "path": "src/shared/workspace-layout/terminal-tab-types.ts",
       "sha256": "569e165302196a627a4091f69d1dfcab04b9d7ea0ee9a79311a66f138b0a7e54",
       "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
+    },
+    {
+      "path": "src/shared/workspace-layout/workspace-layout-disk-fields.ts",
+      "sha256": "2c6aea3b48a6673294b4ea8145fe41f33701cf91f8e501a8efdf3e169c0b396c",
+      "reason": "Declare the in-window local checkout reopen cwd unwritten in the exhaustive terminal disk-field map."
     }
   ]
 }
