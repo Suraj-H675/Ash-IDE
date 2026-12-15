@@ -2587,6 +2587,21 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/components/terminal-pane/layout-serialization.ts",
+      "sha256": "7ce6e257bb7cd58d9a68dd4a08302402224237066ded5378fe7dff397007a681",
+      "reason": "Track the exact queued private normal-buffer parked history without changing alternate or transport replay."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-layout-restore.ts",
+      "sha256": "ff9166370986bd836152850a4815be02a0c2886c0eafafaa2ee03ee82dcb99c6",
+      "reason": "Identify private scrollback only during the exact parked reveal."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/use-terminal-pane-layout-persistence.ts",
+      "sha256": "ed982c3fc08f0cf25359bb034e02e49a9c2def9a0e6c67240deaccaac3992759",
+      "reason": "Order explicit terminal Clear after already queued normal parked history without clearing later output or viewport intent."
+    },
+    {
       "path": "src/renderer/src/components/worktree-jump/use-worktree-jump-palette-project-targets.ts",
       "sha256": "185bcfe1bc14ebf99510f9f334a27c743c1b22a2a20daa8090be374586b4292e",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."

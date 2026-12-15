@@ -10,7 +10,8 @@ import {
   RESET_GRAPHIC_RENDITION
 } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { replayIntoTerminal, type ReplayingPanesRef } from './replay-guard'
+import { replayIntoTerminal, replayIntoTerminalAsync, type ReplayingPanesRef } from './replay-guard'
+import { trackNormalParkReplay } from './clear-queued-pane-replay'
 import type { RestoredViewportBlankingPanesRef } from './terminal-restored-viewport'
 import { isXtermInstanceDisposed } from '@/lib/pane-manager/xterm-instance-disposed'
 import { readSplitRatio, SPLIT_RATIO_TOLERANCE } from '@/lib/pane-manager/pane-split-ratio'
@@ -105,7 +106,9 @@ export function restoreScrollbackBuffers(
   replayingPanesRef: ReplayingPanesRef,
   restoredViewportBlankingPanesRef?: RestoredViewportBlankingPanesRef,
   /** Leaves whose TUI is still live on its host, so the reveal keeps its last frame. */
-  liveAltScreenLeafIds?: ReadonlySet<string>
+  liveAltScreenLeafIds?: ReadonlySet<string>,
+  /** Exact leaves restored from this client's saved copy after a park. */
+  privateParkRevealLeafIds?: ReadonlySet<string>
 ): void {
   if (!savedBuffers) {
     return
@@ -151,12 +154,14 @@ export function restoreScrollbackBuffers(
       }
       if (buf.length > 0) {
         // Replay guards stop captured queries from auto-replying into the fresh shell (replay-guard.ts).
-        replayIntoTerminal(
-          pane,
-          replayingPanesRef,
-          `${RESET_GRAPHIC_RENDITION}${buf}${RESET_GRAPHIC_RENDITION}\r\n`,
-          renderOptions
-        )
+        const data = `${RESET_GRAPHIC_RENDITION}${buf}${RESET_GRAPHIC_RENDITION}\r\n`
+        if (lastOn <= lastOff && privateParkRevealLeafIds?.has(oldLeafId)) {
+          trackNormalParkReplay(pane.terminal, () =>
+            replayIntoTerminalAsync(pane, replayingPanesRef, data, renderOptions)
+          )
+        } else {
+          replayIntoTerminal(pane, replayingPanesRef, data, renderOptions)
+        }
         // The grounded newline avoids both the prompt marker and background-color erase from the captured pen.
         // Clear mode bits the buffer replayed: the fresh shell has no TUI to consume them. See POST_REPLAY_MODE_RESET.
         replayIntoTerminal(pane, replayingPanesRef, POST_REPLAY_MODE_RESET, renderOptions)

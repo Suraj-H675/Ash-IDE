@@ -5,7 +5,6 @@ import { serializeTerminalLayout } from './layout-serialization'
 import { mergeCapturedLeafState } from './merge-captured-leaf-state'
 import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-leaf-ids'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { clearTerminalScrollbackAndFollowOutput } from '@/lib/pane-manager/terminal-scrollback-clear'
 import { clearWebRuntimeTerminalBuffer } from '@/runtime/web-runtime-terminal-buffer-actions'
 import {
   isSyntheticSinglePaneTitle,
@@ -20,6 +19,7 @@ import {
   retainLayoutScrollback
 } from './terminal-pane-layout-snapshot-merge'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-layout-leaf-retirement'
+import { clearMountedPaneScrollback } from './clear-queued-pane-replay'
 
 export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartupController) {
   const {
@@ -150,7 +150,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   const clearPaneScrollback = useCallback(
     (pane: ManagedPane): void => {
       clearedScrollbackLeafIdsRef.current.add(pane.leafId)
-      clearTerminalScrollbackAndFollowOutput(pane.terminal)
+      clearMountedPaneScrollback(pane, managerRef)
       const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null
       const clearedRemoteHostBuffer = clearWebRuntimeTerminalBuffer(ptyId)
       if (!clearedRemoteHostBuffer && ptyId) {
@@ -158,7 +158,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
       }
       persistLayoutSnapshot()
     },
-    [paneTransportsRef, persistLayoutSnapshot, clearedScrollbackLeafIdsRef]
+    [paneTransportsRef, persistLayoutSnapshot, clearedScrollbackLeafIdsRef, managerRef]
   )
 
   const removePaneTitleLocally = useCallback(

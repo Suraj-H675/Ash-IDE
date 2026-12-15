@@ -47,7 +47,8 @@ export function restoreTerminalPaneLayout(args: {
     restoredPaneByLeafId,
     deps.replayingPanesRef,
     refs.restoredViewportBlankingPanesRef,
-    liveAltScreenLeafIds
+    liveAltScreenLeafIds,
+    liveAltScreenLeafIds && localOnlyBuffers ? new Set(Object.keys(localOnlyBuffers)) : undefined
   )
   const hasScrollbackRefs = Boolean(initialLayoutRef.current.scrollbackRefsByLeafId)
   if (
