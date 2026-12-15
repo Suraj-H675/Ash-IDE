@@ -23,6 +23,13 @@ const OLD = 'old scrollback from the prior parked session'
 const FRESH = 'actual output after Clear'
 const ALT_ON = '\x1b[?1049h'
 const ALT_FRAME = 'top row of the live alternate screen'
+type AsyncOscParser = {
+  registerOscHandler(
+    identifier: number,
+    callback: (data: string) => boolean | Promise<boolean>
+  ): { dispose(): void }
+}
+
 const disposers: (() => void)[] = []
 const layout: TerminalLayoutSnapshot = {
   root: { type: 'leaf', leafId: LEAF },
@@ -218,7 +225,9 @@ describe('Clear during ordinary parked terminal replay', () => {
       release = () => resolve(true)
     })
     disposers.push(release)
-    resumed.terminal.parser.registerOscHandler(777, () => {
+    // The pinned xterm parser awaits async OSC handlers; its public typings say boolean only.
+    const parser: AsyncOscParser = resumed.terminal.parser
+    parser.registerOscHandler(777, () => {
       entered()
       return paused
     })
