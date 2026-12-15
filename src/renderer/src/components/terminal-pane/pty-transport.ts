@@ -7,6 +7,7 @@ import { createPtyOutputProcessor } from './pty-output-processor'
 import { createPtyPreconnectInputBuffer } from './pty-preconnect-input-buffer'
 import type { IpcPtyTransportOptions, PtyTransport } from './pty-transport-types'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTransport {
   const {
@@ -24,6 +25,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   let destroyed = false
   let onAbandonedConnect: ((ptyId: string) => boolean) | undefined
   let ptyId: string | null = null
+  let localDetachSource: { ptyId: string; incarnationId: string } | undefined
   let lifecycleGeneration = 0
   let pendingConnectGeneration: number | null = null
   let lastExitGeneration: number | null = null
@@ -46,6 +48,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   })
   const advancePtyLifecycle = (): number => {
     lifecycleGeneration += 1
+    localDetachSource = undefined
     lastExitGeneration = null
     inputWriteQueue.clear()
     return lifecycleGeneration
@@ -76,8 +79,11 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     },
     onPtyExit
   })
-  const bind = (id: string): void => {
+  const bind = (id: string, incarnation?: string): void => {
     ptyId = id
+    localDetachSource = isPtyIncarnationId(incarnation)
+      ? { ptyId: id, incarnationId: incarnation }
+      : undefined
     connected = true
   }
   const setCallbacks = (callbacks: typeof storedCallbacks): void => {
@@ -281,6 +287,10 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
     isConnected: () => connected,
     getPtyId: () => ptyId,
+    getLocalDetachSource:
+      !connectionId && opts.worktreeId && opts.tabId && opts.leafId
+        ? () => (pendingConnectGeneration === lifecycleGeneration ? null : localDetachSource)
+        : undefined,
     getInputBindingGeneration: () =>
       connected && pendingConnectGeneration !== lifecycleGeneration ? lifecycleGeneration : null,
     getConnectionId: () => connectionId ?? null,

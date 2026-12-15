@@ -26,10 +26,7 @@ import {
   type PtyBindingSpan
 } from './pty-binding-span'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-pane-placement'
-import type {
-  TerminalLeafMoveRequest,
-  TerminalLeafMoveResult
-} from '../../../shared/workspace-layout/terminal-leaf-move'
+import type { TerminalLeafMoveRequest } from '../../../shared/workspace-layout/terminal-leaf-move'
 import {
   admitPane,
   moveLeaf,
@@ -235,9 +232,9 @@ export class PtyBindingPersistenceOperations {
   }
 
   /** Commit detached-tab moves before the renderer mounts the destination. */
-  moveTerminalLeafToNewTab(request: TerminalLeafMoveRequest): Promise<TerminalLeafMoveResult> {
+  moveTerminalLeafToNewTab(request: TerminalLeafMoveRequest, incarnation?: string) {
     return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
-      moveLeaf(request, this.topology())
+      moveLeaf(request, this.topology(), incarnation)
     )
   }
 

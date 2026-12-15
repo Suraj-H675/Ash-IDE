@@ -1,5 +1,6 @@
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { SshRemotePtyLease } from '../../../shared/ssh-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../shared/workspace-layout/terminal-pane-layout-tree'
 import {
@@ -161,7 +162,8 @@ function moveLeafInPartition(
 /** Move every partition holder and pane-keyed record atomically; preserve leaf/PTY identity (STA-9259). */
 export function planTerminalLeafMove(
   partitions: readonly TerminalSessionPartition[],
-  request: TerminalLeafMoveRequest
+  request: TerminalLeafMoveRequest,
+  expectedSourceIncarnationId?: string
 ): PlannedTerminalLeafMove {
   const { worktreeId, sourceTabId, leafId } = request
   const refuse = (
@@ -181,6 +183,19 @@ export function planTerminalLeafMove(
       ? [{ hostId, session, sourceTab, sourceLayout }]
       : []
   })
+  if (expectedSourceIncarnationId !== undefined) {
+    // The stamped window IPC source is local. Check it inside the durable move, not before queuing it.
+    const local = holders.find(({ hostId }) => hostId === LOCAL_EXECUTION_HOST_ID)
+    if (
+      !local ||
+      !request.ptyId ||
+      local.sourceLayout.ptyIdsByLeafId?.[leafId] !== request.ptyId ||
+      local.session.terminalPtyIncarnationsByPaneKey?.[makePaneKey(sourceTabId, leafId)] !==
+        expectedSourceIncarnationId
+    ) {
+      return refuse('pty_mismatch')
+    }
+  }
   if (holders.length === 0) {
     return { result: { status: 'not_held' }, sessions: [] }
   }

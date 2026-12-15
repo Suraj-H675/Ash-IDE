@@ -196,8 +196,13 @@ export const ptySessionControlApi = {
   ): Promise<{ id: string; authoritative: boolean | null }[]> =>
     ipcRenderer.invoke('pty:getAuthoritativeBufferSnapshotCapabilities', { ids }),
   hasPty: (id: string): Promise<boolean | null> => ipcRenderer.invoke('pty:hasPty', { id }),
-  moveLeafToNewTab: (request: TerminalLeafMoveRequest): Promise<TerminalLeafMoveResult> =>
-    ipcRenderer.invoke('pty:moveLeafToNewTab', request),
+  moveLeafToNewTab: (
+    request: TerminalLeafMoveRequest,
+    expectedSourceIncarnationId?: string
+  ): Promise<TerminalLeafMoveResult> =>
+    expectedSourceIncarnationId === undefined
+      ? ipcRenderer.invoke('pty:moveLeafToNewTab', request)
+      : ipcRenderer.invoke('pty:moveLeafToNewTab', request, expectedSourceIncarnationId),
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }

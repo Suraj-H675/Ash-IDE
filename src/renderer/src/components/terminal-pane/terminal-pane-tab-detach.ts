@@ -97,6 +97,7 @@ function reportMoveFailed(): void {
 type DetachTerminalPaneToTabArgs = {
   /** The PTY the source pane's transport is attached to now; it outranks the saved layout. */
   livePtyId?: string | null
+  expectedSourceIncarnationId?: string
   getStore: () => TerminalPaneTabDetachStore
   manager: TerminalPaneTabDetachManager | null
   persistLayoutSnapshot: () => void
@@ -194,7 +195,9 @@ async function moveLeafToNewTab(
           { groupId: args.targetGroupId, index: args.targetIndex },
           args.sourcePaneCwd?.cwd
         )
-      : window.api.pty.moveLeafToNewTab(request)
+      : args.expectedSourceIncarnationId === undefined
+        ? window.api.pty.moveLeafToNewTab(request)
+        : window.api.pty.moveLeafToNewTab(request, args.expectedSourceIncarnationId)
   ).catch((error: unknown) => {
     console.warn('[terminal-pane-detach] main did not answer the move', error)
     return null

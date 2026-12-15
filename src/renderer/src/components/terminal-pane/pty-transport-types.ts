@@ -251,6 +251,8 @@ export type PtyTransport = {
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
+  /** Local durable detach expectation. Null means a new connect is unresolved; undefined means no stamped proof. */
+  getLocalDetachSource?: () => { ptyId: string; incarnationId: string } | null | undefined
   /** Input binding lifetime for transports that can reuse a PTY ID; null while unsettled. */
   getInputBindingGeneration?: () => number | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */

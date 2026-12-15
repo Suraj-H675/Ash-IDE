@@ -71,11 +71,12 @@ export function closeLeafOrTab(
 
 export function moveLeaf(
   request: TerminalLeafMoveRequest,
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  expectedSourceIncarnationId?: string
 ): () => DurableProfileStateMutation<TerminalLeafMoveResult> {
   return traced(
     'move_leaf',
-    () => commitLeafMove(request, context),
+    () => commitLeafMove(request, context, expectedSourceIncarnationId),
     (result) => (result.status === 'refused' ? result.reason : undefined)
   )
 }
@@ -246,12 +247,14 @@ export function topologyCommitContext({
 
 function commitLeafMove(
   request: TerminalLeafMoveRequest,
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  expectedSourceIncarnationId?: string
 ): DurableProfileStateMutation<TerminalLeafMoveResult> {
   const { state } = context
   const planned = planTerminalLeafMove(
     context.hostIds().map((hostId) => ({ hostId, session: context.getSession(hostId) })),
-    request
+    request,
+    expectedSourceIncarnationId
   )
   if (planned.sessions.length === 0) {
     return { value: planned.result, persist: false }

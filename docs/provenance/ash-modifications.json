@@ -4863,12 +4863,12 @@
     },
     {
       "path": "src/preload/api/pty-api.ts",
-      "sha256": "4e97c32af93c1b4ffea1586fcaa9bc9f15241258ca888686a3ff3ad422d7addf",
+      "sha256": "24a2d00d46d1337d1c93a52ee8c3e93deaf282cd03881d0ac4810e0622d75468",
       "reason": "Ash RT-07: Expose optional desktop-only saved view restoration."
     },
     {
       "path": "src/preload/api/pty-bridge-session-control.ts",
-      "sha256": "3a3bdde518c9d80ecba361edbdc082398704048f261aa818b8a394253dd62f05",
+      "sha256": "ad7649ab154623cb0aad20891e8347abd8c015b5b2eca3d98a38473df78cec85",
       "reason": "Ash RT-07: Bind a separate, narrowly typed desktop IPC channel for saved views."
     },
     {
@@ -5168,7 +5168,7 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/ipc-pty-connect.ts",
-      "sha256": "2fa77a8bced7a3da67b5d7c91b0c403bab4f333d813197f328f2953a7f012b1e",
+      "sha256": "03a03db7fa3ac525b50213389dc6aab2afd4f29d76d0f86c99240e1a2e51ffe6",
       "reason": "Ash RT-07: Treat buffered exits and IPC refusals as unavailable, not fresh startup authority."
     },
     {
@@ -5188,7 +5188,7 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-transport-types.ts",
-      "sha256": "3bb5b8ce7cc422c5989857af43f384ebc33b3fb0a284da846aa98560009fb165",
+      "sha256": "afd2635b2ca721220d2dca37a84a99d2a642336c540982144bf713c45b90e263",
       "reason": "Ash RT-07: Pass the saved view identity through the terminal connection. Expose optional input binding generation to prevent late clipboard delivery to a recycled PTY ID."
     },
     {
@@ -5398,7 +5398,7 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/pty-transport.ts",
-      "sha256": "fd2837832a810fc29798212f991e423708661763c7e59a0e006e5cfa30a58884",
+      "sha256": "003d42e8ab5307d4c96dfddd0bf059bcfad975b1f1cc2ba51c9428d35be1777d",
       "reason": "Ash: expose the existing IPC transport input generation and report unsettled reattachments as not live."
     },
     {
@@ -5675,6 +5675,41 @@
       "path": "src/shared/workspace-layout/workspace-layout-disk-fields.ts",
       "sha256": "2c6aea3b48a6673294b4ea8145fe41f33701cf91f8e501a8efdf3e169c0b396c",
       "reason": "Declare the in-window local checkout reopen cwd unwritten in the exhaustive terminal disk-field map."
+    },
+    {
+      "path": "src/main/ipc/pty/ipc/leaf-move.ts",
+      "sha256": "433927bb3cd2f0ffbd830e6a9fff3aa7de4a74790d65959488ca34f9cb9875da",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/main/persistence/loading-store/pty-binding-persistence.ts",
+      "sha256": "0b436fddb70083e090389cb12100bd90f0f47f6f7a368801065e3b48e7af5c3a",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/main/persistence/terminal-topology/terminal-leaf-move.ts",
+      "sha256": "c76a5c9a97de211ab4e92698e8126207296642470de4f5b8be7555f11d133a13",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/main/persistence/terminal-topology/terminal-topology-commit.ts",
+      "sha256": "e1495afbab099504ca85073368b31d294ebb04cf91e89b4b5aa5c854194602f4",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-transport-detach-attach-handoff.test.ts",
+      "sha256": "1e18d3329a80b4eed4e7444d674deb420ee11a7307cbf2d12b50f24e31753b85",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/terminal-pane-tab-detach.ts",
+      "sha256": "f1678fa3c7b0479161118e653033b46cfd4d3a7e9e289be6c80e8122eb2de4ac",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/use-terminal-pane-tab-detach-actions.ts",
+      "sha256": "541d0fe331a2a5abc1870f917e637916915cee24a8d0110f2ac6d82926187fda",
+      "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
     }
   ]
 }

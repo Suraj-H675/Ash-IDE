@@ -36,6 +36,36 @@ describe('createIpcPtyTransport', () => {
     restorePtySpecWindow(originalWindow)
   })
 
+  it('retains a raw local spawn stamp only for the current settled detach source', async () => {
+    const { createIpcPtyTransport } = await import('./pty-transport')
+    const spawn = vi.mocked(window.api.pty.spawn)
+    const older = Promise.withResolvers<{ id: string; incarnationId: string; isReattach: true }>()
+    spawn
+      .mockResolvedValueOnce({ id: 'pty-1', incarnationId: 'A' })
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce({ id: 'pty-1', incarnationId: 'C' })
+    const transport = createIpcPtyTransport({
+      worktreeId: 'test-repo::/fixture',
+      tabId: 'tab',
+      leafId: '11111111-1111-4111-8111-111111111111'
+    })
+
+    // The ordinary connect result remains a string; the raw reply's stamp is private local state.
+    await expect(transport.connect({ url: '', callbacks: {} })).resolves.toBe('pty-1')
+    expect(transport.getLocalDetachSource?.()).toEqual({ ptyId: 'pty-1', incarnationId: 'A' })
+    const stale = transport.connect({ url: '', callbacks: {} })
+    expect(transport.getLocalDetachSource?.()).toBeNull()
+    await transport.connect({ url: '', callbacks: {} })
+    older.resolve({ id: 'pty-1', incarnationId: 'B', isReattach: true })
+    await stale
+    expect(transport.getLocalDetachSource?.()).toEqual({ ptyId: 'pty-1', incarnationId: 'C' })
+
+    transport.attach({ existingPtyId: 'pty-1', callbacks: {} })
+    expect(transport.getLocalDetachSource?.()).toBeUndefined()
+    transport.detach?.()
+    expect(transport.getLocalDetachSource?.()).toBeUndefined()
+  })
+
   it('does not create a second kill authority when a mounted pane detaches', async () => {
     const { createIpcPtyTransport } = await import('./pty-transport')
     const kill = window.api.pty.kill as unknown as ReturnType<typeof vi.fn>

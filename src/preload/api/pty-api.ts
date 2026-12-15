@@ -199,7 +199,10 @@ export type PtyApi = {
     ids: string[]
   ) => Promise<{ id: string; authoritative: boolean | null }[]>
   hasPty: (id: string) => Promise<boolean | null>
-  moveLeafToNewTab: (request: TerminalLeafMoveRequest) => Promise<TerminalLeafMoveResult>
+  moveLeafToNewTab: (
+    request: TerminalLeafMoveRequest,
+    expectedSourceIncarnationId?: string
+  ) => Promise<TerminalLeafMoveResult>
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
