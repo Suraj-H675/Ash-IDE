@@ -22,7 +22,7 @@ Ash is a local desktop workspace for running coding agents in real project folde
 
 Ash's authenticated runtime RPC and CLI omit mobile, remote SSH management, cloud, scheduled automation, general app plugin and skill marketplace, speech, Jira, Linear, and telemetry methods. Main runtime startup disables WebSocket exposure. It does not start the mobile relay, scheduled automation service, general plugin service, or telemetry IPC service.
 
-The Electron main process now registers only empty, read-only environment-catalog queries required by retained local views. Remote pairing, SSH-host and WSL-host IPC registration is disabled. Legacy remote preload surfaces and their renderer consumers, telemetry consent UI and dormant upstream modules remain in the source tree and require vertical removal before release.
+The Electron main process now registers only empty, read-only environment-catalog queries required by retained local views. Remote pairing, SSH-host and WSL-host IPC registration is disabled. Legacy remote preload surfaces, their renderer consumers, and dormant upstream modules remain in the source tree and require vertical removal before release. Settings → Privacy & Diagnostics offers local, user-triggered diagnostics, not a product telemetry opt-in.
 
 Updater code is also retained, but Ash does not start an updater service in this slice. Release-feed configuration points at the Ash GitHub repository. The inherited changelog and nudge helpers still use `onorca.dev`, so do not enable updater content until those endpoints are removed or replaced.
 
