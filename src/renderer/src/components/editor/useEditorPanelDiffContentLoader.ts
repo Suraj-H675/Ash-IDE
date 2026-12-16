@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { requireRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
 import { acquireEditorFileOperation } from '@/lib/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor'
+import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { getConnectionIdForFile } from '@/lib/connection-context'
 import { useAppStore } from '@/store'
 import {
@@ -17,7 +18,7 @@ import { stampCleanTabDiskBaseline } from './external-changes/editor-clean-tab-d
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../shared/wsl-distro-not-running-refusal'
 
-const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
+const inFlightDiffReads = new Map<string, InFlightContentRead<GitDiffResult>>()
 
 export type EditorPanelDiffContentLoader = (
   file: OpenFile | null,
@@ -120,7 +121,7 @@ export function useEditorPanelDiffContentLoader({
         }
         let pending = inFlightDiffReads.get(key)
         if (!pending) {
-          const promise: Promise<DiffContent> =
+          const promise: Promise<GitDiffResult> =
             effectiveDiffSource === 'commit'
               ? commitCompare
                 ? getRuntimeGitCommitDiff(
@@ -214,23 +215,21 @@ export function useEditorPanelDiffContentLoader({
         }
         setDiffContents((prev) => {
           // A poll's reload refused for a stopped WSL distro keeps the diff already shown.
-          if (prev[file.id] && isWslDistroNotRunningRefusal(err)) {
+          if (!requestCurrent() || (prev[file.id] && isWslDistroNotRunningRefusal(err))) {
             return prev
           }
           return {
             ...prev,
             [file.id]: {
-              kind: 'text',
-              originalContent: '',
-              modifiedContent: translate(
+              // A failed read is never an editable working-tree snapshot.
+              kind: 'error',
+              message: translate(
                 'auto.components.editor.EditorPanel.diffLoadError',
                 'Error loading diff: {{error}}',
                 {
                   error: String(err)
                 }
-              ),
-              originalIsBinary: false,
-              modifiedIsBinary: false
+              )
             }
           }
         })

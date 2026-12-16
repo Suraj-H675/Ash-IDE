@@ -1,7 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { getConnectionIdForFile } from '@/lib/connection-context'
 import type { MarkdownViewMode, OpenFile, PendingEditorReveal } from '@/store/slices/editor'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from './ConflictComponents'
@@ -17,7 +16,11 @@ import {
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
 import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
-import type { EditorPanelReloadContent, FileContent } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  EditorPanelReloadContent,
+  FileContent
+} from './editor-panel-content-types'
 import { ExternalFileChangeBanner } from './external-changes/ExternalFileChangeBanner'
 import type { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
@@ -113,7 +116,7 @@ export function EditorEditFileSurface({
   pdfViewStateKey: string
   pdfPreferenceKey: string
   fileContent: FileContent | undefined
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   activeConflictEntry: GitStatusEntry | null
   monacoLanguage: string
@@ -240,20 +243,29 @@ export function EditorEditFileSurface({
     ) : null
 
   if (isChangesMode) {
-    const changesView = (
-      <ChangesModeView
-        activeFile={activeFile}
-        dc={diffContent}
-        modifiedContent={currentContent}
-        activeConflictEntry={activeConflictEntry}
-        resolvedLanguage={monacoLanguage}
-        sideBySide={sideBySide}
-        viewStateScopeId={viewStateScopeId}
-        diffViewStateKey={diffViewStateKey}
-        onContentChange={handleContentChange}
-        onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
-      />
-    )
+    const changesView =
+      diffContent?.kind === 'error' ? (
+        <EditorFileLoadErrorView
+          message={diffContent.message}
+          recoverableDraft={editBuffer}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, { ...USER_RETRY, retryDiffLoad: true })}
+          onHostStarted={() => reloadContent(activeFile, { retryDiffLoad: true })}
+        />
+      ) : (
+        <ChangesModeView
+          activeFile={activeFile}
+          dc={diffContent}
+          modifiedContent={currentContent}
+          activeConflictEntry={activeConflictEntry}
+          resolvedLanguage={monacoLanguage}
+          sideBySide={sideBySide}
+          viewStateScopeId={viewStateScopeId}
+          diffViewStateKey={diffViewStateKey}
+          onContentChange={handleContentChange}
+          onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
+        />
+      )
     if (!externalChangeBanner) {
       return changesView
     }

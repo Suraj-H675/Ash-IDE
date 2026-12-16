@@ -22,13 +22,16 @@ import {
   installFixtureFileBridge,
   openTestFileInWorkspace
 } from './ash-external-change-real-file.test-fixture'
+import { notifyEditorExternalFileChange } from './autosave/editor-autosave'
 import { attachEditorAutosaveController } from './autosave/editor-autosave-controller'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
 import { useEditorPanelSave } from './save/commands/useEditorPanelSave'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 import { EditorDiffFileSurface } from './EditorDiffFileSurface'
+import { EditorEditFileSurface } from './EditorEditFileSurface'
 
 const controlledDiffWrites = vi.hoisted(() => vi.fn<(text: string) => void>())
+let widgetSave: Promise<boolean | void> | undefined
 
 vi.mock('./diff/monaco-view/DiffViewer', async () => {
   const { useEffect, useRef, useState } = await import('react')
@@ -38,11 +41,13 @@ vi.mock('./diff/monaco-view/DiffViewer', async () => {
     editable,
     modifiedContent,
     modifiedModelKey,
+    onSave,
     onContentChange
   }: {
     editable: boolean
     modifiedContent: string
     modifiedModelKey: string
+    onSave?: (text: string) => boolean | void | Promise<boolean>
     onContentChange?: (text: string) => void
   }) {
     const model = useRef({ key: modifiedModelKey, text: modifiedContent })
@@ -67,6 +72,12 @@ vi.mock('./diff/monaco-view/DiffViewer', async () => {
         aria-label="Modified diff editor"
         readOnly={!editable}
         value={visible}
+        onKeyDown={(event) => {
+          // The shipped Diff widget's save shortcut forwards the modified model's current value.
+          if (editable && event.ctrlKey && event.key === 's' && onSave) {
+            widgetSave = Promise.resolve(onSave(event.currentTarget.value))
+          }
+        }}
         onChange={(event) => {
           const text = event.currentTarget.value
           model.current.text = text
@@ -98,6 +109,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup()
+  widgetSave = undefined
   detach?.()
   vi.restoreAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -110,18 +122,26 @@ type ContentCache = Pick<
   'fileContents' | 'diffContents'
 >
 
-type FixtureEditorProps = { fileId?: string; heldInputCache?: ContentCache }
+type FixtureEditorProps = {
+  fileId?: string
+  heldInputCache?: ContentCache
+  changesMode?: boolean
+}
 
-function useFixtureEditor({ fileId = id, heldInputCache }: FixtureEditorProps = {}) {
+function useFixtureEditor({
+  fileId = id,
+  heldInputCache,
+  changesMode = false
+}: FixtureEditorProps = {}) {
   const openFiles = useAppStore((state) => state.openFiles)
   const activeFile = openFiles.find((file) => file.id === fileId) ?? null
   const draft = useAppStore((state) => state.editorDrafts[fileId])
   const liveCache = useEditorPanelContentState({
     activeFile,
     openFiles,
-    isChangesMode: false,
+    isChangesMode: changesMode,
     gitStatusEntries: undefined,
-    editorViewMode: {}
+    editorViewMode: changesMode ? { [fileId]: 'changes' } : {}
   })
   const inputCache = heldInputCache ?? liveCache
   const change = useEditorContentChangeHandler(inputCache)
@@ -205,9 +225,7 @@ it('keeps Undo to the earlier displayed disk text when Ctrl+S finishes an older 
   expect(writeGate).toHaveBeenCalledTimes(2)
 })
 
-function openUnstagedDiff(): string {
-  useAppStore.getState().closeFile(id, { captureRecentlyClosed: false })
-  useAppStore.setState({ activeWorktreeId: 'wt-1' })
+function installFixtureGitDiff() {
   const diff = vi.fn<typeof window.api.git.diff>(async () => ({
     kind: 'text',
     originalContent: 'Git index text\n',
@@ -216,6 +234,13 @@ function openUnstagedDiff(): string {
     modifiedIsBinary: false
   }))
   Object.assign(window.api, { git: { diff } })
+  return diff
+}
+
+function openUnstagedDiff(): string {
+  useAppStore.getState().closeFile(id, { captureRecentlyClosed: false })
+  useAppStore.setState({ activeWorktreeId: 'wt-1' })
+  installFixtureGitDiff()
   openUncommittedEntry(
     useAppStore.getState(),
     'wt-1',
@@ -274,11 +299,39 @@ it.each(['edit', 'unstaged diff'])(
 
 const ignoreDocument = async (): Promise<void> => {}
 
-function ControlledDiffSaveFixture({ fileId }: { fileId: string }) {
+function ControlledDiffSaveFixture({
+  fileId,
+  changesMode = false
+}: {
+  fileId: string
+  changesMode?: boolean
+}) {
   const [heldInputCache, setHeldInputCache] = useState<ContentCache>()
-  const fixture = useFixtureEditor({ fileId, heldInputCache })
+  const fixture = useFixtureEditor({ fileId, heldInputCache, changesMode })
   if (!fixture.activeFile) {
     return null
+  }
+  const markdownDocuments = {
+    markdownDocuments: [],
+    openMarkdownDocument: ignoreDocument,
+    onOpenDocLink: () => {},
+    previewProps: { markdownDocuments: [], onOpenDocument: ignoreDocument },
+    mdSave: fixture.save
+  }
+  const surface = {
+    activeFile: fixture.activeFile,
+    diffContent: fixture.inputCache.diffContents[fileId],
+    editBuffer: fixture.draft,
+    sideBySide: true,
+    viewStateScopeId: fileId,
+    diffViewStateKey: fileId,
+    mdViewMode: 'source' as const,
+    isMarkdown: false,
+    showMarkdownTableOfContents: false,
+    onCloseMarkdownTableOfContents: () => {},
+    markdownAnnotationsEnabled: false,
+    markdownDocuments,
+    reloadContent: fixture.reloadContent
   }
   return (
     <>
@@ -288,30 +341,36 @@ function ControlledDiffSaveFixture({ fileId }: { fileId: string }) {
       <output data-testid="loaded-diff-text">{fixture.loaded}</output>
       <output data-testid="published-diff-baseline">{fixture.inputBaseline}</output>
       <Suspense fallback={null}>
-        <EditorDiffFileSurface
-          activeFile={fixture.activeFile}
-          diffContent={fixture.inputCache.diffContents[fileId]}
-          editBuffer={fixture.draft}
-          resolvedLanguage="plaintext"
-          sideBySide
-          viewStateScopeId={fileId}
-          diffViewStateKey={fileId}
-          mdViewMode="source"
-          isMarkdown={false}
-          showMarkdownTableOfContents={false}
-          onCloseMarkdownTableOfContents={() => {}}
-          markdownAnnotationsEnabled={false}
-          markdownDocuments={{
-            markdownDocuments: [],
-            openMarkdownDocument: ignoreDocument,
-            onOpenDocLink: () => {},
-            previewProps: { markdownDocuments: [], onOpenDocument: ignoreDocument },
-            mdSave: fixture.save
-          }}
-          onContentChange={fixture.change}
-          onSave={fixture.save}
-          reloadContent={fixture.reloadContent}
-        />
+        {changesMode ? (
+          <EditorEditFileSurface
+            {...surface}
+            editorViewStateKey={fileId}
+            pdfViewStateKey={fileId}
+            pdfPreferenceKey={fileId}
+            fileContent={fixture.inputCache.fileContents[fileId]}
+            activeConflictEntry={null}
+            monacoLanguage="plaintext"
+            isMermaid={false}
+            isCsv={false}
+            isNotebook={false}
+            inlineMarkdownRenderState={null}
+            isChangesMode
+            showMarkdownFrontmatter={false}
+            pendingEditorReveal={null}
+            getConflictNavigation={() => undefined}
+            getMarkdownSourceLineOffset={() => 0}
+            handleContentChange={fixture.change}
+            handleDirtyStateHint={() => {}}
+            handleSave={fixture.save}
+          />
+        ) : (
+          <EditorDiffFileSurface
+            {...surface}
+            resolvedLanguage="plaintext"
+            onContentChange={fixture.change}
+            onSave={fixture.save}
+          />
+        )}
       </Suspense>
     </>
   )
@@ -361,3 +420,158 @@ it.each([false, true])(
     }
   }
 )
+
+function notifyFixtureDiskChanged(): void {
+  notifyEditorExternalFileChange({
+    worktreeId: 'wt-1',
+    worktreePath: root,
+    relativePath: 'notes.txt',
+    runtimeEnvironmentId: null
+  })
+}
+
+it.each([false, true])(
+  'never saves a Git refresh error from the Diff shortcut (late draft: %s)',
+  async (editedDuringRead) => {
+    const fileId = openUnstagedDiff()
+    const write = vi.spyOn(window.api.fs, 'writeFile')
+    const error = /Error loading diff:.*fixture Git refresh failed/
+    const draft = editedDuringRead ? firstSave : undefined
+    render(<ControlledDiffSaveFixture fileId={fileId} />)
+    const modified = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+    expect(modified).toHaveProperty('value', oldDisk)
+    expect(useAppStore.getState().openFiles[0]?.lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature(oldDisk)
+    )
+    expect(useAppStore.getState().editorDrafts[fileId]).toBeUndefined()
+
+    const readStarted = Promise.withResolvers<void>()
+    const rejectRead = Promise.withResolvers<never>()
+    vi.spyOn(window.api.git, 'diff').mockImplementationOnce(() => {
+      readStarted.resolve()
+      return rejectRead.promise
+    })
+    await act(async () => {
+      notifyFixtureDiskChanged()
+      await readStarted.promise
+    })
+    if (draft !== undefined) {
+      fireEvent.change(modified, { target: { value: draft } })
+      expect(useAppStore.getState().editorDrafts[fileId]).toBe(draft)
+    }
+    await act(async () => {
+      rejectRead.reject(new Error('fixture Git refresh failed'))
+    })
+    await waitFor(() =>
+      expect(
+        screen.queryAllByText(error).length + screen.queryAllByDisplayValue(error).length
+      ).toBeGreaterThan(0)
+    )
+    const afterFailure = screen.queryByRole('textbox', { name: 'Modified diff editor' })
+    if (afterFailure) {
+      await act(async () => {
+        fireEvent.keyDown(afterFailure, { key: 's', ctrlKey: true })
+        await widgetSave
+      })
+    }
+
+    expect(await readFile(path, 'utf8')).toBe(oldDisk)
+    expect(write).not.toHaveBeenCalled()
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe(draft)
+    expect(afterFailure).toBeNull()
+    if (draft !== undefined) {
+      expect(screen.getByRole('textbox', { name: /Unsaved draft/ })).toHaveProperty(
+        'readOnly',
+        true
+      )
+      expect(screen.getByRole('textbox', { name: /Unsaved draft/ })).toHaveProperty('value', draft)
+    } else {
+      expect(screen.queryByRole('textbox', { name: /Unsaved draft/ })).toBeNull()
+    }
+
+    const newDisk = draft === undefined ? 'fresh working-tree comparison bytes\n' : oldDisk
+    if (newDisk !== oldDisk) {
+      await writeFile(path, newDisk)
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    const retried = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+    expect(retried).toHaveProperty('value', draft ?? newDisk)
+    expect(screen.queryByText(error)).toBeNull()
+    expect(await readFile(path, 'utf8')).toBe(newDisk)
+    expect(write).not.toHaveBeenCalled()
+    if (draft === undefined) {
+      fireEvent.change(retried, { target: { value: firstSave } })
+    }
+    await act(async () => {
+      fireEvent.keyDown(retried, { key: 's', ctrlKey: true })
+      await expect(widgetSave).resolves.toBe(true)
+    })
+    expect(write).toHaveBeenCalledOnce()
+    expect(await readFile(path, 'utf8')).toBe(firstSave)
+  }
+)
+
+it("retries a failed comparison in an edit tab's Changes view without reloading its source", async () => {
+  const diff = installFixtureGitDiff()
+  const read = vi.spyOn(window.api.fs, 'readFile')
+  const write = vi.spyOn(window.api.fs, 'writeFile')
+  render(<ControlledDiffSaveFixture fileId={id} changesMode />)
+  const modified = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+  expect(modified).toHaveProperty('value', oldDisk)
+
+  diff.mockRejectedValueOnce(new Error('fixture Changes comparison failed'))
+  act(notifyFixtureDiskChanged)
+  await screen.findByText(/Error loading diff:.*fixture Changes comparison failed/)
+  expect(screen.queryByRole('textbox', { name: 'Modified diff editor' })).toBeNull()
+  expect(await readFile(path, 'utf8')).toBe(oldDisk)
+  const comparisons = diff.mock.calls.length
+  const fileReads = read.mock.calls.length
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  const retried = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+  expect(retried).toHaveProperty('value', oldDisk)
+  expect(diff).toHaveBeenCalledTimes(comparisons + 1)
+  expect(diff).toHaveBeenLastCalledWith(expect.objectContaining({ compareAgainstHead: true }))
+  expect(read).toHaveBeenCalledTimes(fileReads)
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('ignores a failed older comparison after a fresh Source Control reopen succeeds', async () => {
+  const fileId = openUnstagedDiff()
+  const write = vi.spyOn(window.api.fs, 'writeFile')
+  render(<ControlledDiffSaveFixture fileId={fileId} />)
+  const modified = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+  expect(modified).toHaveProperty('value', oldDisk)
+
+  const readStarted = Promise.withResolvers<void>()
+  const oldRead = Promise.withResolvers<never>()
+  vi.spyOn(window.api.git, 'diff').mockImplementationOnce(() => {
+    readStarted.resolve()
+    return oldRead.promise
+  })
+  await act(async () => {
+    notifyFixtureDiskChanged()
+    await readStarted.promise
+  })
+  const freshDisk = 'fresh comparison after reopening\n'
+  await writeFile(path, freshDisk)
+  act(() =>
+    openUncommittedEntry(
+      useAppStore.getState(),
+      'wt-1',
+      root,
+      { path: 'notes.txt', status: 'modified', area: 'unstaged' },
+      { preview: false }
+    )
+  )
+  await screen.findByDisplayValue(freshDisk.trim())
+  await act(async () => oldRead.reject(new Error('late older Git refresh failed')))
+
+  expect(screen.getByRole('textbox', { name: 'Modified diff editor' })).toHaveProperty(
+    'value',
+    freshDisk
+  )
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(useAppStore.getState().editorDrafts[fileId]).toBeUndefined()
+  expect(await readFile(path, 'utf8')).toBe(freshDisk)
+  expect(write).not.toHaveBeenCalled()
+})

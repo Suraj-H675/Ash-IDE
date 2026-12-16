@@ -46,15 +46,17 @@ export type FileContent = {
 export type EditorPanelReloadOptions = {
   /** An explicit load or Retry may start a stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Retry the comparison shown in an edit tab's Changes view, not its source text. */
+  retryDiffLoad?: boolean
   /** A conflict reload may publish only when the pending discard accepts the delivered read. */
   acceptConflictRead?: (result: FileContent) => boolean
   /** A conflict Diff keeps its prior cache unless the exact replacement is accepted. */
-  acceptConflictDiffRead?: (result: DiffContent | null) => boolean
+  acceptConflictDiffRead?: (result: GitDiffResult | null) => boolean
 }
 
 export type EditorPanelReloadContent = (file: OpenFile, options?: EditorPanelReloadOptions) => void
 
-export type DiffContent = GitDiffResult & {
+export type DiffContent = (GitDiffResult | { kind: 'error'; message: string }) & {
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }

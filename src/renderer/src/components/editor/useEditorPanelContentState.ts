@@ -184,7 +184,7 @@ export function useEditorPanelContentState({
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
   const reloadContent = useCallback<EditorPanelReloadContent>(
     (file, options): void => {
-      if (file.mode === 'diff') {
+      if (file.mode === 'diff' || (file.mode === 'edit' && options?.retryDiffLoad)) {
         if (!options?.acceptConflictDiffRead) {
           setDiffContents((prev) => {
             if (!prev[file.id]) {

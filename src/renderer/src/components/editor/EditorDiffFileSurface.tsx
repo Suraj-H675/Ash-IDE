@@ -2,10 +2,11 @@ import { useLayoutEffect, useRef } from 'react'
 import { DiffTooLargeNotice } from './diff/large-files/DiffTooLargeNotice'
 import { translate } from '@/i18n/i18n'
 import type { OpenFile } from '@/store/slices/editor'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import type { DiffContent, EditorPanelReloadContent } from './editor-panel-content-types'
 import { getDiffContentSignature } from './diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from './editor-lazy-views'
 import { ExternalFileChangeBanner } from './external-changes/ExternalFileChangeBanner'
+import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import type { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import { editorLoadedBaselineSignature } from './model-lifetime/buffer-text/editor-loaded-baseline-signature'
@@ -31,7 +32,7 @@ export function EditorDiffFileSurface({
   reloadContent
 }: {
   activeFile: OpenFile
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   resolvedLanguage: string
   sideBySide: boolean
@@ -45,7 +46,7 @@ export function EditorDiffFileSurface({
   markdownDocuments: MarkdownDocumentsController
   onContentChange: (content: string) => void
   onSave: (content: string) => Promise<boolean>
-  reloadContent: (file: OpenFile) => void
+  reloadContent: EditorPanelReloadContent
 }): React.JSX.Element {
   const isEditable = activeFile.diffSource === 'unstaged'
   const textDiff = diffContent?.kind === 'text' ? diffContent : undefined
@@ -83,6 +84,18 @@ export function EditorDiffFileSurface({
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
         {translate('auto.components.editor.EditorContent.c88c73a0d3', 'Loading diff...')}
       </div>
+    )
+  }
+
+  if (diffContent.kind === 'error') {
+    return (
+      <EditorFileLoadErrorView
+        message={diffContent.message}
+        recoverableDraft={editBuffer}
+        worktreeId={activeFile.worktreeId}
+        onRetry={() => reloadContent(activeFile, { wakeWslDistro: true })}
+        onHostStarted={() => reloadContent(activeFile)}
+      />
     )
   }
 

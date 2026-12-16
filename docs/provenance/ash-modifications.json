@@ -1853,7 +1853,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
-      "sha256": "51e326d576ac908e37101926d409c8684d69e13114e7ba6577fbf2479d8260ac",
+      "sha256": "f3356def88c38978381f2a2061271b516f9acbeec70587bed3f3d70a49c5f9d0",
       "reason": "Route explicit conflict Reload through the existing content loaders without evicting an unaccepted cache."
     },
     {
@@ -1863,7 +1863,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/editor-panel-content-types.ts",
-      "sha256": "4d59bfa3b43bf89e760bd1ed6cc4e366bdf573e5f8c653de5e0bcb3894b7979a",
+      "sha256": "b48ccdd438c95ceb5cf9d1063cd7c36014539a13f8906c314fad3ef8c2f1cb4b",
       "reason": "Represent conflict Diff read acceptance alongside the existing text Reload acceptance."
     },
     {
@@ -1873,12 +1873,12 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorContent.tsx",
-      "sha256": "70d44052fbe8daaf1fa8c12071e926ca1bdb0941f13f1fd23cb0b4489ea79063",
+      "sha256": "0408c6bca1c10499657ad2d95af1a75ea79b0787c30d8bd821827c2ec0058c58",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/components/editor/EditorEditFileSurface.tsx",
-      "sha256": "0c0fc2c0bd1e6e875b5fdaf60624dd87b64c7dc5af5f63d436832953fdccde87",
+      "sha256": "87bcdc6c2213fc89a3d440e6a7109281cd466da3a3a2f2536cb2e5b85aadbca0",
       "reason": "Ash ED-04/ED-08: keep a restored unsaved text draft copyable if its current disk file reads as binary; ordinary text, error and binary viewers keep their existing behavior."
     },
     {
@@ -5308,7 +5308,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/EditorDiffFileSurface.tsx",
-      "sha256": "c426135a00b0d7ce0b31e6ae4acd5d92d6199661f8d663e70e38ab847dd7d488",
+      "sha256": "c1b41aa93a0ee9f28f8a6afa85b635bd7ca061e2572ce531a0382821267e6002",
       "reason": "Ash: Do not feed a stale controlled modified value back into a writable diff after Save."
     },
     {
@@ -5493,7 +5493,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/useEditorPanelDiffContentLoader.ts",
-      "sha256": "d63f29367b300f9f63ddfbe8cf18cd67f31050f1df5d577ffe00fa2c716fa62c",
+      "sha256": "fe36c4c19e5edc1f76a63feb57848e6bd85ee29f6c5de1458e5ca8f1933fa79e",
       "reason": "Protect conflict Diff Reload by owner and generation without replacing the tab’s Git directory."
     },
     {
