@@ -62,6 +62,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
 
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
+  const resultsPending = query !== deferredQuery
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
   const absoluteQuery = isQuickOpenAbsolutePath(parsedTarget.pathQuery)
   const [openError, setOpenError] = useState<string | null>(null)
@@ -102,7 +103,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
 
   const handleSelect = useCallback(
     async (selectedPath: string) => {
-      if (!activeWorktreeId || !worktreePath || opening) {
+      // The old rows may stay visible for responsiveness, but only the current query can open a file.
+      if (!activeWorktreeId || !worktreePath || opening || resultsPending) {
         return
       }
       const interaction = begin()
@@ -133,6 +135,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       effectiveTarget,
       deferredQuery,
       opening,
+      resultsPending,
       begin,
       closeModal,
       skipReturnFocus
@@ -164,9 +167,13 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       onOpenChange={handleOpenChange}
       shouldFilter={false}
       commandProps={{
-        value: filtered.some((item) => item.path === selectedPath)
-          ? selectedPath
-          : (filtered[0]?.path ?? ''),
+        // Clear cmdk's controlled selection while all rows are disabled so a
+        // same-file result is selected again when the deferred query catches up.
+        value: resultsPending
+          ? ''
+          : filtered.some((item) => item.path === selectedPath)
+            ? selectedPath
+            : (filtered[0]?.path ?? ''),
         onValueChange: setSelectedPath
       }}
       onOpenAutoFocus={handleOpenAutoFocus}
@@ -185,7 +192,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         }}
         className="!h-9 !py-2"
       />
-      <CommandList className="p-2">
+      <CommandList className="p-2" aria-busy={resultsPending || (!absoluteQuery && loading)}>
         {recentError ? (
           <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
             {recentError}
@@ -230,7 +237,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                 onSelect={() => {
                   void handleSelect(item.path)
                 }}
-                disabled={opening}
+                disabled={opening || resultsPending}
                 // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
                 className="min-w-0 !p-0"
               >
