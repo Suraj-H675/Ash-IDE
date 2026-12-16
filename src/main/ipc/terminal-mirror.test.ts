@@ -73,8 +73,9 @@ vi.mock('./pty/provider/registry', () => {
 })
 
 const paneKey = 'tab-a:4ac42075-c0ee-4bdc-9b2e-f50a99e98813'
+const secondPaneKey = 'tab-b:2ba5a44b-ad3f-42f8-80f8-785dbc557695'
 vi.mock('./pty/pane/key-state', () => ({
-  isValidPaneKey: (key: unknown) => key === paneKey
+  isValidPaneKey: (key: unknown) => key === paneKey || key === secondPaneKey
 }))
 
 beforeEach(() => {
@@ -362,6 +363,82 @@ it('retires a view that never starts and requires an exact fresh grant on repeat
     { type: 'screen', id: 1, screen }
   )
   expect(old.webContents.mainFrame.send).not.toHaveBeenCalled()
+})
+
+it('frees the pending window when its source retires before Start', async () => {
+  const f = fixture()
+  const old = await f.openMirror()
+  const oldEvent = { sender: old.webContents, senderFrame: old.webContents.mainFrame }
+  expect(await f.open(mocks.trusted, paneKey, 'pty-a')).toBe(true)
+  expect(old.focus).toHaveBeenCalledOnce()
+  expect(mocks.read).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(1)
+
+  f.abort.abort()
+  expect(f.runtime.registerPassiveTerminalMirror).not.toHaveBeenCalled()
+  expect(f.runtime.subscribeToTerminalData).not.toHaveBeenCalled()
+
+  const screen = { data: 'the second terminal', cols: 80, rows: 24 }
+  const replacement = { attachmentId: 'attachment-b', screen }
+  const signal = new AbortController().signal
+  f.runtime.captureLocalTerminalMirrorSource.mockImplementationOnce((key, id) =>
+    key === secondPaneKey && id === 'pty-b'
+      ? { ptyId: 'pty-b', incarnationId: 'inc-b', signal, isCurrent: () => !signal.aborted }
+      : null
+  )
+  mocks.read.mockResolvedValueOnce(replacement)
+  expect(await f.open(mocks.trusted, secondPaneKey, 'pty-b')).toBe(true)
+
+  const fresh = f.currentWindow()
+  expect(old.isDestroyed()).toBe(true)
+  expect(fresh).not.toBe(old)
+  expect(vi.getTimerCount()).toBe(1)
+  expect(f.start(oldEvent)).toBe(false)
+  old.emit('closed')
+  expect(vi.getTimerCount()).toBe(1)
+  expect(fresh.isDestroyed()).toBe(false)
+
+  const event = { sender: fresh.webContents, senderFrame: fresh.webContents.mainFrame }
+  mocks.read.mockResolvedValueOnce(replacement)
+  expect(f.start(event)).toBe(true)
+  await vi.advanceTimersByTimeAsync(TERMINAL_MIRROR_SAMPLE_INTERVAL_MS)
+  expect(mocks.read.mock.calls).toEqual([
+    ['pty-a', 'inc-a'],
+    ['pty-b', 'inc-b'],
+    ['pty-b', 'inc-b', 'attachment-b']
+  ])
+  expect(fresh.webContents.mainFrame.send).toHaveBeenCalledExactlyOnceWith(
+    'terminalMirror:update',
+    { type: 'screen', id: 1, screen }
+  )
+  expect(old.webContents.mainFrame.send).not.toHaveBeenCalled()
+  f.painted(event, 1)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('retires the pending window on Start if source ownership has silently changed', async () => {
+  const f = fixture()
+  const isCurrent = vi.fn(() => true)
+  f.runtime.captureLocalTerminalMirrorSource.mockReturnValueOnce({
+    ptyId: 'pty-a',
+    incarnationId: 'inc-a',
+    signal: f.abort.signal,
+    isCurrent
+  })
+  const old = await f.openMirror()
+  const event = { sender: old.webContents, senderFrame: old.webContents.mainFrame }
+
+  isCurrent.mockReturnValue(false)
+  expect(f.start({ ...event, senderFrame: { ...event.senderFrame } })).toBe(false)
+  expect(old.isDestroyed()).toBe(false)
+  expect(vi.getTimerCount()).toBe(1)
+
+  expect(f.start(event)).toBe(false)
+  expect(old.isDestroyed()).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(f.runtime.registerPassiveTerminalMirror).not.toHaveBeenCalled()
+  expect(f.runtime.subscribeToTerminalData).not.toHaveBeenCalled()
+  expect(mocks.read).toHaveBeenCalledOnce()
 })
 
 it('clears the startup deadline only on the exact view start or close', async () => {

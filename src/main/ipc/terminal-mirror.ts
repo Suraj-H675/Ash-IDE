@@ -138,7 +138,13 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           window.destroy()
         }
       }
+      const retirePending = () => {
+        if (pendingStart?.contents === contents) {
+          retire()
+        }
+      }
       window.once('closed', () => {
+        source.signal.removeEventListener('abort', retirePending)
         contents.off('render-process-gone', retire)
         if (pendingStart?.contents === contents) {
           clearTimeout(pendingStart.deadline)
@@ -165,7 +171,9 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           }
         }, TERMINAL_MIRROR_START_TIMEOUT_MS),
         start(frame) {
+          source.signal.removeEventListener('abort', retirePending)
           if (!isCurrent()) {
+            retire()
             return false
           }
           // Initial navigation has already committed. Its successor cannot inherit this feed.
@@ -244,6 +252,13 @@ export function registerTerminalMirrorHandlers(runtime: OrcaRuntimeService): voi
           return true
         }
       }
+      // Once Start takes over, source loss belongs to the feed's Unavailable state.
+      source.signal.addEventListener('abort', retirePending, { once: true })
+      if (source.signal.aborted) {
+        retirePending()
+        return false
+      }
+
       // loadURL/loadFile are main-owned; links and frame navigations stay blocked.
       void (devUrl ? window.loadURL(url) : window.loadFile(localPath)).catch(retire)
       return true
