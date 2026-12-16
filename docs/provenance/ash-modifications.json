@@ -2693,7 +2693,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "aa4b4be6b638172fe054e1e504a90d109353ea193d44d5da643ccb9e0b368801",
+      "sha256": "1fd5021f959141c15af4a06ab0de443e0119ae6effc8bc69ee6f06af36d1785c",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5548,7 +5548,7 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts",
-      "sha256": "e2a6d71b8ac80f12bb401808319bc07aefe116cd8d26e2b79b22f01a25b4faea",
+      "sha256": "66df6704718f14d2eff445ccec0709c3ecb39df6e7baef5700c8987c03b9615e",
       "reason": "Retain the selected local folder separately from the deduplicated Git project."
     },
     {

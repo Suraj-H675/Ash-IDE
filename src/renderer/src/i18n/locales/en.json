@@ -7020,6 +7020,7 @@
         },
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Use a host path to add projects from a remote host.",
+          "folderPickerFailed": "Could not open the folder picker. Try again.",
           "skippedBatchFolders": "Some folders were skipped",
           "skippedBatchFoldersDescription": "Add skipped folders individually to review or confirm them."
         },

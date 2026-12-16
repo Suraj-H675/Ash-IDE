@@ -16,6 +16,7 @@ import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { translate } from '@/i18n/i18n'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
+import { readLocalProjectFolderSelection } from './read-local-project-folder-selection'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 
@@ -295,14 +296,11 @@ export function useAddRepoLocalFolderFlow({
     setIsAdding(true)
     setAddProjectBusyLabel(addRepoBusyLabels.chooseFolder())
     try {
-      const paths = await window.api.repos.pickFolders()
-      if (paths.length === 0 || gen !== localAddGenRef.current) {
-        return
+      const isCurrent = () => gen === localAddGenRef.current
+      const paths = await readLocalProjectFolderSelection(isCurrent, offerWslHost)
+      if (paths.length > 0 && isCurrent()) {
+        await handleAddLocalPaths(paths, 'local_folder_picker', gen)
       }
-      if (paths.length === 1 && offerWslHost?.(paths[0], 'local_folder_picker')) {
-        return
-      }
-      await handleAddLocalPaths(paths, 'local_folder_picker', gen)
     } finally {
       if (gen === localAddGenRef.current) {
         clearNestedScanState()
