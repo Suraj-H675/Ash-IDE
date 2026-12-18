@@ -87,6 +87,19 @@ export function createEditorRestartSaveHandlers({
       const initiallyDirtyFiles = store.getState().openFiles.filter((file) => file.isDirty)
       await Promise.all(initiallyDirtyFiles.map((file) => settleFileSaves(file.id)))
 
+      // Settling saves flushes before waiting for an admitted write. A still-mounted input
+      // can receive newer text while that write drains. Flush the current writable buffers
+      // once more, synchronously, before deciding what the restart checkpoint can preserve.
+      const live = store.getState()
+      const flushed = new Set<string>()
+      for (const file of live.openFiles) {
+        const recordId = live.editorBufferIdOf[file.id] ?? file.id
+        if (file.mode === 'edit' && canAutoSaveOpenFile(file) && !flushed.has(recordId)) {
+          flushed.add(recordId)
+          flushPendingEditorBuffer(store.getState(), file.id)
+        }
+      }
+
       const state = store.getState()
       const dirtyFiles = state.openFiles.filter((file) => file.isDirty)
       const unsupportedDirtyFiles = dirtyFiles.filter((file) => file.mode !== 'edit')

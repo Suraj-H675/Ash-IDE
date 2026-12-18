@@ -32,7 +32,8 @@ export function useCsvPendingCell({
     const unregister = registerPendingEditorFlush(
       fileId,
       () => {
-        if (!latest.current.commit()) {
+        // A failed preview can still be mounted, but without a cell there is nothing to flush.
+        if (editingRef.current && !latest.current.commit()) {
           throw new Error('Resolve the pending CSV cell edit before saving.')
         }
       },
