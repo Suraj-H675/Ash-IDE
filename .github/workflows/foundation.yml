@@ -26,7 +26,20 @@ jobs:
       - name: Verify the pinned package manager
         run: test "$(pnpm --version)" = '12.14.0'
       - name: Install exactly the reviewed lockfile
-        run: pnpm install --frozen-lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            umask 077
+            test "$(node --version)" = v24.22.1
+            test "$(node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            curl --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          pnpm install --frozen-lockfile
       - name: Verify source attribution and adapted file hashes
         run: node config/scripts/provenance/verify-source-ledger.mjs
       - name: Validate native Linux package QA harness syntax
