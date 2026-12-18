@@ -3373,7 +3373,12 @@
     },
     {
       "path": "pnpm-lock.yaml",
-      "sha256": "26e491d2acac32c77372f227161db88afdb0d8539f7a5a4995d15259f50bed52",
+      "sha256": "3e5918664d69d2cafea2f3b513917153302515b4da3ed6fd7ffebfe78e10a2c5",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "91ce1c5a2cb9dccc5778066567bd301668ff2483aef4134751b113ec674d9869",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
