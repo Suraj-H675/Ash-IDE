@@ -1,0 +1,647 @@
+name: Ash IDE one-off fail-closed public Linux QA AppImage
+'on':
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ash-ide-one-off-fail-closed-public-linux-qa
+  cancel-in-progress: false
+jobs:
+  appimage:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Suraj-H675/Ash-IDE' &&
+      github.event.repository.full_name == 'Suraj-H675/Ash-IDE' &&
+      github.event.repository.owner.login == 'Suraj-H675' &&
+      github.event.repository.private == false &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.fork == false &&
+      github.event.repository.default_branch == 'main' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'Suraj-H675' &&
+      github.triggering_actor == 'Suraj-H675' &&
+      github.run_number == '1' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      QA_SOURCE: 0a7a0923a7c2e726fc2a05d648e99ea1925aeda1
+      QA_TREE: b5f75caf401fc6ca10a44fd2442f14f9b0fd9a07
+    steps:
+      - name: Qualify the standard public runner and exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
+          test "$GITHUB_RUN_NUMBER/$GITHUB_RUN_ATTEMPT" = 1/1
+          test "$(uname -m)" = x86_64
+          grep -qx 'ID=ubuntu' /etc/os-release
+          grep -qx 'VERSION_ID="24.04"' /etc/os-release
+          python3 -I - <<'CAPACITY_REPORT_PY'
+          import os, pathlib, re, shutil, stat, subprocess
+          from pathlib import Path, PurePosixPath
+
+          RAM_KIB, RAM_BYTES = 7340032, 7516192768
+          DISK_BYTES, INODES = 10737418240, 200000
+          BASE = Path("/sys/fs/cgroup")
+
+          def number(s):
+              if not re.fullmatch(r"[0-9]+", s):
+                  raise ValueError("missing or invalid numeric measurement")
+              return int(s)
+
+          def host_ram():
+              ram = dict(re.findall(r"(?m)^(MemTotal|MemAvailable):\s+([0-9]+) kB$",
+                                    Path("/proc/meminfo").read_text()))
+              total, free = number(ram.get("MemTotal", "")), number(ram.get("MemAvailable", ""))
+              if total == 0 or free > total:
+                  raise ValueError("invalid host memory")
+              return total, free
+
+          def cgroup_headroom():
+              entries = [line.split("::", 1)[1] for line in Path("/proc/self/cgroup").read_text().splitlines()
+                         if line.startswith("0::")]
+              mounts = [line.split(" - ", 1) for line in Path("/proc/self/mountinfo").read_text().splitlines()]
+              roots = [ab[0].split()[3] for ab in mounts if len(ab) == 2 and ab[1].startswith("cgroup2 ")
+                       and len(ab[0].split()) >= 5 and ab[0].split()[4] == str(BASE)]
+              if len(entries) != 1 or roots != ["/"]:
+                  raise ValueError("cannot prove the complete cgroup hierarchy")
+              relative = PurePosixPath(entries[0])
+              if not relative.is_absolute() or ".." in relative.parts:
+                  raise ValueError("invalid current cgroup")
+              current = (BASE / relative.relative_to("/")).resolve(strict=True)
+              if BASE.resolve(strict=True) != BASE or not current.is_relative_to(BASE):
+                  raise ValueError("invalid cgroup location")
+              limits = []
+              while True:
+                  try:
+                      limit = (current / "memory.max").read_text().strip()
+                  except FileNotFoundError:
+                      if current == BASE:
+                          break  # The verified kernel hierarchy root has no memory.max interface.
+                      raise
+                  if limit != "max":
+                      used = number((current / "memory.current").read_text().strip())
+                      limits.append(max(0, number(limit) - used))
+                  if current == BASE:
+                      break
+                  current = current.parent
+              return min(limits) if limits else None
+
+          def available(path):
+              if not path.is_absolute() or not path.is_dir():
+                  raise ValueError("storage directory unverified")
+              s = os.statvfs(path)
+              if s.f_frsize <= 0 or s.f_files <= 0 or s.f_bavail < 0 or s.f_favail < 0:
+                  raise ValueError("unsupported storage metrics")
+              return s.f_bavail * s.f_frsize, s.f_favail
+
+          def docker_capacity():
+              sock = Path("/var/run/docker.sock")
+              config = Path(os.environ["RUNNER_TEMP"]) / "ash-ide-preflight-no-docker-config"
+              try:
+                  config.lstat()  # Rejects even a dangling symlink; ENOENT alone permits proceeding.
+              except FileNotFoundError:
+                  pass
+              else:
+                  raise ValueError("unexpected Docker configuration path")
+              if not config.is_absolute() or not stat.S_ISSOCK(sock.lstat().st_mode):
+                  raise ValueError("local ephemeral Docker endpoint unverified")
+              result = subprocess.run(
+                  ["/usr/bin/docker", "--config", str(config), "--host", "unix:///var/run/docker.sock",
+                   "info", "--format", "{{.DockerRootDir}}"],
+                  env={"PATH": "/usr/bin:/bin", "LANG": "C"}, capture_output=True, text=True,
+                  timeout=10, check=True,
+              )
+              lines = result.stdout.splitlines()
+              if len(lines) != 1:
+                  raise ValueError("unexpected Docker runtime response")
+              return available(Path(lines[0]))
+
+          def main():
+              failures = []
+              def check(label, read, accepted, description):
+                  try:
+                      data = read()
+                      if not accepted(data):
+                          failures.append(label)
+                      print(f"{label}: {description(data)}")
+                  except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
+                      print(f"{label}: unavailable (not qualified)")
+                      failures.append(label)
+
+              check("host memory", host_ram, lambda x: x[1] >= RAM_KIB,
+                    lambda x: f"{x[1]} KiB available / {x[0]} KiB total, floor {RAM_KIB} KiB")
+              check("cgroup memory", cgroup_headroom, lambda x: x is None or x >= RAM_BYTES,
+                    lambda x: "verified no finite memory.max" if x is None else f"{x} bytes available, floor {RAM_BYTES}")
+              check("scratch storage", lambda: available(Path(os.environ["RUNNER_TEMP"])),
+                    lambda x: x[0] >= DISK_BYTES and x[1] >= INODES,
+                    lambda x: f"{x[0]} bytes and {x[1]} inodes available, floors {DISK_BYTES} bytes / {INODES} inodes")
+              check("local Docker storage", docker_capacity, lambda x: x[0] >= DISK_BYTES and x[1] >= INODES,
+                    lambda x: f"{x[0]} bytes and {x[1]} inodes available, floors {DISK_BYTES} bytes / {INODES} inodes")
+
+              missing = [tool for tool in ("git", "objdump", "readelf", "tar", "sha256sum", "python3", "gpgv", "dpkg-deb", "timeout")
+                         if not shutil.which(tool)]
+              print("runner tools: " + (", ".join(missing) + " missing" if missing else "present"))
+              if missing:
+                  failures.append("runner tools")
+              if failures:
+                  print("RUNNER_PREFLIGHT_HOLD: " + "; ".join(failures))
+                  return 1
+              print("PUBLIC_QA_RUNNER_OK: capacity and local tools only.")
+              return 0
+
+          if __name__ == "__main__":
+              raise SystemExit(main())
+          CAPACITY_REPORT_PY
+          d="$RUNNER_TEMP/ashqa"
+          test ! -e "$d"
+          test ! -L "$d"
+          mkdir -m 700 "$d" "$d/home" "$d/tmp" "$d/gpg" "$d/tools" "$d/decoder-fixture"
+          python3 -I - "$d/tmp" <<'PY'
+          import os, pathlib, sys
+          socket = pathlib.Path(sys.argv[1]) / "oth-XXXXXX/d.sock"
+          if len(os.fsencode(socket)) > 100:
+              raise SystemExit("Stock packaged-daemon check would exceed its private socket budget.")
+          PY
+          # Authenticate Noble metadata with the hosted Ubuntu keyring before reading the pinned package.
+          python3 -I - "$d" <<'DECODER_PY'
+          import hashlib, lzma, pathlib, re, subprocess, sys, urllib.request
+          d = pathlib.Path(sys.argv[1])
+          archive = "https://archive.ubuntu.com/ubuntu/"
+          fingerprint = "F6ECB3762474EDA9D21B7022871920D1991BC93C"
+          candidate = "pool/main/s/squashfs-tools/squashfs-tools_4.6.1-1build1_amd64.deb"
+          expected_sha = "87fae263846bab255d4a51ad9fc623685497ad830db60758dde39589c9fdadcb"
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          get = urllib.request.build_opener(NoRedirect())
+
+          def read(relative, limit):
+              url = archive + relative
+              with get.open(url, timeout=20) as response:
+                  data = response.read(limit + 1)
+                  if response.geturl() != url or not 0 < len(data) <= limit:
+                      raise ValueError("Unexpected official Ubuntu metadata URL or size")
+              return data
+
+          def checked(relative, size, sha):
+              data = read(relative, size)
+              if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
+                  raise ValueError("Official Ubuntu archive checksum mismatch")
+              return data
+
+          release = read("dists/noble/InRelease", 1024 * 1024)
+          release_path = d / "noble.InRelease"
+          with release_path.open("xb") as file:
+              file.write(release)
+          result = subprocess.run([
+              "/usr/bin/gpgv", "--keyring", "/usr/share/keyrings/ubuntu-archive-keyring.gpg",
+              "--homedir", str(d / "gpg"), "--status-fd", "1", str(release_path),
+          ], capture_output=True, text=True, timeout=15, check=True,
+              env={"PATH":"/usr/bin:/bin", "LANG":"C", "HOME":str(d / "home")})
+          if not any(line.startswith("[GNUPG:] VALIDSIG " + fingerprint + " ") for line in result.stdout.splitlines()):
+              raise ValueError("Unexpected Ubuntu archive signer")
+          signed = release.decode("utf-8").split("\n-----BEGIN PGP SIGNATURE-----", 1)[0]
+          if not re.search(r"(?m)^Codename: noble$", signed):
+              raise ValueError("Unexpected Ubuntu archive codename")
+          section = signed.split("\nSHA256:\n", 1)[1]
+          match = re.search(r"(?m)^ ([0-9a-f]{64}) +([0-9]+) main/binary-amd64/Packages\.xz$", section)
+          if not match or not 0 < int(match[2]) < 6 * 1024 * 1024:
+              raise ValueError("Signed Ubuntu index absent or too large")
+          index = checked("dists/noble/main/binary-amd64/Packages.xz", int(match[2]), match[1])
+          stanzas = [s for s in lzma.decompress(index).decode("utf-8").split("\n\n")
+                     if s.startswith("Package: squashfs-tools\n")]
+          if len(stanzas) != 1:
+              raise ValueError("Expected one exact Ubuntu squashfs-tools stanza")
+          row = dict(line.split(": ", 1) for line in stanzas[0].splitlines()
+                     if ": " in line and not line.startswith(" "))
+          keys = ("Architecture", "Version", "Filename", "Size", "SHA256")
+          if tuple(row.get(k) for k in keys) != ("amd64", "1:4.6.1-1build1", candidate, "189326", expected_sha):
+              raise ValueError("Ubuntu decoder package no longer agrees with the exact pin")
+          package_bytes = checked(candidate, 189326, expected_sha)
+          with (d / "squashfs-tools.deb").open("xb") as file:
+              file.write(package_bytes)
+          print("PUBLIC_QA_DECODER_PACKAGE_OK: authenticated Noble amd64 package")
+          DECODER_PY
+          for tool in mksquashfs unsquashfs; do
+            /usr/bin/dpkg-deb --fsys-tarfile "$d/squashfs-tools.deb" \
+              | tar -xOf - "./usr/bin/$tool" > "$d/tools/$tool"
+            chmod 700 "$d/tools/$tool"
+          done
+          mksha="$(sha256sum "$d/tools/mksquashfs")"
+          unsha="$(sha256sum "$d/tools/unsquashfs")"
+          test "$mksha" = "47d5c1af3da11864e64c9dc6bb4e568719dcc315e6a744e79381ce3374fb7393  $d/tools/mksquashfs"
+          test "$unsha" = "b305985eb764b6d0ef757571e3e44044ebf71c827c4263efe576e9e14b4abcfb  $d/tools/unsquashfs"
+          mkdir -m 700 "$d/decoder-fixture/resources"
+          printf 'ash-qa-zstd-witness\n' >"$d/decoder-fixture/resources/qa-witness"
+          clean_decoder() {
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$d/home" TMPDIR="$d/tmp" LANG=C \
+              /usr/bin/timeout --kill-after=3s 20s "$@"
+          }
+          clean_decoder "$d/tools/mksquashfs" "$d/decoder-fixture/resources" "$d/decoder-fixture/payload" \
+            -noappend -comp zstd -processors 1 -no-progress -quiet -no-xattrs \
+            >"$d/decoder-fixture/create.log" 2>&1
+          offset="$(python3 -I - "$d/decoder-fixture" <<'FIXTURE_PY'
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          payload = (root / "payload").read_bytes()
+          if not 96 <= len(payload) < 1048576 or payload[:4] != b"hsqs" or int.from_bytes(payload[20:22], "little") != 6:
+              raise ValueError("Expected tiny zstd SquashFS fixture")
+          prefix = b"ASH-TINY-ZSTD-DATA\n"
+          (root / "positive").write_bytes(prefix + payload)
+          (root / "corrupt").write_bytes(prefix + b"FAIL" + payload[4:])
+          print(len(prefix))
+          FIXTURE_PY
+          )"
+          read_fixture() {
+            clean_decoder "$d/tools/unsquashfs" -offset "$offset" -processors 1 -data-queue 16 \
+              -frag-queue 16 -no-wildcards -strict-errors -cat "$d/decoder-fixture/$1" qa-witness
+          }
+          read_fixture positive >"$d/decoder-fixture/actual" 2>"$d/decoder-fixture/read.log"
+          cmp -s "$d/decoder-fixture/resources/qa-witness" "$d/decoder-fixture/actual"
+          if read_fixture corrupt >"$d/decoder-fixture/invalid" 2>"$d/decoder-fixture/corrupt.log"; then
+            echo 'Corrupt synthetic zstd archive was unexpectedly readable.'
+            exit 1
+          else
+            test "$?" = 1
+          fi
+          test ! -s "$d/decoder-fixture/invalid"
+          grep -Fq "Can't find a valid SQUASHFS superblock" "$d/decoder-fixture/corrupt.log"
+          echo 'PUBLIC_QA_DECODER_OK: real zstd offset read and corrupt refusal'
+          pubgit() {
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$d/home" LANG=C GIT_TERMINAL_PROMPT=0 \
+              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0 \
+              /usr/bin/git "$@"
+          }
+          url=https://github.com/Suraj-H675/Ash-IDE.git
+          workflow=.github/workflows/ash-ide-public-qa-fail-closed-appimage.yml
+          test "$GITHUB_WORKFLOW_REF" = "Suraj-H675/Ash-IDE/$workflow@refs/heads/main"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          latest="$(pubgit ls-remote --exit-code "$url" refs/heads/main)"
+          test "$latest" = "$GITHUB_SHA"$'\trefs/heads/main'
+          pubgit clone --no-checkout --depth=2 --single-branch --branch main \
+            --no-tags --no-recurse-submodules -- "$url" "$d/source"
+          branch="$(pubgit -C "$d/source" rev-parse refs/remotes/origin/main)"
+          test "$branch" = "$GITHUB_SHA"
+          parents="$(pubgit -C "$d/source" rev-list --parents -n 1 "$GITHUB_SHA")"
+          test "$parents" = "$GITHUB_SHA $QA_SOURCE"
+          change="$(pubgit -C "$d/source" diff --name-status --no-renames "$QA_SOURCE" "$GITHUB_SHA")"
+          test "$change" = $'A\t'"$workflow"
+          tree="$(pubgit -C "$d/source" rev-parse "$QA_SOURCE^{tree}")"
+          test "$tree" = "$QA_TREE"
+          pubgit -C "$d/source" checkout --detach "$QA_SOURCE"
+          actual="$(pubgit -C "$d/source" rev-parse HEAD)"
+          contents="$(pubgit -C "$d/source" status --porcelain=v1 --untracked-files=all)"
+          test "$actual" = "$QA_SOURCE"
+          test -z "$contents"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.22.1'
+          token: ''
+          package-manager-cache: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '12.14.0'
+          run_install: false
+          cache: false
+      - name: Build the exact unsigned x64 AppImage and run stock QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/ashqa"
+          cd "$d/source"
+          nz="$(command -v node)"
+          pz="$(command -v pnpm)"
+          tool_path="$(dirname "$nz"):$(dirname "$pz"):/usr/local/bin:/usr/bin:/bin"
+          clean_run() {
+            /usr/bin/env -i PATH="$tool_path" HOME="$d/home" LANG=C.UTF-8 CI=1 NO_COLOR=1 \
+              XDG_CONFIG_HOME="$d/home/config" XDG_CACHE_HOME="$d/home/cache" \
+              XDG_DATA_HOME="$d/home/data" XDG_STATE_HOME="$d/home/state" TMPDIR="$d/tmp" \
+              npm_config_store_dir="$d/store" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+              GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 ASH_BUILD_COMMIT="$QA_SOURCE" \
+              ASH_LINUX_BUILD_ARCH=x64 "$@"
+          }
+          nv="$(clean_run node --version)"
+          pv="$(clean_run pnpm --version)"
+          test "$nv" = v24.22.1
+          test "$pv" = 12.14.0
+          test ! -e out
+          test ! -e dist
+          clean_run node config/scripts/provenance/verify-source-ledger.mjs
+          classify_failure() {
+            local label
+            if grep -Eqi 'ENOSPC|No space left on device' "$1"; then label=storage
+            elif grep -Eqi 'ENOMEM|heap out of memory|out of memory' "$1"; then label=memory
+            elif grep -Eqi 'EPERM|operation not permitted|permission denied' "$1"; then label=permissions
+            elif grep -Eqi 'GLIBC_.+[0-9]|did not serve a PTY|daemon-entry.js failed to load' "$1"; then label=packaged-runtime
+            else label=unclassified
+            fi
+            echo "PUBLIC_QA_FAILURE_CLASS $label"
+          }
+          (
+            umask 077
+            test "$(clean_run node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$d/home" LANG=C \
+              /usr/bin/curl -q --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            clean_run /usr/bin/env RUNNER_TEMP="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
+              /usr/bin/python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          if ! clean_run pnpm install --frozen-lockfile >"$d/dependencies.log" 2>&1; then
+            classify_failure "$d/dependencies.log"
+            echo "::error::Stock frozen dependency installation failed; nothing will be uploaded."
+            exit 1
+          fi
+          status_after_install="$(clean_run git status --porcelain=v1 --untracked-files=all)"
+          test -z "$status_after_install"
+          clean_run node --input-type=module - <<'BUILDER_JS'
+          import { createHash } from 'node:crypto'
+          import { readFileSync } from 'node:fs'
+          import { createRequire } from 'node:module'
+          import { dirname, join, resolve } from 'node:path'
+          const require = createRequire(resolve('package.json'))
+          const builder = require.resolve('electron-builder/package.json')
+          const library = require.resolve('app-builder-lib/package.json', { paths: [dirname(builder)] })
+          for (const metadata of [builder, library]) {
+            if (JSON.parse(readFileSync(metadata, 'utf8')).version !== '26.15.3') {
+              throw new Error('Unexpected installed packaging dependency version')
+            }
+          }
+          const generator = readFileSync(join(dirname(library), 'out/targets/appimage/appImageUtil.js'))
+          const actual = createHash('sha256').update(generator).digest('hex')
+          if (generator.length !== 12973 || actual !== '78eff9867ebfdaec6f531d581e700b406c83f5ea71b98871d1dae5bb72c78b2d') {
+            throw new Error('Installed AppRun generator does not match the reviewed fail-closed patch')
+          }
+          console.log('PUBLIC_QA_PATCHED_GENERATOR_OK: exact installed Linux AppRun source')
+          BUILDER_JS
+          if ! clean_run pnpm run build:linux:appimage --publish never >"$d/package.log" 2>&1; then
+            classify_failure "$d/package.log"
+            echo "::error::Stock AppImage packaging or its mandatory checks failed; nothing will be uploaded."
+            exit 1
+          fi
+          grep -Fqx '[verify-packaged-daemon-entry] OK — packaged daemon-entry loads under plain Node' "$d/package.log"
+          grep -Fqx '[appimage-node-runtime] OK — the bundled Node served a PTY' "$d/package.log"
+          grep -Eq '^\[verify-linux-glibc-floor\] OK — [1-9][0-9]* bundled native binaries meet applicable .+ requirements$' "$d/package.log"
+          actual="$(clean_run git rev-parse HEAD)"
+          tree="$(clean_run git rev-parse 'HEAD^{tree}')"
+          contents="$(clean_run git status --porcelain=v1 --untracked-files=all)"
+          test "$actual" = "$QA_SOURCE"
+          test "$tree" = "$QA_TREE"
+          test -z "$contents"
+          test -f dist/ash-ide-linux.AppImage
+          echo 'PUBLIC_QA_STOCK_OK: source ledger, native ABI, daemon load and bundled Node/PTY'
+      - name: Confirm the embedded public bytes and prepare the exact upload allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/ashqa"
+          cd "$d/source"
+          image="$d/source/dist/ash-ide-linux.AppImage"
+          unpacked="$d/source/dist/linux-unpacked"
+          test -f "$image"
+          test ! -L "$image"
+          node -e 'require("./config/scripts/desktop-distribution/appimage/static-appimage-package-contract.cjs").verifyStaticAppImagePackage(process.argv[1], "x64")' "$image"
+          # Verify the exact stock offset and zstd codec without running the AppImage.
+          node --input-type=module - "$image" >"$d/squashfs-range" <<'RANGE_JS'
+          import { constants } from 'node:fs'
+          import { open } from 'node:fs/promises'
+          import { findSquashfsSuperblock } from './config/scripts/desktop-distribution/release/ash-appimage-embedded-identity-squashfs.mjs'
+          const file = await open(process.argv[2], constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+          try {
+            const stat = await file.stat()
+            if (!stat.isFile() || stat.size <= 0 || stat.size > 512 * 1024 * 1024) throw new Error('Unexpected image size')
+            const bounds = await findSquashfsSuperblock(async (position, length) => {
+              const data = Buffer.alloc(length)
+              const { bytesRead } = await file.read(data, 0, length, position)
+              return data.subarray(0, bytesRead)
+            }, stat.size)
+            if (bounds.compression !== 'zstd') throw new Error('Unexpected AppImage filesystem compression')
+            console.log(bounds.offset, bounds.bytesUsed)
+          } finally {
+            await file.close()
+          }
+          RANGE_JS
+          python3 -I - "$image" "$unpacked" "$d/public" "$QA_SOURCE" "$QA_TREE" "$GITHUB_SHA" "$d" <<'ATTEST_PY'
+          import hashlib, json, pathlib, re, shutil, stat, subprocess, sys
+
+          image, unpacked, stage = map(pathlib.Path, sys.argv[1:4])
+          source, tree, workflow = sys.argv[4:7]
+          scratch = pathlib.Path(sys.argv[7])
+          reader = scratch / "tools/unsquashfs"
+          resources = unpacked / "resources"
+          package_file = "ash-ide-linux.AppImage"
+          member_paths = (
+              "resources/ash-package-input-identity.json",
+              "resources/app.asar",
+              "resources/app.asar.unpacked/out/package.json",
+              "resources/app.asar.unpacked/out/main/daemon-entry.js",
+              "resources/node-runtime/bin/node",
+          )
+
+          def require_regular(path, single_link=False):
+              for p in (path, *path.parents):
+                  if p.is_symlink():
+                      raise ValueError("Unexpected package symlink")
+              s = path.lstat()
+              if not stat.S_ISREG(s.st_mode) or not 0 < s.st_size or (single_link and s.st_nlink != 1):
+                  raise ValueError("Expected nonempty regular package file")
+              if s.st_mode & (stat.S_ISUID | stat.S_ISGID | 0o022):
+                  raise ValueError("Unsafe package permissions")
+              return s.st_size
+
+          def digest(path):
+              with path.open("rb") as f:
+                  return hashlib.file_digest(f, "sha256").hexdigest()
+
+          def archive_digest(member, size):
+              args = ["/usr/bin/timeout", "--kill-after=5s", "60s", str(reader),
+                      "-offset", str(offset), "-processors", "1", "-data-queue", "16", "-frag-queue", "16",
+                      "-no-wildcards", "-strict-errors", "-cat", str(image), member]
+              with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, env={"PATH":"/usr/bin:/bin","LANG":"C"}) as proc:
+                  hasher, read = hashlib.sha256(), 0
+                  while True:
+                      block = proc.stdout.read(min(1024 * 1024, max(1, size - read + 1)))
+                      if not block:
+                          break
+                      read += len(block)
+                      if read > size:
+                          proc.stdout.close()
+                          raise ValueError("Too many embedded bytes")
+                      hasher.update(block)
+                  if proc.wait() != 0 or read != size:
+                      raise ValueError("Embedded archive member missing or unreadable")
+                  return hasher.hexdigest()
+
+          desktop_member = "com.ashide.desktop.desktop"
+          apprun_sha = "4c2527dfbd13c86ca1577f96a800e9918b119ca187237dfc216aefffece22603"
+
+          def bounded_archive_output(operation, members, limit):
+              args = ["/usr/bin/timeout", "--kill-after=5s", "60s", str(reader),
+                      "-offset", str(offset), "-processors", "1", "-data-queue", "16", "-frag-queue", "16",
+                      "-no-wildcards", "-strict-errors", operation, str(image), *members]
+              with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, env={"PATH":"/usr/bin:/bin","LANG":"C"}) as proc:
+                  output = proc.stdout.read(limit + 1)
+                  if len(output) > limit:
+                      proc.stdout.close()
+                      raise ValueError("Embedded launcher output exceeds its reviewed limit")
+                  if proc.wait() != 0 or not output:
+                      raise ValueError("Embedded launcher entry is unreadable")
+                  return output
+
+          def verified_launcher_modes(listing):
+              entries = {}
+              for line in listing.decode("ascii").splitlines():
+                  mode, owner, size, date, time, path = line.split(maxsplit=5)
+                  if path == "squashfs-root" and mode.startswith("d"):
+                      continue
+                  if not path.startswith("squashfs-root/"):
+                      raise ValueError("Unexpected embedded launcher path")
+                  name = path.removeprefix("squashfs-root/")
+                  if name not in {"AppRun", desktop_member} or name in entries:
+                      raise ValueError("Missing or ambiguous embedded launcher entry")
+                  if (not re.fullmatch(r"-[r-][w-][x-][r-]-[x-][r-]-[x-]", mode)
+                          or mode[1] != "r" or not re.fullmatch(r"[0-9]+/[0-9]+", owner)
+                          or not re.fullmatch(r"[1-9][0-9]*", size)):
+                      raise ValueError("Embedded launcher is not a safe regular file")
+                  if name == "AppRun":
+                      if mode[3] != "x" or int(size) != 2860:
+                          raise ValueError("Unexpected AppRun permissions or length")
+                  elif "x" in mode or int(size) > 16384:
+                      raise ValueError("Unexpected desktop permissions or length")
+                  entries[name] = int(size)
+              if set(entries) != {"AppRun", desktop_member}:
+                  raise ValueError("Missing embedded launcher entry")
+              return entries
+
+          def verify_desktop_command(data):
+              text = data.decode("utf-8")
+              if any(ord(c) < 32 and c != "\n" for c in text) or "\x7f" in text:
+                  raise ValueError("Unexpected desktop entry control character")
+              group = False
+              entries = {}
+              for line in text.split("\n"):
+                  if not line or line.startswith("#"):
+                      continue
+                  if line == "[Desktop Entry]" and not group:
+                      group = True
+                      continue
+                  key, sep, value = line.partition("=")
+                  base = key.partition("[")[0]
+                  if (not group or not sep or not re.fullmatch(r"[A-Za-z0-9-]+(?:\[[^\[\]]+\])?", key)
+                          or key in entries or (base in {"Exec", "TryExec", "DBusActivatable", "Actions"} and key != base)):
+                      raise ValueError("Unexpected or duplicate desktop entry directive")
+                  entries[key] = value
+              if (entries.get("Type"), entries.get("Exec"), entries.get("StartupWMClass")) != (
+                  "Application", "AppRun %U", "com.ashide.desktop"
+              ) or {"TryExec", "Actions"} & set(entries) or entries.get("DBusActivatable", "false") != "false":
+                  raise ValueError("Desktop entry does not select the exact approved AppRun command")
+
+          def exact_json(path, size_limit):
+              if not 0 < path.stat().st_size <= size_limit:
+                  raise ValueError("Invalid package metadata size")
+              def unique(pairs):
+                  d = dict(pairs)
+                  if len(d) != len(pairs):
+                      raise ValueError("Duplicate package metadata field")
+                  return d
+              return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+          if not all(re.fullmatch(r"[0-9a-f]{40}", v) for v in (source, tree, workflow)):
+              raise ValueError("Invalid Git identity")
+          length = require_regular(image, single_link=True)
+          if image.name != package_file or not image.stat().st_mode & stat.S_IXUSR:
+              raise ValueError("Unexpected AppImage name or mode")
+          before = digest(image)
+          bounds = (scratch / "squashfs-range").read_text(encoding="ascii").strip()
+          if not re.fullmatch(r"[0-9]+ [0-9]+", bounds):
+              raise ValueError("Invalid stock SquashFS bounds")
+          offset, payload = map(int, bounds.split())
+          if offset <= 0 or payload < 96 or offset + payload > length:
+              raise ValueError("Invalid embedded filesystem extent")
+          require_regular(reader, single_link=True)
+          if not reader.stat().st_mode & stat.S_IXUSR or digest(reader) != (
+              "b305985eb764b6d0ef757571e3e44044ebf71c827c4263efe576e9e14b4abcfb"
+          ):
+              raise ValueError("Stock zstd decoder changed after admission")
+          with image.open("rb") as src:
+              src.seek(offset)
+              if src.read(4) != b"hsqs":
+                  raise ValueError("Embedded filesystem magic shifted")
+          verified = {}
+          for member in member_paths:
+              file = unpacked / member
+              size = require_regular(file)
+              sha = digest(file)
+              if archive_digest(member, size) != sha:
+                  raise ValueError("Embedded QA member differs from verified stock output")
+              verified[member] = sha
+
+          launcher_sizes = verified_launcher_modes(bounded_archive_output("-lln", ("AppRun", desktop_member), 4096))
+          if archive_digest("AppRun", launcher_sizes["AppRun"]) != apprun_sha:
+              raise ValueError("Embedded AppRun is not the exact reviewed fail-closed launcher")
+          desktop = bounded_archive_output("-cat", (desktop_member,), launcher_sizes[desktop_member])
+          if len(desktop) != launcher_sizes[desktop_member]:
+              raise ValueError("Embedded desktop entry size changed")
+          verify_desktop_command(desktop)
+          verified["AppRun"] = apprun_sha
+          verified[desktop_member] = hashlib.sha256(desktop).hexdigest()
+          print("PUBLIC_QA_LAUNCHER_OK: the embedded AppRun and desktop launcher match the reviewed policy")
+
+          claim = exact_json(resources / "ash-package-input-identity.json", 65536)
+          cli = exact_json(resources / "app.asar.unpacked/out/package.json", 131072)
+          if (claim.get("appId"), claim.get("architecture"), claim.get("sourceCommit"), cli.get("commit")) != (
+              "com.ashide.desktop", "x64", source, source
+          ) or claim.get("capturedAppAsarSha256") != verified["resources/app.asar"] or (
+              claim.get("capturedCompiledCliPackageJsonSha256")
+              != verified["resources/app.asar.unpacked/out/package.json"]
+          ):
+              raise ValueError("Exact embedded source and CLI stamp did not match")
+          if digest(image) != before:
+              raise ValueError("AppImage changed during archive verification")
+
+          stage.mkdir(mode=0o700)
+          out = stage / package_file
+          with image.open("rb") as src, out.open("xb") as dst:
+              shutil.copyfileobj(src, dst, 1024 * 1024)
+          out.chmod(0o755)
+          if require_regular(out, single_link=True) != length or digest(out) != before:
+              raise ValueError("Staged AppImage bytes did not match")
+          (stage / "SHA256SUMS").write_text(f"{before}  {package_file}\n", encoding="utf-8")
+          (stage / "provenance.json").write_text(json.dumps({
+              "kind": "unsigned-public-qa-not-a-release", "sourceCommit": source, "sourceTree": tree,
+              "workflowCommit": workflow, "architecture": "x64", "artifact": package_file,
+              "size": length, "sha256": before, "embeddedMemberSha256": verified,
+          }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+          if {p.name for p in stage.iterdir()} != {package_file, "SHA256SUMS", "provenance.json"}:
+              raise ValueError("Unexpected upload member")
+          print("PUBLIC_QA_EMBEDDED_OK: exact stock members match the AppImage")
+          print("PUBLIC_QA_SHA256", before)
+          ATTEST_PY
+          latest="$(/usr/bin/env -i PATH=/usr/bin:/bin HOME="$d/home" LANG=C \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            /usr/bin/git ls-remote --exit-code https://github.com/Suraj-H675/Ash-IDE.git refs/heads/main)"
+          test "$latest" = "$GITHUB_SHA"$'\trefs/heads/main'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ash-ide-linux-x64-unsigned-public-qa-0a7a092
+          path: |
+            ${{ runner.temp }}/ashqa/public/ash-ide-linux.AppImage
+            ${{ runner.temp }}/ashqa/public/SHA256SUMS
+            ${{ runner.temp }}/ashqa/public/provenance.json
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          include-hidden-files: false
+          overwrite: false
