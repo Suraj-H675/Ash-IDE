@@ -3,12 +3,13 @@ import {
   removeSafeUntrackedDiscardTarget,
   removeSafeUntrackedDiscardTargets
 } from '../../../shared/git/paths/git-discard-path-safety'
+import type { GitDiscardDisposition } from '../../../shared/git/status/git-status-types'
 import { partitionTrackedPathSpecs } from '../../../shared/git/paths/git-tracked-pathspecs'
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { invalidateGitReadCaches } from './git-read-cache-invalidation'
-import { bulkPathspecCommands, literalPathspec } from './git-pathspec'
+import { bulkPathspecCommands, gitReportedPath, literalPathspec } from './git-pathspec'
 import { encodeGitPathspecs } from '../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from './drive-checkout-suspect-writes'
 
@@ -17,7 +18,7 @@ const DISCARD_WRITE = ['restore', '--worktree'] as const
 export async function discardChanges(
   worktreePath: string,
   filePath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions & { expectedDisposition?: GitDiscardDisposition } = {}
 ): Promise<void> {
   invalidateGitReadCaches()
   const resolvedWorktree = path.resolve(worktreePath)
@@ -27,16 +28,34 @@ export async function discardChanges(
       throw new Error(`Path "${filePath}" resolves outside the worktree`)
     }
 
-    let tracked = false
-    try {
-      await gitExecFileAsync(
-        ['ls-files', '--error-unmatch', '--', literalPathspec(filePath, worktreePath, options)],
-        {
-          ...gitOptionsForWorktree(worktreePath, options)
-        }
-      )
-      tracked = true
-    } catch {}
+    const { expectedDisposition } = options
+    let tracked: boolean
+    if (expectedDisposition !== undefined) {
+      if (expectedDisposition !== 'restore-tracked' && expectedDisposition !== 'delete-untracked') {
+        throw new Error('Unknown discard action')
+      }
+      // A failed read is not evidence of being untracked. Never swap the action the user accepted.
+      const trackedPaths = await listTrackedPathSpecs(worktreePath, [filePath], options)
+      tracked = expectedDisposition === 'restore-tracked'
+      const matches = tracked
+        ? trackedPaths.includes(gitReportedPath(filePath, worktreePath, options))
+        : trackedPaths.length === 0
+      if (!matches) {
+        throw new Error(
+          'This file’s Git status changed. Refresh Source Control and choose the action again.'
+        )
+      }
+    } else {
+      // Keep the established behavior for callers without a single-file confirmation.
+      tracked = false
+      try {
+        await gitExecFileAsync(
+          ['ls-files', '--error-unmatch', '--', literalPathspec(filePath, worktreePath, options)],
+          gitOptionsForWorktree(worktreePath, options)
+        )
+        tracked = true
+      } catch {}
+    }
 
     if (tracked) {
       await gitExecFileAsync(

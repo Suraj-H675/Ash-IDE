@@ -6,7 +6,10 @@ import { getConnectionId } from '@/lib/connection-context'
 import { basename } from '@/lib/path'
 import { bulkUnstageRuntimeGitPaths } from '@/runtime/runtime-git-working-tree-client'
 import { translate } from '@/i18n/i18n'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitDiscardDisposition,
+  GitStatusEntry
+} from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
   runDiscardAllForArea,
@@ -41,7 +44,7 @@ export function useSourceControlDiscardConfirmation({
   setIsExecutingBulk: (value: boolean) => void
   clearSelection: () => void
   discardMany: (paths: string[]) => Promise<void>
-  discardSingle: (path: string) => Promise<void>
+  discardSingle: (path: string, expectedDisposition?: GitDiscardDisposition) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
 }) {
   const [pendingDiscard, setPendingDiscard] = useState<PendingDiscardConfirmation | null>(null)
@@ -56,7 +59,10 @@ export function useSourceControlDiscardConfirmation({
     async (entry: GitStatusEntry): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(entry.path)
+        await discardSingle(
+          entry.path,
+          discardDeletesEntryFile(entry) ? 'delete-untracked' : 'restore-tracked'
+        )
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.

@@ -1,7 +1,10 @@
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitDiscardDisposition,
+  GitStatusEntry
+} from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import {
   editorFileHoldKey,
@@ -155,7 +158,7 @@ export function useSourceControlEntryMutations({
 
   // Throw for bulk callers to aggregate; per-row callers report their own failures.
   const discardSingle = useCallback(
-    async (filePath: string) => {
+    async (filePath: string, expectedDisposition?: GitDiscardDisposition) => {
       if (!worktreePath || !activeWorktreeId) {
         return
       }
@@ -179,7 +182,8 @@ export function useSourceControlEntryMutations({
             worktreePath,
             connectionId
           },
-          filePath
+          filePath,
+          expectedDisposition
         )
         notifyEditorExternalFileChange({
           worktreeId: activeWorktreeId,

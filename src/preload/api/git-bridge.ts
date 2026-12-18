@@ -3,7 +3,11 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../shared/git/remotes/git-fork-sync'
-import type { GitStagingArea, GitUpstreamStatus } from '../../shared/git/status/git-status-types'
+import type {
+  GitDiscardDisposition,
+  GitStagingArea,
+  GitUpstreamStatus
+} from '../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../shared/source-control/listing/source-control-entry-actions'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import type { GitStageWorktreeScope } from '../../shared/git/paths/git-stage-worktree-scope'
@@ -211,6 +215,7 @@ export const gitApi = {
     worktreePath: string
     filePath: string
     connectionId?: string
+    expectedDisposition?: GitDiscardDisposition
   }): Promise<void> => ipcRenderer.invoke('git:discard', args),
   bulkDiscard: (args: {
     worktreePath: string

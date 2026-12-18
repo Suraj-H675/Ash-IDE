@@ -602,6 +602,11 @@
       "reason": "Ash RT-07: Route saved views to strict terminal admission."
     },
     {
+      "path": "src/main/git/source-control/discard-changes.ts",
+      "sha256": "43ac97765e1930ea980d2925fb33f9175e9c9ab15eaaa91e8b8d15abfafff144",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
       "path": "src/main/grok/grok-hook-owners.ts",
       "sha256": "52a05294178d8b453ee622c6777322f93813d84e97a9a3a09cce98c411e9d359",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -654,6 +659,11 @@
     {
       "path": "src/main/ipc/ephemeral-vm.ts",
       "sha256": "aee70de669258e9694024c70c5c0db24f467db99cba08296094fa6d6a875254c",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/main/ipc/filesystem/filesystem-git-index-handlers.ts",
+      "sha256": "984036377d58b7a1529b8b11622654036666eb82b216c604c6d770ee5fe67431",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -1697,6 +1707,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/preload/api/git-operation-api.ts",
+      "sha256": "c7361f5775a9cb0e9fe3ecc8363299d9aa377960b56f64068954fa6bc17a7732",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
       "path": "src/preload/api/orca-profile-api.ts",
       "sha256": "e8a1e33e31bd6cedb20cbbca72301a95c6c72002d517d2e23ae1e5492936f4d5",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -2094,6 +2109,16 @@
     {
       "path": "src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx",
       "sha256": "0bd71de24a77496e6d75b110c0e948938dcdf8bf493c57ead95fe9a9afc7f987",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/renderer/src/components/right-sidebar/source-control/commit/use-discard-confirmation.ts",
+      "sha256": "7c58088a8f6a8887811747bbd2fef5708cfc77b25019ad72772a4ec131f5665e",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/renderer/src/components/right-sidebar/source-control/commit/use-entry-mutations.ts",
+      "sha256": "251964490c95fd7b272d1d1655651949a57536d4596e3776f2828ae94c751fc2",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -2822,6 +2847,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/runtime/runtime-git-working-tree-client.ts",
+      "sha256": "e2c4cd12d7be599bad17735ccf2e8a28619d39fdb92822c0fd32aa6bdf1a19ef",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
       "path": "src/renderer/src/runtime/runtime-jira-client.ts",
       "sha256": "ae5e00069d98bfc5ebf78f35e9710465f1653c708be0eb7c0cfaec23dcfa9d04",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -3004,6 +3034,11 @@
     {
       "path": "src/shared/codex-config-sync-types.ts",
       "sha256": "d6053f72962df731b35c1b946abe4e7edf4ae6653c726e333180ba722d62a088",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/shared/git/status/git-status-types.ts",
+      "sha256": "2bd4e0620a7d63b84341ba2545582e8dcae9adfa118d2fc2fdb5014963ecafaf",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5498,7 +5533,7 @@
     },
     {
       "path": "src/preload/api/git-bridge.ts",
-      "sha256": "85ae789dea8c30702fe5f5df97d4ad6a8242d40689ba0f604415c3ba7e863163",
+      "sha256": "46ac3b200126ad38997470b6123bd5076db07c339d280df9ed47fe2b50cef7d1",
       "reason": "Carry fresh working-tree intent to the existing Git diff IPC bridge."
     },
     {

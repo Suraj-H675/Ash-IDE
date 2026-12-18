@@ -2,6 +2,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../shared/git/remotes/git-fork-sync'
+import type { GitDiscardDisposition } from '../../shared/git/status/git-status-types'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import type { GitStageWorktreeScope } from '../../shared/git/paths/git-stage-worktree-scope'
@@ -132,6 +133,7 @@ export type GitOperationApi = {
     worktreePath: string
     filePath: string
     connectionId?: string
+    expectedDisposition?: GitDiscardDisposition
   }) => Promise<void>
   bulkDiscard: (args: {
     worktreePath: string

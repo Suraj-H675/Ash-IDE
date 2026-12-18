@@ -1,4 +1,5 @@
 export type GitFileStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked' | 'copied'
+export type GitDiscardDisposition = 'restore-tracked' | 'delete-untracked'
 export type GitStagingArea = 'staged' | 'unstaged' | 'untracked'
 export type GitConflictKind =
   | 'both_modified'

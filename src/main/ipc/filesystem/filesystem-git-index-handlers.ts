@@ -16,6 +16,7 @@ import {
 import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from './access/filesystem-path-containment'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
+import type { GitDiscardDisposition } from '../../../shared/git/status/git-status-types'
 import { parseGitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../shared/execution-host'
@@ -95,7 +96,12 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     'git:discard',
     async (
       _event,
-      args: { worktreePath: string; filePath: string; connectionId?: string }
+      args: {
+        worktreePath: string
+        filePath: string
+        connectionId?: string
+        expectedDisposition?: GitDiscardDisposition
+      }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -105,7 +111,11 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
         args.worktreePath,
         worktreePath
       )
-      await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await discardChanges(worktreePath, filePath, {
+        ...gitOptions,
+        admissionTier: 'interactive',
+        expectedDisposition: args.expectedDisposition
+      })
     }
   )
 

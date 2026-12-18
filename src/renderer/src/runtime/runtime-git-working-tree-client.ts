@@ -4,6 +4,8 @@ import {
 } from '../../../shared/git/paths/git-stage-worktree-scope'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
+import type { GitDiscardDisposition } from '../../../shared/git/status/git-status-types'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
@@ -176,14 +178,22 @@ export async function bulkDiscardRuntimeGitPaths(
 
 export async function discardRuntimeGitPath(
   context: RuntimeGitContext,
-  filePath: string
+  filePath: string,
+  expectedDisposition?: GitDiscardDisposition
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
     await window.api.git.discard({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
-      connectionId: context.connectionId
+      connectionId: context.connectionId,
+      // This confirmation fence is supported only by the same-version local desktop Main.
+      ...(expectedDisposition &&
+      target.kind === 'local' &&
+      !context.connectionId &&
+      !isPairedWebClientWindow()
+        ? { expectedDisposition }
+        : {})
     })
     return
   }
