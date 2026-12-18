@@ -78,7 +78,7 @@ export const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
 
 export type AutoSaveHolds = {
   /** Pauses autosave for these hold keys until the returned release runs. */
-  hold: (keys: ReadonlySet<string>) => () => void
+  hold: (keys: ReadonlySet<string>, policy?: 'pause-only') => () => void
   isHeld: (state: AppState, file: OpenFile) => boolean
   /** Re-show dismissed banners on dirty tabs when their hold exceeds its backstop. */
   flagOverdue: (state: AppState) => void
@@ -120,17 +120,21 @@ export function createAutoSaveHolds(
     }
   }
 
-  const hold = (keys: ReadonlySet<string>): (() => void) => {
+  const hold: AutoSaveHolds['hold'] = (keys, policy) => {
     let released = false
     let isOverdue = false
-    // Keep the hold while Git’s outcome is unknown; explain the pause and require explicit choice for later writes.
-    const backstop = window.setTimeout(() => {
-      backstops.delete(backstop)
-      isOverdue = true
-      add(overdue, keys, 1)
-      flagOverdue(getState())
-    }, AUTOSAVE_HOLD_BACKSTOP_MS)
-    backstops.add(backstop)
+    let backstop: number | undefined
+    if (policy !== 'pause-only') {
+      // Keep the ordinary hold while Git's outcome is unknown and explain the pause.
+      const timer = window.setTimeout(() => {
+        backstops.delete(timer)
+        isOverdue = true
+        add(overdue, keys, 1)
+        flagOverdue(getState())
+      }, AUTOSAVE_HOLD_BACKSTOP_MS)
+      backstop = timer
+      backstops.add(timer)
+    }
     add(counts, keys, 1)
     return () => {
       // Late discard settlement must not restart timers after controller disposal.
@@ -138,8 +142,10 @@ export function createAutoSaveHolds(
         return
       }
       released = true
-      window.clearTimeout(backstop)
-      backstops.delete(backstop)
+      if (backstop !== undefined) {
+        window.clearTimeout(backstop)
+        backstops.delete(backstop)
+      }
       add(counts, keys, -1)
       if (isOverdue) {
         add(overdue, keys, -1)

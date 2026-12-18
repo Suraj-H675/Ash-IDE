@@ -10,7 +10,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
-  type FileExplorerDeletionEditor
+  settleFileExplorerDeletionEditors
 } from './file-explorer-deletion-editors'
 import {
   confirmRemoteDelete,
@@ -36,7 +36,6 @@ import { translate } from '@/i18n/i18n'
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  openFiles: FileExplorerDeletionEditor[]
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
@@ -51,7 +50,6 @@ type UseFileDeletionResult = {
 
 export function useFileDeletion({
   activeWorktreeId,
-  openFiles,
   closeFile,
   refreshDir,
   setSelectedPaths,
@@ -72,6 +70,7 @@ export function useFileDeletion({
       const operationOwner = node.operationOwner ?? { kind: 'unresolved' as const }
       // Unresolved owners use remote copy and fail closed below; they must never reach local filesystem authorization.
       const isRemote = operationOwner.kind !== 'local'
+      const releases: (() => void)[] = []
 
       try {
         const operationGuard = captureFileExplorerOperationGuard(
@@ -87,17 +86,31 @@ export function useFileDeletion({
         }
 
         const operationRoute = operationGuard.assertCurrent()
+        const before = useAppStore.getState()
         const filesToClose = getFileExplorerDeletionEditors(
-          useAppStore.getState(),
-          openFiles,
+          before,
+          before.openFiles,
           node.path,
           operationRoute
         )
         // Save dirty buffers before snapshot/trash; quiescing alone would discard edits, and failed saves must abort deletion.
         const dirtyFiles = filesToClose.filter((file) => file.isDirty)
         await Promise.all(dirtyFiles.map((file) => requestEditorFileSave({ fileId: file.id })))
-        // Quiesce trailing autosaves so they cannot recreate trashed files.
-        await Promise.all(filesToClose.map((file) => requestEditorSaveQuiesce({ fileId: file.id })))
+        // Own each hold through the deletion outcome, including a canceled Trash fallback.
+        const quiesced = await Promise.allSettled(
+          filesToClose.map((file) =>
+            requestEditorSaveQuiesce({ fileId: file.id, holdAutosave: 'explorer-delete' })
+          )
+        )
+        for (const result of quiesced) {
+          if (result.status === 'fulfilled') {
+            releases.push(result.value)
+          }
+        }
+        const failure = quiesced.find((result) => result.status === 'rejected')
+        if (failure) {
+          throw failure.reason
+        }
 
         // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
         operationGuard.assertCurrent()
@@ -185,8 +198,23 @@ export function useFileDeletion({
           })
         }
 
-        for (const file of filesToClose) {
-          closeFile(file.id)
+        // A reply may outlive the original route. Never close editors on a replacement host.
+        let originalRouteStillCurrent = false
+        try {
+          operationGuard.assertCurrent()
+          originalRouteStillCurrent = true
+        } catch {
+          // The old host's delete succeeded, but it no longer owns this editor action.
+        }
+        if (originalRouteStillCurrent) {
+          settleFileExplorerDeletionEditors(
+            useAppStore.getState,
+            before,
+            filesToClose,
+            node.path,
+            operationRoute,
+            closeFile
+          )
         }
 
         if (activeWorktreeId) {
@@ -222,10 +250,13 @@ export function useFileDeletion({
         )
         return false
       } finally {
+        for (const release of releases) {
+          release()
+        }
         inFlightRef.current.delete(node.path)
       }
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, openFiles, refreshDir]
+    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
   )
 
   const requestDelete = useCallback(

@@ -150,9 +150,14 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       const discard = 'fileId' in detail && detail.discard === true
       if ('fileId' in detail) {
         matchingFiles = state.openFiles.filter((file) => file.id === detail.fileId)
-        // Views can republish discarded text while writes drain; keep autosave held until cleanup finishes.
-        if (discard) {
-          release = holdAutoSave(new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))))
+        const isExplorerDelete = !discard && detail.holdAutosave === 'explorer-delete'
+        if (discard || isExplorerDelete) {
+          // Trash confirmation can be abandoned without touching bytes. Keep autosave paused,
+          // but let watcher notices and the guarded write, not elapsed time, determine a disk conflict.
+          release = holdAutoSave(
+            new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))),
+            isExplorerDelete ? 'pause-only' : undefined
+          )
         }
       } else {
         // Hold all workspace views during Git discard; older-host compare fallback cannot reject a write that read just before Git changed disk.

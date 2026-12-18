@@ -1847,6 +1847,16 @@
       "reason": "Ash ED-04/ED-08: show recoverable unsaved text as a selectable read-only draft without saving or recreating a missing or binary disk file."
     },
     {
+      "path": "src/renderer/src/components/editor/autosave/editor-autosave-holds.ts",
+      "sha256": "0c09db01035e3080720c577e058675ed629beee6e1ef5d159e8647858fdbd54e",
+      "reason": "Scope the Explorer Delete autosave hold so waiting for a cancelable operation cannot invent a disk conflict."
+    },
+    {
+      "path": "src/renderer/src/components/editor/save/queue/editor-save-queue-contract.ts",
+      "sha256": "fd0aed8c37e8ebeb3d3eea5956e94c2c49a65fcba8bcc736da6de144180b6875",
+      "reason": "Scope the Explorer Delete autosave hold so waiting for a cancelable operation cannot invent a disk conflict."
+    },
+    {
       "path": "src/renderer/src/components/editor/useEditorPanelContentState.ts",
       "sha256": "f3356def88c38978381f2a2061271b516f9acbeec70587bed3f3d70a49c5f9d0",
       "reason": "Route explicit conflict Reload through the existing content loaders without evicting an unaccepted cache."
@@ -2060,6 +2070,21 @@
       "path": "src/renderer/src/components/onboarding/use-onboarding-flow.ts",
       "sha256": "7c36e18fe3316ece34831fc054e915c88ed6370d7957e967cefdaa3868833a13",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/renderer/src/components/right-sidebar/file-explorer/mutations/file-explorer-deletion-editors.ts",
+      "sha256": "577e2b83f3b9a6018edb86b1cac317b1b94a4a3f1571ad76b9919488bc20c986",
+      "reason": "Keep post-admission editor input across File Explorer Delete and release the matching autosave hold on every outcome."
+    },
+    {
+      "path": "src/renderer/src/components/right-sidebar/file-explorer/mutations/useFileDeletion.ts",
+      "sha256": "f996ef158330f4b522ef19b67de7ab3a053a47bf82883a9941c514267e6a80e2",
+      "reason": "Keep post-admission editor input across File Explorer Delete and release the matching autosave hold on every outcome."
+    },
+    {
+      "path": "src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts",
+      "sha256": "a93070e41ac472bfa6aa2700f626b511187bdd804b9c49d717ce4d71b6c00b37",
+      "reason": "Keep post-admission editor input across File Explorer Delete and release the matching autosave hold on every outcome."
     },
     {
       "path": "src/renderer/src/components/right-sidebar/index.tsx",
@@ -5308,12 +5333,12 @@
     },
     {
       "path": "src/renderer/src/components/editor/autosave/editor-autosave-controller.ts",
-      "sha256": "fe80aaeee6a01feeb31ede2759220bad8283725dd7253768ee6472d9a0f6f95e",
+      "sha256": "f91fd3dfbd2731e331537f56ed8fe940aeb2edb8ddc4bf1a4f82f9c83edfc2b6",
       "reason": "Ash: Preserve newer edits during explicit saves and before completing Save and Close."
     },
     {
       "path": "src/renderer/src/components/editor/autosave/editor-autosave.ts",
-      "sha256": "1b970250b1d593ced99ef0af2d56c077c12b0158afc5656dc28ebcd3f12f022a",
+      "sha256": "844fc612029d1cac63b7f38e5af7d5286769ebedc59f911d5dc09c8a8571d3eb",
       "reason": "Carry the original watcher fence through delayed path notifications so an older event cannot cancel a newer Reload."
     },
     {
