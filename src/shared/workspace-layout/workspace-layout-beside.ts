@@ -24,6 +24,7 @@ export const SESSION_FIELD_OWNERS = {
   localOnlyScrollbackByTabId: 'fact',
   activeWorktreeIdsOnShutdown: 'carried',
   openFilesByWorktree: 'layout',
+  localUnstagedDiffDraftsByWorktree: 'view',
   activeFileIdByWorktree: 'view',
   markdownFrontmatterVisible: 'view',
   browserTabsByWorktree: 'layout',

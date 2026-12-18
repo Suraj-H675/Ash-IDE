@@ -69,7 +69,12 @@ function keepPriorRows(
 ): void {
   const kept = filterWorkspaceRows(prior, (workspaceId) => frozen.has(workspaceId))
   for (const [field, ownership] of Object.entries(WORKSPACE_SESSION_FIELD_OWNERSHIP)) {
-    if (!isSessionField(field) || ownership === 'global' || ownership === 'hostPrivate') {
+    if (
+      !isSessionField(field) ||
+      ownership === 'global' ||
+      ownership === 'hostPrivate' ||
+      ownership === 'clientLocal'
+    ) {
       continue
     }
     if (ownership === 'worktreeArray') {

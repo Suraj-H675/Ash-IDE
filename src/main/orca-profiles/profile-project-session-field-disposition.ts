@@ -46,6 +46,11 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onTransfer: 'copiedByBespokeRule'
   },
   openFilesByWorktree: { onRepoRemoval: 'prunedByOwnerKey', onTransfer: 'copiedByBespokeRule' },
+  // Copy-only recovery survives catalog retirement and never transfers with a project.
+  localUnstagedDiffDraftsByWorktree: {
+    onRepoRemoval: 'notRepoScoped',
+    onTransfer: 'notTransferred'
+  },
   activeFileIdByWorktree: { onRepoRemoval: 'prunedByOwnerKey', onTransfer: 'copiedByOwnerKey' },
   markdownFrontmatterVisible: {
     onRepoRemoval: 'prunedByBespokeRule',

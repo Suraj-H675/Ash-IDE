@@ -1,4 +1,5 @@
 import { detectLanguage } from '@/lib/language-detect'
+import { isLocalDiffDraftClient } from '@/lib/local-diff-draft-checkout'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '../../../types'
@@ -22,6 +23,7 @@ export type HydratedEditorSessionState = Pick<
   | 'editorBufferViews'
   | 'editorBufferDetached'
   | 'editorDrafts'
+  | 'parkedLocalUnstagedDiffDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileId'
   | 'activeFileIdByWorktree'
@@ -159,6 +161,10 @@ export function buildHydratedEditorSessionState(
       ...viewIndex,
       editorBufferDetached: {},
       editorDrafts,
+      // Old path, catalog instance and baseline bytes cannot prove physical checkout identity.
+      parkedLocalUnstagedDiffDrafts: isLocalDiffDraftClient()
+        ? session.localUnstagedDiffDraftsByWorktree
+        : undefined,
       markdownFrontmatterVisible,
       activeFileId: nextActiveFileId,
       activeFileIdByWorktree: filteredActiveFileIdByWorktree,

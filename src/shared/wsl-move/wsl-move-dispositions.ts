@@ -127,6 +127,10 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   ),
   tabsByWorktree: moveDisposition(22),
   openFilesByWorktree: moveDisposition(26),
+  localUnstagedDiffDraftsByWorktree: notApplicableDisposition(
+    26,
+    'Only for local Linux editor views; never a WSL host record.'
+  ),
   activeFileIdByWorktree: moveDisposition(27),
   activeBrowserTabIdByWorktree: moveDisposition(29),
   activeTabTypeByWorktree: moveDisposition(27),

@@ -4,6 +4,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/constant
 import { getTerminalActivationSpawnSuppression } from '../../terminal-activation-spawn-suppression'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import { keepRetiredLocalDiffDrafts } from '@/lib/workspace-session-local-diff-drafts'
 import { locateTerminalTab } from '../../../terminals/terminal-tab-location'
 import {
   admitTerminalRecoveryRemount,
@@ -140,7 +141,7 @@ export function createPurgeWorktreeTerminalState(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['purgeWorktreeTerminalState'] {
-  return (worktreeTargets) => {
+  return (worktreeTargets, options) => {
     const purgeableWorktreeTargets = worktreeTargets.filter((target) => {
       const worktreeId = typeof target === 'string' ? target : target.id
       return worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
@@ -156,9 +157,10 @@ export function createPurgeWorktreeTerminalState(
       )
     )
     settleAttentionRemovedBy(set, get, () =>
-      get().updateAgentStatusState((s, changedPaneKeys) =>
-        buildWorktreePurgeState(s, purgeableWorktreeTargets, changedPaneKeys)
-      )
+      get().updateAgentStatusState((s, changedPaneKeys) => {
+        const purge = buildWorktreePurgeState(s, purgeableWorktreeTargets, changedPaneKeys)
+        return options?.automaticCatalogRemoval ? keepRetiredLocalDiffDrafts(s, purge) : purge
+      })
     )
   }
 }

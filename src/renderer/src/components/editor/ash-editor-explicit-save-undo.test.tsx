@@ -16,6 +16,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
+import { workspaceSessionStateSchema } from '../../../../shared/workspace-session/workspace-session-schema'
+import type { WorkspaceSessionPatch } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { useAppSessionPersistence } from '@/app-shell/use-app-session-persistence'
+import { reconcileHydratedWorkspaceTabModels } from '@/app-shell/reconcile-hydrated-workspace-tab-models'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace-session'
+import { RecoveredDiffDrafts } from './RecoveredDiffDrafts'
+import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
+import { forgetAuthoritativelyRemovedWorktrees } from '@/store/slices/worktrees/listing/authoritative-worktree-removal-memory'
+import {
+  splitWorkspaceSessionByHost,
+  mergeWorkspaceSessionsFromHosts
+} from '@/lib/workspace-session-host-split'
 import { openUncommittedEntry } from '../right-sidebar/source-control/listing/open-uncommitted-entry'
 import { shouldRetainExplicitSaveDraft } from './save/queue/editor-explicit-save-draft-hold'
 import {
@@ -109,6 +121,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   widgetSave = undefined
   detach?.()
   vi.restoreAllMocks()
@@ -237,13 +250,13 @@ function installFixtureGitDiff() {
   return diff
 }
 
-function openUnstagedDiff(): string {
+function openUnstagedDiff(worktreeId = 'wt-1'): string {
   useAppStore.getState().closeFile(id, { captureRecentlyClosed: false })
-  useAppStore.setState({ activeWorktreeId: 'wt-1' })
+  useAppStore.setState({ activeWorktreeId: worktreeId })
   installFixtureGitDiff()
   openUncommittedEntry(
     useAppStore.getState(),
-    'wt-1',
+    worktreeId,
     root,
     { path: 'notes.txt', status: 'modified', area: 'unstaged' },
     { preview: false }
@@ -575,3 +588,201 @@ it('ignores a failed older comparison after a fresh Source Control reopen succee
   expect(await readFile(path, 'utf8')).toBe(freshDisk)
   expect(write).not.toHaveBeenCalled()
 })
+
+it.each([
+  'unchanged disk',
+  'external text',
+  'external binary',
+  'no catalog',
+  'same-path replacement',
+  'authoritative removal'
+] as const)(
+  'keeps a neutral copy separate from Source after restart with %s',
+  async (diskState) => {
+    const worktreeId = `repo-1::${root}`
+    const catalog = useAppStore.getState().worktreesByRepo
+    useAppStore.setState({
+      worktreesByRepo: {
+        'repo-1': [{ ...catalog['repo-1'][0], id: worktreeId, instanceId: 'original-checkout' }]
+      }
+    })
+    const fileId = openUnstagedDiff(worktreeId)
+    const change = useAppStore.getState()
+    change.openFile({
+      filePath: path,
+      relativePath: 'notes.txt',
+      worktreeId,
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    const sourceId = useAppStore.getState().openFiles.find((file) => file.mode === 'edit')!.id
+    change.setLastKnownDiskSignature(sourceId, getDiskBaselineSignature(oldDisk))
+    change.setEditorDraft(sourceId, 'independent Source edit')
+    change.markFileDirty(sourceId, true)
+    openUncommittedEntry(
+      change,
+      worktreeId,
+      root,
+      { path: 'notes.txt', status: 'modified', area: 'unstaged' },
+      { preview: false }
+    )
+    const remoteWorktreeId = 'remote::/somewhere'
+    change.openDiff(worktreeId, path, 'notes.txt', 'plaintext', true, { selection: 'none' })
+    // Open and stage a second candidate in the same scope without replacing either dirty view.
+    change.openDiff(worktreeId, join(root, 'clean.txt'), 'clean.txt', 'plaintext', false, {
+      selection: 'none'
+    })
+    const write = vi.spyOn(window.api.fs, 'writeFile')
+    const { repos, worktreesByRepo } = useAppStore.getState()
+    const initialSession = buildWorkspaceSessionPayload(useAppStore.getState())
+    const patch = vi
+      .fn<(snapshot: WorkspaceSessionPatch) => Promise<void>>()
+      .mockResolvedValue(undefined)
+    Object.assign(window.api, {
+      session: { patch },
+      ui: { onWindowCloseRequested: () => () => {} }
+    })
+    useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+    function PersistingDiffFixture() {
+      useAppSessionPersistence()
+      return <ControlledDiffSaveFixture fileId={fileId} />
+    }
+    const initial = render(<PersistingDiffFixture />)
+    const modified = await screen.findByRole('textbox', { name: 'Modified diff editor' })
+    expect(modified).toHaveProperty('value', oldDisk)
+    vi.useFakeTimers()
+    fireEvent.change(modified, { target: { value: firstSave } })
+    const { openFiles, editorDrafts } = useAppStore.getState()
+    expect(openFiles.find((file) => file.id === fileId)?.isDirty).toBe(true)
+    expect(editorDrafts[fileId]).toBe(firstSave)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(175)
+    })
+    expect(patch).toHaveBeenCalled()
+    const latestDraft = 'latest unsaved text from the Changes editor\n'
+    fireEvent.change(modified, { target: { value: latestDraft } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(175)
+    })
+    if (diskState === 'authoritative removal') {
+      act(() => {
+        expect(
+          mergeFetchedWorktrees(useAppStore.setState, useAppStore.getState, {
+            repoId: 'repo-1',
+            hostId: 'local',
+            ownerWasMissingAtStart: false,
+            requestStartedWorktrees: worktreesByRepo['repo-1'],
+            refresh: {
+              status: 'admitted',
+              executionHostId: 'local',
+              result: { repoId: 'repo-1', source: 'git', authoritative: true, worktrees: [] }
+            }
+          })
+        ).toBe('applied')
+      })
+      expect(useAppStore.getState().openFiles.some((file) => file.id === fileId)).toBe(false)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(175)
+      })
+      forgetAuthoritativelyRemovedWorktrees('local', [worktreeId])
+    }
+    const onDiskSession = workspaceSessionStateSchema.parse(
+      JSON.parse(
+        JSON.stringify(Object.assign({}, initialSession, ...patch.mock.calls.map(([p]) => p)))
+      )
+    )
+    const saved = onDiskSession.localUnstagedDiffDraftsByWorktree
+    expect(saved?.[worktreeId]).toEqual([
+      expect.objectContaining({ filePath: path, dirtyDraftContent: latestDraft })
+    ])
+    if (diskState !== 'authoritative removal') {
+      expect(onDiskSession.openFilesByWorktree?.[worktreeId]).toEqual([
+        expect.objectContaining({ filePath: path, dirtyDraftContent: 'independent Source edit' })
+      ])
+    }
+    expect(onDiskSession.activeFileIdByWorktree?.[worktreeId]).not.toBe(fileId)
+    const full = buildWorkspaceSessionPayload(useAppStore.getState())
+    expect(full.localUnstagedDiffDraftsByWorktree).toEqual(saved)
+    const remote = 'runtime:other'
+    const parts = splitWorkspaceSessionByHost(
+      { ...full, tabsByWorktree: { ...full.tabsByWorktree, [remoteWorktreeId]: [] } },
+      (id) => (id === remoteWorktreeId ? remote : 'local')
+    )
+    expect(parts[remote]).toBeDefined()
+    expect(parts[remote]?.localUnstagedDiffDraftsByWorktree).toBeUndefined()
+    expect(
+      mergeWorkspaceSessionsFromHosts({
+        ...parts,
+        [remote]: {
+          ...parts[remote]!,
+          localUnstagedDiffDraftsByWorktree: { [worktreeId]: [] }
+        }
+      }).localUnstagedDiffDraftsByWorktree
+    ).toEqual(saved)
+    expect(await readFile(path, 'utf8')).toBe(oldDisk)
+    expect(write).not.toHaveBeenCalled()
+
+    initial.unmount()
+    vi.useRealTimers()
+    const currentDisk =
+      diskState === 'external text'
+        ? Buffer.from('new disk bytes')
+        : diskState === 'external binary'
+          ? Buffer.from([0, 255, 7])
+          : Buffer.from(oldDisk)
+    await writeFile(path, currentDisk)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    useAppStore.setState({
+      repos,
+      worktreesByRepo:
+        diskState === 'no catalog' || diskState === 'authoritative removal'
+          ? {}
+          : diskState === 'same-path replacement'
+            ? { 'repo-1': [{ ...worktreesByRepo['repo-1'][0], branch: 'refs/heads/replacement' }] }
+            : worktreesByRepo
+    })
+    const startup = useAppStore.getState()
+    startup.hydrateWorkspaceSession(onDiskSession)
+    startup.hydrateTabsSession(onDiskSession)
+    startup.hydrateEditorSession(onDiskSession)
+    reconcileHydratedWorkspaceTabModels(onDiskSession, startup.reconcileWorktreeTabModels)
+    const restored = useAppStore.getState()
+    expect(restored.parkedLocalUnstagedDiffDrafts).toEqual(saved)
+    expect(restored.openFiles.some((file) => file.mode === 'diff')).toBe(false)
+    expect(restored.editorDrafts[fileId]).toBeUndefined()
+    if (diskState !== 'authoritative removal') {
+      const source = restored.openFiles.find(
+        (file) => file.mode === 'edit' && file.filePath === path
+      )
+      expect(restored.editorDrafts[source!.id]).toBe('independent Source edit')
+    }
+
+    const copy = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    Object.assign(window.api.ui, { writeClipboardText: copy })
+    render(<RecoveredDiffDrafts />)
+    fireEvent.click(screen.getByRole('button', { name: 'Review recovered drafts' }))
+    expect(await screen.findByRole('dialog', { name: 'Recovered Changes drafts' })).not.toBeNull()
+    const draft = screen.getByRole('textbox', { name: path })
+    expect(draft).toHaveProperty('readOnly', true)
+    expect(draft).toHaveProperty('value', latestDraft)
+    expect(copy).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy draft' }))
+    })
+    expect(copy).toHaveBeenCalledExactlyOnceWith(latestDraft)
+
+    // An explicit open with the historical path now loads its own clean disk view, not any copy.
+    useAppStore.setState({ worktreesByRepo })
+    openUncommittedEntry(useAppStore.getState(), worktreeId, root, {
+      path: 'notes.txt',
+      status: 'modified',
+      area: 'unstaged'
+    })
+    expect(useAppStore.getState().editorDrafts[fileId]).toBeUndefined()
+    expect(
+      buildWorkspaceSessionPayload(useAppStore.getState()).localUnstagedDiffDraftsByWorktree
+    ).toEqual(saved)
+    expect(write).not.toHaveBeenCalled()
+    expect(await readFile(path)).toEqual(currentDisk)
+  }
+)

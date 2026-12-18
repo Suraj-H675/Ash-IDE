@@ -3,6 +3,7 @@ import type { WorkspaceSessionState } from './workspace-session-state-types'
 export type WorkspaceSessionFieldOwnership =
   | 'global'
   | 'hostPrivate'
+  | 'clientLocal'
   | 'worktreeKeyed'
   | 'worktreeArray'
   | 'tabKeyed'
@@ -25,6 +26,7 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   pairedTerminalTabCloseIntentsByEnvironment: 'global',
   tabsByWorktree: 'worktreeKeyed',
   openFilesByWorktree: 'worktreeKeyed',
+  localUnstagedDiffDraftsByWorktree: 'clientLocal',
   activeFileIdByWorktree: 'worktreeKeyed',
   activeBrowserTabIdByWorktree: 'worktreeKeyed',
   activeTabTypeByWorktree: 'worktreeKeyed',

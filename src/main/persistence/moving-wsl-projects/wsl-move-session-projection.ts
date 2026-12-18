@@ -80,6 +80,7 @@ function projectSessionField(
           )
         : undefined
     case 'hostPrivate':
+    case 'clientLocal':
       return undefined
   }
 }

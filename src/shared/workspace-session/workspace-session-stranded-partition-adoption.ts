@@ -171,6 +171,7 @@ function entryWorkspaceResolver(
   switch (ownership) {
     case 'global':
     case 'hostPrivate':
+    case 'clientLocal':
       return null
     case 'worktreeKeyed':
     case 'worktreeArray':
@@ -297,6 +298,7 @@ export function adoptStrandedHostPartitionSession(
     switch (ownership) {
       case 'global':
       case 'hostPrivate':
+      case 'clientLocal':
         // 'local' owns the globals; hostPrivate is main's own per-partition fence.
         break
       case 'worktreeKeyed':

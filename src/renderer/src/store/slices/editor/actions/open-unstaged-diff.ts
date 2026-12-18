@@ -1,3 +1,4 @@
+import { captureLocalDiffDraftCheckout } from '@/lib/local-diff-draft-checkout'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
@@ -25,6 +26,7 @@ export function createOpenUnstagedDiff(
       const selection = options?.selection
       let editorItemTargetGroupId = options?.targetGroupId
       let editorItemFileId = ''
+      let editorItemIsPreview = isPreview
       set((s) => {
         const runtimeEnvironmentId = resolveDiffRuntimeEnvironmentId(
           s,
@@ -57,6 +59,10 @@ export function createOpenUnstagedDiff(
             ...activeResult
           }
         }
+        const checkout =
+          !staged && !runtimeEnvironmentId
+            ? captureLocalDiffDraftCheckout(s, { worktreeId, filePath, relativePath })
+            : undefined
         const newFile: OpenFile = {
           id,
           filePath,
@@ -66,6 +72,7 @@ export function createOpenUnstagedDiff(
           isDirty: false,
           mode: 'diff',
           diffSource,
+          ...(checkout ? { localDiffDraftCheckout: checkout } : {}),
           branchOldPath: staged ? options?.oldPath : undefined,
           conflict: undefined,
           skippedConflicts: undefined,
@@ -99,7 +106,7 @@ export function createOpenUnstagedDiff(
         worktreeId,
         relativePath,
         'diff',
-        isPreview,
+        editorItemIsPreview,
         editorItemTargetGroupId,
         selection
       )

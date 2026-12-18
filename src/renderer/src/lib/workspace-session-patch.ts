@@ -132,6 +132,7 @@ export function buildWorkspaceSessionPatch(
     hasAnyChangedField(changed, [
       'openFiles',
       'editorDrafts',
+      'parkedLocalUnstagedDiffDrafts',
       'markdownFrontmatterVisible',
       'activeFileIdByWorktree',
       'activeTabTypeByWorktree'
@@ -144,7 +145,8 @@ export function buildWorkspaceSessionPatch(
         snapshot.editorDrafts,
         snapshot.markdownFrontmatterVisible,
         snapshot.activeFileIdByWorktree,
-        snapshot.activeTabTypeByWorktree
+        snapshot.activeTabTypeByWorktree,
+        snapshot
       )
     )
   }

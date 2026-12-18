@@ -1,4 +1,5 @@
 import type { AppState } from '../../../types'
+import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import {
   editorBufferSiblingViewIds,
@@ -16,6 +17,7 @@ import {
 export type EditorDraftState = {
   // Why: drafts live in the store (not a hidden mounted EditorPanel, #300) so the editor UI can unmount without losing edits.
   editorDrafts: Record<string, string>
+  parkedLocalUnstagedDiffDrafts?: WorkspaceSessionState['localUnstagedDiffDraftsByWorktree']
   setEditorDraft: (fileId: string, content: string) => void
   setCsvPreviewOnly: (fileId: string, enabled: boolean) => void
   clearEditorDraft: (fileId: string) => void

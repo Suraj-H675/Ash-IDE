@@ -16,6 +16,7 @@ export type ShutdownCheckpointPersistDeps = {
   buildSessionSnapshots: () => WorkspaceSessionHostSnapshot[]
   buildUiPatch: () => Partial<PersistedUIState>
   hasDirtyOpenFiles: () => boolean
+  hasParkedRecoveryCopies: () => boolean
   /** Allow durable-session fallback during intentional restart or app quit/close, subject to draft protection. */
   isDegradableShutdownInProgress: () => boolean
   stageBeforeUnloadSync: (args: ShutdownCheckpointStageArgs) => void
@@ -33,6 +34,11 @@ export function createShutdownCheckpointPersist(
   let fullStagingFailedOnPriorAttempt = false
   const run = (): void => {
     const shouldCaptureSession = deps.shouldCaptureSession()
+    if (!shouldCaptureSession && deps.hasParkedRecoveryCopies()) {
+      throw new Error(
+        'Recovered editor drafts cannot be checkpointed until workspace restore is ready.'
+      )
+    }
     if (shouldCaptureSession) {
       deps.captureTerminalBuffers()
       try {
@@ -45,9 +51,11 @@ export function createShutdownCheckpointPersist(
         })
       }
     }
-    // Dirty drafts exist only in the full snapshot and must never be traded for an update.
+    // Parked copies may have no live tabs, and a periodic patch is not a durable receipt.
     const canDegradeToDurableSession = (): boolean =>
-      deps.isDegradableShutdownInProgress() && !deps.hasDirtyOpenFiles()
+      deps.isDegradableShutdownInProgress() &&
+      !deps.hasDirtyOpenFiles() &&
+      !deps.hasParkedRecoveryCopies()
     let sessionSnapshots: WorkspaceSessionHostSnapshot[] = []
     let degraded = false
     try {

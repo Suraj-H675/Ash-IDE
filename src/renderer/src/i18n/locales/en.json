@@ -488,6 +488,16 @@
     }
   },
   "editor": {
+    "diffRecovery": {
+      "available": "Unsaved Changes drafts are available.",
+      "review": "Review recovered drafts",
+      "title": "Recovered Changes drafts",
+      "description": "These are local copies. The paths show where the text came from; copying a draft does not reopen or write any file.",
+      "copies": "Recovered copies",
+      "copied": "Copied",
+      "copy": "Copy draft",
+      "copyFailed": "Could not copy. Select the text to copy it."
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"

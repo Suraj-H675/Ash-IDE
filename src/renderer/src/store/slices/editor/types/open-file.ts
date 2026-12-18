@@ -1,5 +1,6 @@
 import type { RecentlyClosedTabPosition } from '../../recently-closed-tabs'
 import type { EditorFileOperationProvenance } from '@/lib/editor-file-operation-owner'
+import type { LocalDiffDraftCheckout } from '@/lib/local-diff-draft-checkout'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
@@ -48,6 +49,8 @@ export type OpenFile = {
   terminalArtifactGrantId?: string
   /** Host provenance captured when the tab opened; mutations reject replacement owners. */
   operationProvenance?: EditorFileOperationProvenance
+  /** Checkout admitted when a local unstaged Diff opened; never follow a later catalog occupant. */
+  localDiffDraftCheckout?: LocalDiffDraftCheckout
   /** Why: preview tabs mirror a source file's live draft; storing its ID lets the preview follow unsaved edits without becoming editable. */
   markdownPreviewSourceFileId?: string
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */

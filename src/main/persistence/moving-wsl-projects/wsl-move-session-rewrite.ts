@@ -126,6 +126,7 @@ export function wslMoveHostSessionSeed(
       !isSessionField(field) ||
       ownership === 'global' ||
       ownership === 'hostPrivate' ||
+      ownership === 'clientLocal' ||
       UNSEEDED_FIELDS.has(field)
     ) {
       continue

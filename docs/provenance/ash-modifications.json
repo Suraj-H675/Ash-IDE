@@ -1752,11 +1752,6 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
-      "path": "src/renderer/src/app-shell/AppRootSurfaces.tsx",
-      "sha256": "20b1d3b90418901e9a1067b374ed7fad35ed7f7a9c3c6e7b8f9f1f98ec8bff9d",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
       "path": "src/renderer/src/app-shell/AppWorkspaceShell.tsx",
       "sha256": "3754579dd5920ed1c5a6d25b1ebf93dc17323914bfeee4452feb3f0f6df5a138",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -2689,11 +2684,6 @@
     {
       "path": "src/renderer/src/i18n/locales/de.json",
       "sha256": "3ce37111671977077b488c9168b3066a0971e1d7a506d8ee2131c1472f4cc05d",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
-      "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "1fd5021f959141c15af4a06ab0de443e0119ae6effc8bc69ee6f06af36d1785c",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -5630,11 +5620,6 @@
       "path": "src/renderer/src/store/terminals/terminal-tab-close.ts",
       "sha256": "bfbfd4b2dd6daeb302e5e3e512a1432364d18bc4bc6e4b45217ea8c5aefb18e0",
       "reason": "Pass only the captured explicit terminal close snapshot to the last-tab landing path."
-    },
-    {
-      "path": "src/renderer/src/lib/workspace-session.ts",
-      "sha256": "2091d7e0c2129b92022da0f7de6ff0ca7c08a47cff520eb651dd1a5881ee2711",
-      "reason": "Keep the explicit local project folder for the exact terminal reopen without changing later split defaults or session persistence."
     },
     {
       "path": "src/renderer/src/lib/worktree-activation-store-contract.ts",

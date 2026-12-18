@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import NewWorkspaceComposerModal from '../components/NewWorkspaceComposerModal'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
+import { RecoveredDiffDrafts } from '../components/editor/RecoveredDiffDrafts'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/RecentTabSwitcher'
 import { NativeChatResumeOnRestartModal } from '../components/NativeChatResumeRuntimeModal'
@@ -148,6 +149,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
+      <RecoveredDiffDrafts />
       {statusBarVisible ? (
         <Suspense
           fallback={

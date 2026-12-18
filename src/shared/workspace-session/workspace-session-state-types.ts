@@ -32,6 +32,17 @@ export type PersistedOpenFile = {
   liveTail?: boolean
 }
 
+/** Only client-local, independently owned editable Diff drafts. Not an ordinary file/tab record. */
+export type LocalUnstagedDiffDraft = {
+  filePath: string
+  relativePath: string
+  repoId: string
+  worktreeRoot: string
+  worktreeInstanceId?: string
+  dirtyDraftContent: string
+  lastKnownDiskSignature: string
+}
+
 export type WorkspaceSessionState = {
   activeRepoId: string | null
   /** Scope-aware active owner for folder workspaces. Legacy worktree UI still reads activeWorktreeId. */
@@ -49,7 +60,9 @@ export type WorkspaceSessionState = {
   activeWorktreeIdsOnShutdown?: string[]
   /** Edit-mode files open at shutdown; transient diff/conflict views are rebuilt on demand. */
   openFilesByWorktree?: Record<string, PersistedOpenFile[]>
-  /** Per-worktree active editor file ID (filePath) at shutdown. */
+  /** Historical workspace ID → copy-only unstaged Diff recovery; never shared or reopened as a file. */
+  localUnstagedDiffDraftsByWorktree?: Record<string, LocalUnstagedDiffDraft[]>
+  /** Per-worktree active editor file ID at shutdown. */
   activeFileIdByWorktree?: Record<string, string | null>
   /** Per-file markdown preview front-matter visibility. Absent entry means hidden. */
   markdownFrontmatterVisible?: Record<string, boolean>

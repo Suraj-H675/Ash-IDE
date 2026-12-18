@@ -239,7 +239,10 @@ export function createWorktreeEventRuntime(
         // A forced-local refresh owns only the local host's panes.
         (options?.forceLocalOwner ? LOCAL_EXECUTION_HOST_ID : undefined)
       afterState.purgeWorktreeTerminalState(
-        purgeHostId ? removed.map((id) => hostWorktreeTarget({ id, hostId: purgeHostId })) : removed
+        purgeHostId
+          ? removed.map((id) => hostWorktreeTarget({ id, hostId: purgeHostId }))
+          : removed,
+        { automaticCatalogRemoval: true }
       )
       afterState.removeWorkspaceSpaceWorktrees(removed)
     }

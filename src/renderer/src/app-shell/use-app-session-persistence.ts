@@ -84,6 +84,10 @@ export function useAppSessionPersistence(): void {
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
       hasDirtyOpenFiles: () => useAppStore.getState().openFiles.some((file) => file.isDirty),
+      hasParkedRecoveryCopies: () =>
+        Object.values(useAppStore.getState().parkedLocalUnstagedDiffDrafts ?? {}).some(
+          (drafts) => drafts.length > 0
+        ),
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),

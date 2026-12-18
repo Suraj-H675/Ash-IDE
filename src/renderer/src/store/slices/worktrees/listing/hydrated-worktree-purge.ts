@@ -92,7 +92,9 @@ export function purgeHydratedWorktrees(
       `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,
       stale
     )
-    runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState(stale))
+    runAsAutomaticDeselection(() =>
+      get().purgeWorktreeTerminalState(stale, { automaticCatalogRemoval: true })
+    )
   }
   set({ hasHydratedWorktreePurge: true })
 }

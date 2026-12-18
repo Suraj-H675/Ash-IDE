@@ -169,6 +169,10 @@ export function splitWorkspaceSessionByHost(
     if (value === undefined) {
       continue
     }
+    if (ownership === 'clientLocal') {
+      localSlice[field] = value
+      continue
+    }
     // Seed explicit empty containers locally so merge preserves their presence.
     if (ownership !== 'global' && ownership !== 'hostPrivate') {
       localSlice[field] ??= Array.isArray(value) ? [] : {}
@@ -316,6 +320,12 @@ export function mergeWorkspaceSessionsFromHosts(slices: HostSessionSlices): Work
       WORKSPACE_SESSION_FIELD_OWNERSHIP
     ) as (keyof WorkspaceSessionState)[]) {
       const ownership = WORKSPACE_SESSION_FIELD_OWNERSHIP[field]
+      if (ownership === 'clientLocal') {
+        if (slice === local && slice[field] !== undefined) {
+          ;(out as WorkspaceSessionRecord)[field] = slice[field]
+        }
+        continue
+      }
       if (ownership === 'global' || ownership === 'hostPrivate') {
         continue
       }

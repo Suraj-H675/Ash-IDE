@@ -172,6 +172,23 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = z.o
     'openFilesByWorktree',
     salvagingRecord(worktreeIdSchema, salvagingArray(persistedOpenFileSchema))
   ),
+  localUnstagedDiffDraftsByWorktree: salvagedOptional(
+    'localUnstagedDiffDraftsByWorktree',
+    salvagingRecord(
+      worktreeIdSchema,
+      salvagingArray(
+        z.object({
+          filePath: z.string().min(1),
+          relativePath: z.string().min(1),
+          repoId: z.string().min(1),
+          worktreeRoot: z.string().min(1),
+          worktreeInstanceId: z.string().min(1).optional(),
+          dirtyDraftContent: z.string(),
+          lastKnownDiskSignature: z.string().min(1)
+        })
+      )
+    )
+  ),
   activeFileIdByWorktree: salvagedOptional(
     'activeFileIdByWorktree',
     salvagingRecord(worktreeIdSchema, z.string().nullable())
