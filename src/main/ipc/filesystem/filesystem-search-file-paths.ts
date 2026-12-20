@@ -47,6 +47,8 @@ export async function searchQuickOpenFilePaths(
     includeIgnored?: boolean
     followSymlinks?: boolean
     query: string
+    /** An eligible exact literal, when a local Go to File input also looks like a line address. */
+    preferExactPath?: string
     limit: number
     excludePaths?: string[]
     signal?: AbortSignal
@@ -82,15 +84,26 @@ export async function searchQuickOpenFilePaths(
   // Fresh ranker per attempt so a retry cannot double-count paths from the aborted scan.
   const scanOnce = async (): Promise<QuickOpenFilePathSearchResult> => {
     const ranker = new QuickOpenPathRanker(args.query, args.limit)
+    let exactPath: string | undefined
     await scanRipgrepPaths({
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
       excludePathPrefixes,
       wslDistro,
-      ranker,
+      consider: (path) => {
+        if (path === args.preferExactPath) {
+          exactPath = path
+        } else {
+          ranker.consider(path)
+        }
+      },
       signal: args.signal,
       wslDistroForOutput
     })
+    // Only paths admitted by this same scan can win the literal interpretation.
+    if (exactPath !== undefined) {
+      return { paths: [exactPath], totalCount: 1, truncated: false }
+    }
     const result = ranker.result()
     return { ...result, truncated: result.totalCount > args.limit }
   }
@@ -119,7 +132,7 @@ function scanRipgrepPaths(args: {
   authorizedRootPath: string
   excludePathPrefixes: readonly string[]
   wslDistro?: string
-  ranker: QuickOpenPathRanker
+  consider: (path: string) => void
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -171,7 +184,7 @@ function scanRipgrepPaths(args: {
         shouldIncludeQuickOpenPath(relPath) &&
         !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes)
       ) {
-        args.ranker.consider(relPath)
+        args.consider(relPath)
       }
     }
     const cleanup = (): void => {

@@ -15,7 +15,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 export { isNestedWorktreePath, getNestedWorktreeExcludePaths } from './quick-open-nested-worktrees'
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import { isQuickOpenRemoteQueryTooLarge } from '@/components/quick-open-search'
+import {
+  isQuickOpenRemoteQueryTooLarge,
+  QUICK_OPEN_RESULT_LIMIT
+} from '@/components/quick-open-search'
 import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../shared/quick-open-listing-limits'
 import {
   cancelRuntimeFileList,
@@ -23,10 +26,14 @@ import {
   searchRuntimeFilePaths
 } from '@/runtime/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/runtime-file-request-debounce'
-import { splitFileNameFilterTokens } from '../../../shared/file-name-filter-tokens'
 import {
+  createRuntimeFileListing,
+  getCappedLocalSearch,
+  getLocalLiteralResolution,
   nextCappedLocalListing,
-  type CappedLocalListing
+  type CappedLocalListing,
+  type RuntimeFileListing,
+  type RuntimeFileListState
 } from '@/components/quick-open-capped-local-listing'
 import { useAppStore } from '@/store'
 import { useFileListWorktree, useWorktreesForRepo } from '@/store/selectors'
@@ -38,22 +45,7 @@ import {
 } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 
-export type RuntimeFileListState = {
-  files: string[]
-  loading: boolean
-  loadError: string | null
-  recentError?: string | null
-  truncated?: boolean
-  operationOwner?: FileExplorerOperationOwner
-}
-
-/** Files settled for one request key; local listings key without the query, so they answer every query. */
-type RuntimeFileListing = {
-  requestKey: string
-  files: string[]
-  truncated: boolean
-  recentError?: string | null
-}
+export type { RuntimeFileListState } from '@/components/quick-open-capped-local-listing'
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
@@ -67,6 +59,7 @@ export function useRuntimeFileListForWorktree({
   worktreeId,
   query,
   hostFilterWhenCapped = false,
+  localPathQueryWhenCapped,
   recentPaths
 }: {
   enabled: boolean
@@ -75,6 +68,8 @@ export function useRuntimeFileListForWorktree({
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host. */
   hostFilterWhenCapped?: boolean
+  /** Use Go to File's fuzzy scan, not the Explorer substring filter, after a local inventory hits its cap. */
+  localPathQueryWhenCapped?: string
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -117,19 +112,22 @@ export function useRuntimeFileListForWorktree({
   const includeIgnored = useAppStore((state) => state.settings?.showGitIgnoredFiles ?? true)
   const followSymlinks = useAppStore((state) => state.settings?.followSymlinkedDirectories ?? false)
   const recentKey = JSON.stringify(recentPaths ?? [])
-  const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
-  // Why: a capped listing can omit matches, so only then pay for a host scan per query.
-  const hostNameFilter =
-    hostFilterWhenCapped &&
-    runtimeEnvironmentId === null &&
-    connectionId === undefined &&
-    cappedLocalListing?.key === listingKey &&
-    !cappedLocalListing.hostFilterFailed
-      ? splitFileNameFilterTokens(query ?? '').join(' ')
-      : ''
-  const eligibilityKey = `${listingKey}\n${recentKey}`
+  const listingKey = JSON.stringify({
+    workspace: [worktreeId, worktreePath, operationOwnerKey, excludeRequest.key],
+    options: [includeIgnored, followSymlinks, activeTargetStatus]
+  })
+  const { nameFilter: hostNameFilter, pathQuery: localPathQuery } = getCappedLocalSearch(
+    operationOwner.kind === 'local' ? cappedLocalListing : null,
+    listingKey,
+    localPathQueryWhenCapped ?? query,
+    localPathQueryWhenCapped !== undefined ? 'path' : hostFilterWhenCapped ? 'name' : null
+  )
+  const usesLocalPathSearch = localPathQuery !== ''
+  const pathSearchQuery = usesLocalPathSearch ? localPathQuery : remoteQuery
+  const eligibilityKey = JSON.stringify([listingKey, recentKey])
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const searchMode = usesRuntimePathSearch ? 'remote' : usesLocalPathSearch ? 'local' : 'list'
+  const requestKey = JSON.stringify([eligibilityKey, searchMode, pathSearchQuery, hostNameFilter])
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -196,16 +194,16 @@ export function useRuntimeFileListForWorktree({
         truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
       }))
     const request =
-      usesRuntimePathSearch && remoteQuery.length > 0
+      pathSearchQuery.length > 0
         ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
             searchRuntimeFilePaths(requestContext, {
               includeIgnored,
               ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
               followSymlinks,
-              query: remoteQuery,
-              limit: 32,
+              query: pathSearchQuery,
+              limit: usesLocalPathSearch ? QUICK_OPEN_RESULT_LIMIT : 32,
               excludePaths,
-              ...(connectionId ? { requestToken } : {}),
+              ...(connectionId || usesLocalPathSearch ? { requestToken } : {}),
               signal: requestAbortController.signal
             })
           )
@@ -220,25 +218,33 @@ export function useRuntimeFileListForWorktree({
         if (cancelled) {
           return
         }
+        const literal = getLocalLiteralResolution(
+          usesLocalPathSearch ? pathSearchQuery : undefined,
+          result.files
+        )
         const publish = (next: typeof result & { recentError?: string }): void => {
           if (!cancelled) {
-            setListing({ requestKey, ...next })
+            setListing(createRuntimeFileListing(requestKey, next, literal))
             setListedOperationOwner(requestOperationOwner)
           }
         }
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
-        if (!usesRuntimePathSearch && !hostNameFilter) {
+        if (!usesRuntimePathSearch && !usesLocalPathSearch && !hostNameFilter) {
           setCappedLocalListing((current) =>
             nextCappedLocalListing(current, listingKey, result.truncated)
           )
+        }
+        if (literal?.matched) {
+          return
         }
         return mergeQuickOpenRecentCandidates({
           result,
           completeInventory:
             !result.truncated &&
             !hostNameFilter &&
-            (!usesRuntimePathSearch || remoteQuery.length === 0),
+            !usesLocalPathSearch &&
+            (!usesRuntimePathSearch || pathSearchQuery.length === 0),
           candidatePaths: JSON.parse(recentKey),
           cache: eligibleRecentCache,
           key: eligibilityKey,
@@ -295,8 +301,9 @@ export function useRuntimeFileListForWorktree({
     target.canList,
     worktreeId,
     worktreePath,
-    remoteQuery,
+    pathSearchQuery,
     remoteQueryTooLarge,
+    usesLocalPathSearch,
     usesRuntimePathSearch
   ])
 
@@ -306,6 +313,7 @@ export function useRuntimeFileListForWorktree({
     loadError,
     truncated: currentListing.truncated,
     recentError: currentListing.recentError,
-    operationOwner: listedOperationOwner
+    operationOwner: listedOperationOwner,
+    localLiteral: currentListing.localLiteral
   }
 }

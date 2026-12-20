@@ -70,12 +70,15 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [selectedPath, setSelectedPath] = useState('')
   const worktreePath = activeWorktree?.path ?? null
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
-  const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
-    enabled: visible && !absoluteQuery,
-    worktreeId: activeWorktreeId,
-    query: parsedTarget.pathQuery,
-    recentPaths: history
-  })
+  const { files, loading, loadError, truncated, recentError, localLiteral } =
+    useRuntimeFileListForWorktree({
+      enabled: visible && !absoluteQuery,
+      worktreeId: activeWorktreeId,
+      query: parsedTarget.pathQuery,
+      // The host must see both interpretations before its ranked output cap can discard a literal.
+      localPathQueryWhenCapped: deferredQuery,
+      recentPaths: history
+    })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
   const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
@@ -89,17 +92,23 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(
-    () =>
-      files.includes(deferredQuery.trim()) ? { pathQuery: deferredQuery.trim() } : parsedTarget,
-    [files, deferredQuery, parsedTarget]
-  )
+  const effectiveTarget = useMemo(() => {
+    const rawPath = deferredQuery.trim()
+    // Only the request-owned decision can interpret a capped query as a literal.
+    const hasLiteral = localLiteral
+      ? localLiteral.matched && localLiteral.path === rawPath
+      : files.includes(rawPath)
+    return hasLiteral ? { pathQuery: rawPath } : parsedTarget
+  }, [files, deferredQuery, parsedTarget, localLiteral])
   const filtered = useMemo(() => {
     if (absoluteQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
+    if (localLiteral?.matched && localLiteral.path === effectiveTarget.pathQuery) {
+      return [{ path: localLiteral.path, score: 0 }]
+    }
     return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history)
-  }, [absoluteQuery, parsedTarget.pathQuery, effectiveTarget.pathQuery, files, history])
+  }, [absoluteQuery, parsedTarget, effectiveTarget, files, history, localLiteral])
 
   const handleSelect = useCallback(
     async (selectedPath: string) => {

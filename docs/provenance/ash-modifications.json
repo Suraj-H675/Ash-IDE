@@ -5765,6 +5765,36 @@
       "path": "src/renderer/src/components/terminal-pane/use-terminal-pane-tab-detach-actions.ts",
       "sha256": "541d0fe331a2a5abc1870f917e637916915cee24a8d0110f2ac6d82926187fda",
       "reason": "Fence ordinary locally stamped detach requests against replaced PTY ownership."
+    },
+    {
+      "path": "src/main/ipc/filesystem/filesystem-search-handlers.ts",
+      "sha256": "de8132a9ce72577494fad5bb27fc29ff98e130eaac248f1e349dfb7e24f89b87",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/renderer/src/components/QuickOpen.tsx",
+      "sha256": "6c8f18799b1ffc3d432c27767e8b8b1f6dfc04f7978233406b5a10116be24b52",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/renderer/src/components/quick-open-file-list.ts",
+      "sha256": "abc4e2698d51bb7405a3c35d8999bf743217aef53ab0ccc40d0cfb77177978de",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/renderer/src/runtime/runtime-file-search-client.ts",
+      "sha256": "6a78f359ac7e0d2180a106ac8067c22b703e255c065066a63ad8ddc170accd5f",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/renderer/src/components/quick-open-capped-local-listing.ts",
+      "sha256": "582a570efe98f883356917b2a35f77d1df8ca434568cecb7e0157c11b16217be",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/main/ipc/filesystem/filesystem-search-file-paths.ts",
+      "sha256": "bb3893e567c481e9eb5d3aedc05737a7da94a50b8517c44af6f33740e64646d7",
+      "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
     }
   ]
 }

@@ -1,5 +1,11 @@
 import { ipcMain } from 'electron'
 import { listQuickOpenFiles } from './filesystem-list-files'
+import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
+import { QUICK_OPEN_RESULT_LIMIT } from '../../../shared/quick-open-path-search'
+import {
+  isQuickOpenAbsolutePath,
+  parseQuickOpenQueryTarget
+} from '../../../shared/quick-open-query-target'
 import {
   isFileNameFilterQueryTooLarge,
   pathMatchesFileNameFilterTokens,
@@ -36,6 +42,34 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
         // This process serves no SSH targets; preserve the disconnected empty-list contract.
         if (args.connectionId) {
           return []
+        }
+        if (args.searchQuery !== undefined) {
+          // Ranked local search is a separate mode, not a recent-path or Explorer-name listing.
+          const limit = args.maxResults ?? QUICK_OPEN_RESULT_LIMIT + 1
+          if (
+            !controller ||
+            typeof args.searchQuery !== 'string' ||
+            args.candidatePaths !== undefined ||
+            args.nameFilter !== undefined ||
+            !Number.isSafeInteger(limit) ||
+            limit < 1 ||
+            limit > QUICK_OPEN_RESULT_LIMIT + 1
+          ) {
+            return []
+          }
+          const target = parseQuickOpenQueryTarget(args.searchQuery)
+          const { paths } = await searchQuickOpenFilePaths(args.rootPath, store, {
+            query: target.pathQuery,
+            ...(target.line !== undefined && !isQuickOpenAbsolutePath(target.pathQuery)
+              ? { preferExactPath: args.searchQuery.trim() }
+              : {}),
+            limit,
+            excludePaths: args.excludePaths,
+            includeIgnored: args.includeIgnored,
+            followSymlinks: args.followSymlinks,
+            signal: controller.signal
+          })
+          return paths
         }
         if (args.nameFilter !== undefined && isFileNameFilterQueryTooLarge(args.nameFilter)) {
           return []
