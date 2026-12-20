@@ -1,13 +1,35 @@
-import { expect, vi } from 'vitest'
-import type { fixture } from './pty-desktop-human-input.test'
+import { expect, type MockInstance, vi } from 'vitest'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
 } from '../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../shared/terminal/input/terminal-input'
+import type { TerminalPreviewConnectResult } from '../../../shared/terminal/replay/terminal-preview'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+
+type FencedWrite = (
+  type: string,
+  payload: { sessionId: string; incarnationId?: string; data: string }
+) => Promise<unknown>
+
+type PreviewInputFixture = {
+  delivered: { id: string; data: string }[]
+  fenced: Pick<MockInstance<FencedWrite>, 'mockImplementationOnce'>
+  initialGeneration: string
+  runtime: Pick<
+    OrcaRuntimeService,
+    'onPtyData' | 'getPtyOutputSequence' | 'serializeTerminalBuffer'
+  >
+  dashboardConnect(id: string, previousGeneration?: string): Promise<TerminalPreviewConnectResult>
+  dashboardInput(id: string, data: string, generation?: string): Promise<boolean>
+  dashboardPaint(id: string, generation: string): unknown
+  connectAndPaint(id: string): Promise<string>
+  resize(id: string, cols: number, rows: number): void
+  close(): void
+}
 
 export async function exerciseFramedPreviewPasteRebind(
-  f: Awaited<ReturnType<typeof fixture>>,
+  f: PreviewInputFixture,
   pty: string,
   paste: string,
   scenario: 'same-view' | 'wrong-generation' | 'unframed-payload' | 'before-first-write'
@@ -69,7 +91,7 @@ export async function exerciseFramedPreviewPasteRebind(
 }
 
 export async function exercisePreviewPaintCatchup(
-  f: Awaited<ReturnType<typeof fixture>>,
+  f: PreviewInputFixture,
   pty: string
 ): Promise<void> {
   try {
@@ -90,7 +112,7 @@ export async function exercisePreviewPaintCatchup(
 }
 
 export async function exerciseLaggingPreviewSnapshot(
-  f: Awaited<ReturnType<typeof fixture>>,
+  f: PreviewInputFixture,
   pty: string
 ): Promise<void> {
   try {

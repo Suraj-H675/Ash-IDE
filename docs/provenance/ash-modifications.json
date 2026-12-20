@@ -4173,12 +4173,12 @@
     },
     {
       "path": "config/tsconfig.node.json",
-      "sha256": "4668360c27ddac46d4cd9b0e4ee977d99da6b5343ee9f2aa8a3963c39477319e",
+      "sha256": "579168b6ce5633a3c2a12c45f4a157e4eede3c472c60e8f42be2abec6299a47a",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "config/tsconfig.tc.web.json",
-      "sha256": "ac1ecd100bfc87ea17aabe286ecc04f5c6c41937eb090b0881e786d1e1c7a4d3",
+      "sha256": "b0e32367cc6f165f4e483fba459f005bc2f5673878a13174c286e52f3c2ea4ab",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {

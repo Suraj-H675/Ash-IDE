@@ -68,7 +68,7 @@ function fakeContents(id: number) {
   })
 }
 
-export async function fixture() {
+async function fixture() {
   const runtime = new OrcaRuntimeService({
     getRepo: () => undefined,
     getRepos: () => [],

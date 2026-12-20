@@ -102,6 +102,8 @@
     "../src/main/window/macos-app-activation.ts"
   ],
   "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
     "paths": {
       "@renderer/*": ["../src/renderer/src/*"],
       "@/*": ["../src/renderer/src/*"]
