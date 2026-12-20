@@ -11,7 +11,7 @@ function readArg(name) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const repoRoot = resolve(import.meta.dirname, '../../../..')
-  const iconPath = join(repoRoot, 'resources', 'build', 'icon.ico')
+  const iconPath = join(repoRoot, 'resources', 'ash-build', 'icon.ico')
   const crateRoot = join(repoRoot, 'native', 'windows-agent-hook')
   compileWindowsRustExecutable({
     repoRoot,

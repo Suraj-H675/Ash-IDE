@@ -100,7 +100,7 @@ describe('Windows CLI launcher', () => {
         hookScript,
         join('config', 'scripts', 'native-build', 'windows', 'windows-rust-executable-build.mjs'),
         join('config', 'scripts', 'native-build', 'windows', 'windows-pe-imports.mjs'),
-        join('resources', 'build', 'icon.ico'),
+        join('resources', 'ash-build', 'icon.ico'),
         ...[
           'src/main.rs',
           'build.rs',

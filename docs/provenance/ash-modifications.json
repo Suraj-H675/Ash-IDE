@@ -2,6 +2,11 @@
   "sourceCommit": "55697aec91390357540103f49991458f756b41cc",
   "modifications": [
     {
+      "path": "config/scripts/native-build/windows/build-windows-agent-hook.mjs",
+      "sha256": "8017653114a9255a90dbc4d897e7bcecbb4bb21c4786f495a1f81a4deefee129",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
       "path": "config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs",
       "sha256": "2e680e112bcaab1078914c5379414e4f1142c7ee1eb5c011cb56a195bddde462",
       "reason": "Check the desktop README when optional translations are absent while still validating tracked and unstaged translations."
@@ -3273,7 +3278,7 @@
     },
     {
       "path": "config/scripts/native-build/windows/build-windows-cli-launcher.test.mjs",
-      "sha256": "f95adc662eb250354c3ee49b7b4ecb54b3a60e94316598ce851b2c3c0b3704b6",
+      "sha256": "9a12a0fc1df476e32ecc73cc15bd061ee5b91cbacbf59e1028c1d323486856f7",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
