@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
@@ -61,7 +61,12 @@ it('does not select retired Linear/telemetry SDKs in Linux or macOS runtime depe
   )
   for (const platform of ['linux', 'darwin']) {
     const resources = createPackagedRuntimeNodeModuleResources(platform)
-    const names = resources.map(({ to }) => to.replace(/^node_modules\//, ''))
+    const names = resources.map(({ to }) =>
+      to
+        .split(sep)
+        .join('/')
+        .replace(/^node_modules\//, '')
+    )
     for (const packageName of excluded) {
       expect(names, platform).not.toContain(packageName)
     }
@@ -162,8 +167,9 @@ it.each([
   'unexpected-private-source/secrets.json'
 ])('refuses private checkout or unexpected root %s inside app.asar', async (path) => {
   const resources = await makeArchive(['package.json', 'out/main/index.js', path])
+  const root = path.split('/')[0]
   expect(() => verifyAshPackagedAsarHygiene(resources)).toThrow(
-    '[ash-package-hygiene] unexpected private/build roots in app.asar:'
+    new Error(`[ash-package-hygiene] unexpected private/build roots in app.asar: ${root}`)
   )
 })
 

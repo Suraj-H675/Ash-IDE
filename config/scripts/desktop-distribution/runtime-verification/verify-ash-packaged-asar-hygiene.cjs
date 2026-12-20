@@ -1,5 +1,5 @@
 const { existsSync, readFileSync, readdirSync } = require('node:fs')
-const { join, posix } = require('node:path')
+const { join, posix, sep } = require('node:path')
 const { extractFile, listPackage } = require('@electron/asar')
 const {
   EXCLUDED_TASK_TRACKER_CLI_ARTIFACTS
@@ -43,7 +43,9 @@ const EXCLUDED_VENDOR_NODE_MODULES = [
 
 function verifyAshPackagedAsarHygiene(resourcesDir) {
   const archivePath = join(resourcesDir, 'app.asar')
-  const entries = listPackage(archivePath)
+  // ASAR exposes native separators, while hygiene policy uses slash-separated archive paths.
+  const entries = listPackage(archivePath).map((entry) => entry.split(sep).join('/'))
+  const readEntry = (name) => extractFile(archivePath, name.split('/').join(sep)).toString('utf8')
   if (entries.length === 0) {
     throw new Error('[ash-package-hygiene] packaged app.asar has no files')
   }
@@ -93,7 +95,7 @@ function verifyAshPackagedAsarHygiene(resourcesDir) {
   )
   const preloads = []
   if (normalizedEntries.has(preloadPath)) {
-    preloads.push(extractFile(archivePath, preloadPath).toString('utf8'))
+    preloads.push(readEntry(preloadPath))
   }
   const unpackedPreload = join(resourcesDir, 'app.asar.unpacked', ...preloadPath.split('/'))
   if (existsSync(unpackedPreload)) {
@@ -114,7 +116,7 @@ function verifyAshPackagedAsarHygiene(resourcesDir) {
   const mainEntry = 'out/main/index.js'
   const mainSources = []
   if (normalizedEntries.has(mainEntry)) {
-    mainSources.push(extractFile(archivePath, mainEntry).toString('utf8'))
+    mainSources.push(readEntry(mainEntry))
   }
   const unpackedMain = join(resourcesDir, 'app.asar.unpacked', ...mainEntry.split('/'))
   if (existsSync(unpackedMain)) {
@@ -142,7 +144,7 @@ function verifyAshPackagedAsarHygiene(resourcesDir) {
   const updaterSources = [...preloads, ...mainSources]
   for (const chunk of normalizedEntries) {
     if (/^out\/main\/chunks\/[^/]+\.js$/.test(chunk)) {
-      updaterSources.push(extractFile(archivePath, chunk).toString('utf8'))
+      updaterSources.push(readEntry(chunk))
     }
   }
   if (updaterSources.some((source) => excludedUpdaterCode.test(source))) {
@@ -207,7 +209,7 @@ function verifyAshPackagedAsarHygiene(resourcesDir) {
     if (!importer.startsWith('out/') || !importer.endsWith('.js')) {
       continue
     }
-    const source = extractFile(archivePath, importer).toString('utf8')
+    const source = readEntry(importer)
     literalModuleReference.lastIndex = 0
     for (const match of source.matchAll(literalModuleReference)) {
       const specifier = match[1] ?? match[2]
