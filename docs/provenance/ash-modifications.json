@@ -2373,7 +2373,7 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/SidebarSettingsHelpMenu.tsx",
-      "sha256": "2e90d4b0378ddd436fe6fc003b39d7ccc86374b053b3ca5df1b628eb059ef713",
+      "sha256": "e3f27e2c5a55c3b2626615732031388f5efb42eb5d5ab35b9234a864b5460221",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -3468,7 +3468,7 @@
     },
     {
       "path": "src/main/ipc/app.ts",
-      "sha256": "b66c5644257027e0d42ba82ae8e0b820d67a27aec421388c2f44f4988e3fcc12",
+      "sha256": "e63755394a253de802022b8bba7817c0971c56902f2eca29d99e2a75245bfecf",
       "reason": "Ash M8 EX-03: retire application-plugin guest and build entrypoints while preserving browser, document-preview, native-chat, and daemon boundaries."
     },
     {

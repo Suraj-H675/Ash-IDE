@@ -182,13 +182,11 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     }, 150)
   })
 
-  ipcMain.handle('app:restart', async () => {
-    // Normal quit flushes daemon checkpoints and telemetry.
-    await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-    setTimeout(() => {
-      relaunchApp('admin-restart')
-      quitProcess()
-    }, 150)
+  ipcMain.handle('app:restart', () => {
+    // Native close may proceed without an unresponsive renderer's final checkpoint.
+    throw new Error(
+      'Automatic restart is unavailable. Save open edits. Choose Exit or Quit (not Quit Completely), then reopen Ash IDE. This does not restart a separately running server.'
+    )
   })
 
   ipcMain.handle('app:restartAsAdministrator', async () => {

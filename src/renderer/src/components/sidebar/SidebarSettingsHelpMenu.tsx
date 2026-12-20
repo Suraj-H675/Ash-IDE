@@ -22,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
 import { showOnboardingFromRenderer } from '../onboarding/show-onboarding-event'
@@ -69,10 +68,8 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
 
   const settingsShortcut = useShortcutKeyDetails('app.settings')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [isRestartingAsh, setIsRestartingAsh] = useState(false)
   const lastShowOnboardingAtRef = React.useRef(0)
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
-  const mountedRef = useMountedRef()
   const updateCheckHint = getUpdateCheckHint()
 
   const showMilestones =
@@ -93,18 +90,9 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
   }
 
   const handleRestartAsh = (): void => {
-    if (isRestartingAsh) {
-      return
-    }
-    setIsRestartingAsh(true)
-    toast.info('Restarting Ash IDE…')
-    void window.api.app.restart().catch((error) => {
-      if (mountedRef.current) {
-        setIsRestartingAsh(false)
-        toast.error("Couldn't restart Ash IDE.", {
-          description: error instanceof Error ? error.message : undefined
-        })
-      }
+    toast.info('How to reopen Ash IDE', {
+      description:
+        'Save open edits. Choose Exit or Quit (not Quit Completely), then reopen Ash IDE. This does not restart a separately running server.'
     })
   }
 
@@ -264,9 +252,9 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
               </>
             ) : null}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={handleRestartAsh} disabled={isRestartingAsh}>
+            <DropdownMenuItem onSelect={handleRestartAsh}>
               <RotateCw className="size-3.5" />
-              Restart Ash IDE
+              How to reopen Ash IDE
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

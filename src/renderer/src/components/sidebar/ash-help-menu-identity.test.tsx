@@ -9,9 +9,13 @@ const fixture = vi.hoisted(() => ({
   openUrl: vi.fn(),
   updaterCheck: vi.fn(),
   restart: vi.fn(),
-  showOnboarding: vi.fn()
+  showOnboarding: vi.fn(),
+  restartGuidance: vi.fn()
 }))
 
+vi.mock('sonner', () => ({
+  toast: { info: fixture.restartGuidance }
+}))
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
@@ -94,6 +98,7 @@ afterEach(() => {
 
 it('exposes only Ash-owned Help links and hides absent updater and Orca feedback routes', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  fixture.restart.mockResolvedValue(undefined)
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
@@ -110,7 +115,7 @@ it('exposes only Ash-owned Help links and hides absent updater and Orca feedback
     const text = menu.textContent ?? ''
     expect(text).toContain('Report an issue')
     expect(text).toContain('GitHub')
-    expect(text).toContain('Restart Ash IDE')
+    expect(text).toContain('How to reopen Ash IDE')
     expect(text).toContain('Keyboard Shortcuts')
     expect(text).toContain('Onboarding')
     expect(text).not.toMatch(
@@ -123,6 +128,12 @@ it('exposes only Ash-owned Help links and hides absent updater and Orca feedback
       expect(button).toBeDefined()
       act(() => button!.click())
     }
+    click('How to reopen Ash IDE')
+    expect(fixture.restart).not.toHaveBeenCalled()
+    expect(fixture.restartGuidance).toHaveBeenCalledExactlyOnceWith('How to reopen Ash IDE', {
+      description:
+        'Save open edits. Choose Exit or Quit (not Quit Completely), then reopen Ash IDE. This does not restart a separately running server.'
+    })
     click('GitHub')
     click('Report an issue')
     expect(fixture.openUrl).toHaveBeenNthCalledWith(1, 'https://github.com/Suraj-H675/Ash-IDE')
