@@ -11,6 +11,7 @@ import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import type { EditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useQuickOpenHistoryVisit } from './use-quick-open-history-visit'
+import { conflictOverviewReadKey } from './conflict-overview-read-key'
 
 // Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
 // polls (git status, overview views) are not, so they read without waking.
@@ -128,10 +129,11 @@ export function useEditorPanelActiveTabContentLoad({
           absolutePath
         )
         // Why the view's own owner: another workspace's view must load as it would, never re-owned.
-        if (view ? needsFileRead(view.id) : needsFileRead(absolutePath)) {
+        const readId = view?.id ?? conflictOverviewReadKey(activeFile.id, absolutePath)
+        if (needsFileRead(readId)) {
           void (view
             ? loadFileContent(view.filePath, view.id, view.worktreeId, view.relativePath, load)
-            : loadFileContent(absolutePath, absolutePath, activeFile.worktreeId, entry.path, load))
+            : loadFileContent(absolutePath, readId, activeFile.worktreeId, entry.path, load))
         }
       }
       return

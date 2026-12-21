@@ -11,6 +11,7 @@ import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import type { FileContent } from './editor-panel-content-types'
 import { translate } from '@/i18n/i18n'
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
+import { conflictOverviewReadKey } from './conflict-overview-read-key'
 
 // Retry is a user act: it may start a stopped WSL distro.
 const USER_RETRY = { wakeWslDistro: true }
@@ -142,7 +143,11 @@ export function EditorConflictReviewSurface({
       )
     }
 
-    const fileContent = fileContents[contentFile.id]
+    const readId =
+      readOnly && !recordView
+        ? conflictOverviewReadKey(activeFile.id, contentFile.filePath)
+        : contentFile.id
+    const fileContent = fileContents[readId]
     if (!fileContent) {
       return (
         <div className={className}>
@@ -153,6 +158,7 @@ export function EditorConflictReviewSurface({
       )
     }
     if (fileContent.loadError) {
+      const reloadTarget = recordView ?? { ...contentFile, id: readId }
       return (
         <div className={className}>
           <EditorFileLoadErrorView
@@ -160,8 +166,8 @@ export function EditorConflictReviewSurface({
             code={fileContent.loadErrorCode}
             worktreeId={contentFile.worktreeId}
             // Borrowed views reload through their owning workspace.
-            onRetry={() => reloadContent(recordView ?? contentFile, USER_RETRY)}
-            onHostStarted={() => reloadContent(recordView ?? contentFile)}
+            onRetry={() => reloadContent(reloadTarget, USER_RETRY)}
+            onHostStarted={() => reloadContent(reloadTarget)}
           />
         </div>
       )

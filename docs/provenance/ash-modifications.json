@@ -1893,7 +1893,7 @@
     },
     {
       "path": "src/renderer/src/components/editor/external-changes/useEditorPanelExternalContentEvents.ts",
-      "sha256": "ada3db679ca8ae3f04551a5acfe9c901fe5955e00d5ee374e4f7a8d27852c76f",
+      "sha256": "ba460308255b1cb5a67b4dd762b34d4cdee4bd62d764d4702f4e1e1590a08b90",
       "reason": "Reconcile saved views and carry the watch receipt into queued refreshes so later dirty targets preserve newer conflict Reloads."
     },
     {
@@ -5795,6 +5795,16 @@
       "path": "src/main/ipc/filesystem/filesystem-search-file-paths.ts",
       "sha256": "bb3893e567c481e9eb5d3aedc05737a7da94a50b8517c44af6f33740e64646d7",
       "reason": "Use the existing authorized fuzzy path scanner for Go to File when a local inventory has reached its cap."
+    },
+    {
+      "path": "src/renderer/src/components/editor/EditorConflictReviewSurface.tsx",
+      "sha256": "585f194bc5c213d944be66de5d173a84bd264795e551351e4c409aa28a591dd6",
+      "reason": "Separate no-tab read-only Git conflict overview content from the writable editor baseline."
+    },
+    {
+      "path": "src/renderer/src/components/editor/useEditorPanelActiveTabContentLoad.ts",
+      "sha256": "ed12ae125086afe10bc6580e02efb53419ecf281f3b5bc9a112d44af247cbd5b",
+      "reason": "Separate no-tab read-only Git conflict overview content from the writable editor baseline."
     }
   ]
 }

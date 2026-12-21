@@ -14,6 +14,7 @@ import type {
   FileContent
 } from '../editor-panel-content-types'
 import { isReloadableSingleFileDiffTab } from '../editor-panel-diff-reload'
+import { conflictOverviewReadOwnerId } from '../conflict-overview-read-key'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { cancelEditorConflictReload } from './editor-conflict-reload'
 import {
@@ -286,9 +287,9 @@ export function usePruneClosedEditorContent(
         delete fileLoadRetryAttemptsRef.current[fileId]
       }
     }
-    // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
     for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
+      const ownerId = conflictOverviewReadOwnerId(fileId) ?? fileId
+      if (previousOpenFileIdsRef.current.has(ownerId) && !openIds.has(ownerId)) {
         delete fileReadGenerationRef.current[fileId]
       }
     }
@@ -298,12 +299,10 @@ export function usePruneClosedEditorContent(
       }
     }
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
-    setDiffContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
+    const keepOpenContent = <T>(entries: Record<string, T>): Record<string, T> =>
+      Object.fromEntries(Object.entries(entries).filter(([id]) => openIds.has(id)))
+    setFileContents(keepOpenContent)
+    setDiffContents(keepOpenContent)
   }, [
     diffReadGenerationRef,
     fileLoadRetryAttemptsRef,
