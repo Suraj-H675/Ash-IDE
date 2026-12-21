@@ -31,14 +31,14 @@ vi.mock('./editor-lazy-views', async (importOriginal) => ({
 }))
 
 const worktreeId = 'wt-1'
-const entry: GitStatusEntry = {
+const entry = {
   path: 'conflict.txt',
   status: 'modified',
   area: 'unstaged',
   conflictKind: 'both_modified',
   conflictStatus: 'unresolved',
   conflictStatusSource: 'git'
-}
+} satisfies GitStatusEntry
 const gitStatusEntries = [entry]
 const previewed =
   'title\n<<<<<<< HEAD\nchoice=local\n=======\nchoice=incoming\n>>>>>>> qa-incoming\nfooter\n'
