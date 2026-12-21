@@ -1808,7 +1808,7 @@
     },
     {
       "path": "src/renderer/src/components/Landing.tsx",
-      "sha256": "ae24e3bcce1228d97e097d2efd221a0fd2c8442727fa1619415e3787fc1d8dd6",
+      "sha256": "aaa2645c5c0218a28db1fc270762cfcb5516c8e8e26838e5af4ee2f4ba875df7",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -2740,6 +2740,11 @@
       "path": "src/renderer/src/i18n/locales/de.json",
       "sha256": "3ce37111671977077b488c9168b3066a0971e1d7a506d8ee2131c1472f4cc05d",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/renderer/src/i18n/locales/en.json",
+      "sha256": "8da4b48568f9132ba799855ef99f7d3def1d00021ef45e29cc92b53286250380",
+      "reason": "Ash Landing guidance for the existing project folder drop target and Browse folder picker."
     },
     {
       "path": "src/renderer/src/i18n/locales/es.json",

@@ -19143,6 +19143,10 @@
     }
   },
   "components": {
+    "Landing": {
+      "firstProjectBrowseFolder": "Choose Add project → Browse folder to open a folder.",
+      "firstProjectSidebarFolder": "Drop a folder in the left sidebar, or choose Add project → Browse folder."
+    },
     "onboarding": {
       "flow": {
         "stepTooltip": {

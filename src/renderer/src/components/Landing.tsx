@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import type { PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { openAppHttpLink } from '@/lib/app-http-link-open'
+import { isWebClientLocation } from '@/lib/web-client-location'
 
 type ShortcutItem = {
   id: string
@@ -99,6 +100,8 @@ function PreflightBanner({
 export default function Landing(): React.JSX.Element {
   const repos = useAppStore((s) => s.repos)
   const openModal = useAppStore((s) => s.openModal)
+  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
+  const localHostFocused = useAppStore((s) => !s.settings?.activeRuntimeEnvironmentId?.trim())
 
   const createActionLabel =
     repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
@@ -109,7 +112,28 @@ export default function Landing(): React.JSX.Element {
     'auto.components.Landing.moveDownWorkspace',
     'Move down workspace'
   )
-  const hasProjects = repos.length > 0
+  let projectGuidance: string
+  if (repos.length > 0) {
+    projectGuidance = translate(
+      'auto.components.Landing.9c00bd4adf',
+      'Select a workspace from the sidebar to begin.'
+    )
+  } else if (localHostFocused && !isWebClientLocation()) {
+    projectGuidance = sidebarOpen
+      ? translate(
+          'components.Landing.firstProjectSidebarFolder',
+          'Drop a folder in the left sidebar, or choose Add project → Browse folder.'
+        )
+      : translate(
+          'components.Landing.firstProjectBrowseFolder',
+          'Choose Add project → Browse folder to open a folder.'
+        )
+  } else {
+    projectGuidance = translate(
+      'auto.components.Landing.cd21242762',
+      'Add a project to get started.'
+    )
+  }
 
   // Probe the active execution host, including remote runtimes.
   const { preflightIssues } = useLandingPreflightRuntime()
@@ -146,14 +170,7 @@ export default function Landing(): React.JSX.Element {
 
           {preflightIssues.length > 0 && <PreflightBanner issues={preflightIssues} repos={repos} />}
 
-          <p className="text-sm text-muted-foreground text-center">
-            {hasProjects
-              ? translate(
-                  'auto.components.Landing.9c00bd4adf',
-                  'Select a workspace from the sidebar to begin.'
-                )
-              : translate('auto.components.Landing.cd21242762', 'Add a project to get started.')}
-          </p>
+          <p className="text-sm text-muted-foreground text-center">{projectGuidance}</p>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
             <button
