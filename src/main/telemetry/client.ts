@@ -22,16 +22,8 @@ export function track<N extends EventName>(_name: N, _props: EventProps<N>): boo
   return false
 }
 
-export function hasTrackedAgentDashboardActiveToday(_props: unknown): boolean {
-  return false
-}
-
 /** Old consent entry points cannot silently rewrite historic user settings. */
 export async function setOptIn(_via: OptInVia, _optedIn: boolean): Promise<void> {}
-
-export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {}
-
-export function trackAppOpenedOnce(): void {}
 
 /** Local diagnostic flushes are independent of this removed product transport. */
 export async function shutdownTelemetry(): Promise<void> {}

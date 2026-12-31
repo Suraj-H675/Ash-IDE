@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import { HANDLER_GROUPS } from './handler-group-manifest'
-import { cliErrorExitCode } from './cli-exit-code'
 import { ignoresRemoteSelection } from './remote-selection-scope'
 import { ASH_COMMAND_SPECS, COMMAND_SPECS } from './specs'
 import { BUNDLED_SKILL_GUIDES } from './bundled-skill-guides'
@@ -61,8 +60,7 @@ describe('Ash native CLI excludes voice and general IDE plugin commands', () => 
     expect(CLI_COMMAND_NAMES).toContain('terminal')
   })
 
-  it('keeps ordinary CLI error and remote-selection behavior', () => {
-    expect(cliErrorExitCode()).toBe(1)
+  it('keeps ordinary CLI remote-selection behavior', () => {
     expect(ignoresRemoteSelection(['account', 'list'])).toBe(true)
     expect(ignoresRemoteSelection(['terminal', 'send'])).toBe(false)
   })

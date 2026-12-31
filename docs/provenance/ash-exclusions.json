@@ -43876,6 +43876,11 @@
       "reason": "Ash M8: remove the orphan app-plugin CLI authoring and development-watch implementation and its authoring tooling."
     },
     {
+      "path": "src/cli/cli-exit-code.ts",
+      "sourceSha256": "a10848caeebe1b8b5d71ba390d832160325304515258986b62689c9fe7906875",
+      "reason": "Ash: retire the constant-only CLI exit helper after prior adaptation 4caa843a97666554a2986f10cce2582cedd55e35a49f83200ab9c297035e866d; direct exit code 1 preserves behavior. Ash M8: retire the orphan app-plugin CLI authoring and watch tooling, and exclude its bundled guidance while preserving retained provider skills and plugin runtime boundaries."
+    },
+    {
       "path": "src/cli/handlers/plugin-authoring.ts",
       "sourceSha256": "64cd464c8f15ea80bd353cb7c228dd80b30274f3bb870348ef1a3d13a6c467ca",
       "reason": "Ash M8: remove the orphan app-plugin CLI authoring and development-watch implementation and its authoring tooling."

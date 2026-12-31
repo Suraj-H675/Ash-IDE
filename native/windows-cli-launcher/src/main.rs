@@ -65,15 +65,7 @@ fn main() {
     );
     env::set_var("ELECTRON_RUN_AS_NODE", "1");
     env::set_var("ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER", "1");
-    let requested_command = env::var("ORCA_CLI_COMMAND").unwrap_or_default();
-    env::set_var(
-        "ORCA_CLI_COMMAND",
-        if requested_command == "ash-ide" {
-            "ash-ide"
-        } else {
-            "ash-ide"
-        },
-    );
+    env::set_var("ORCA_CLI_COMMAND", "ash-ide");
 
     run_cli(&electron_path, &cli_path)
 }
