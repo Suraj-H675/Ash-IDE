@@ -66,7 +66,12 @@ export function register() {
     const balanced = new Set([unitFile])
     const listUnitFiles = (_script, usesBalancedConfig) => (usesBalancedConfig ? balanced : unit)
     const workflow = `jobs:
-  foundation:
+  foundation-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - run: node ${nodeFile}
       - run: |
@@ -101,7 +106,12 @@ export function register() {
     const config = 'config/vitest.agent-status-benchmark.config.ts'
     expect(findRunnerDrift([config], () => null)).toEqual([`${config} is missing`])
     const workflow = `jobs:
-  foundation:
+  foundation-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - run: node config/scripts/removed.test.cjs
       - run: node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/removed.test.ts
@@ -143,7 +153,14 @@ describe('foundation hosted test coverage', () => {
     ['pnpm exec vitest run src/missing.test.ts', 'Unsupported foundation test step']
   ])('rejects a workflow with only %s', (command, diagnostic) => {
     const workflow = stringify({
-      jobs: { foundation: { steps: [{ name: 'Replaced coverage', run: command }] } }
+      jobs: {
+        'foundation-static': {
+          'runs-on': 'ubuntu-24.04',
+          'timeout-minutes': 50,
+          env: { CI: '1', NODE_OPTIONS: '--max-old-space-size=4096' },
+          steps: [{ name: 'Replaced coverage', run: command }]
+        }
+      }
     })
     const { entries, problems } = readFoundationCollection(workflow, () => files, sources)
 
@@ -154,7 +171,7 @@ describe('foundation hosted test coverage', () => {
 
   it('reports a removed mandatory test group while other foundation tests remain', () => {
     const workflow = parse(workflowSource)
-    const job = workflow.jobs.foundation
+    const job = workflow.jobs['foundation-static']
     job.steps = job.steps.filter(({ name }) => name !== auditStep)
 
     const { entries, problems } = readFoundationCollection(
@@ -189,7 +206,7 @@ describe('foundation hosted test coverage', () => {
     ]
   ])('rejects a %s CI audit gate', (_scenario, transform, diagnostic) => {
     const workflow = parse(workflowSource)
-    workflow.jobs.foundation.steps = transform(workflow.jobs.foundation.steps)
+    workflow.jobs['foundation-static'].steps = transform(workflow.jobs['foundation-static'].steps)
     const { problems } = readFoundationCollection(stringify(workflow), () => files, sources)
     expect(problems).toContain(`${diagnostic} foundation audit gate: ${auditGate}`)
   })
@@ -201,7 +218,7 @@ describe('foundation hosted test coverage', () => {
     ['a step condition', () => ({ if: false }), 'Conditional']
   ])('reports drift when a mandatory group uses %s', (_scenario, change, reason) => {
     const workflow = parse(workflowSource)
-    const step = workflow.jobs.foundation.steps.find(({ name }) => name === auditStep)
+    const step = workflow.jobs['foundation-static'].steps.find(({ name }) => name === auditStep)
     Object.assign(step, change(step.run))
 
     const { entries, problems } = readFoundationCollection(
@@ -214,26 +231,155 @@ describe('foundation hosted test coverage', () => {
     expect(problems).toContain(`${reason} foundation test step: ${auditStep}`)
   })
 
-  it('does not credit tests when the foundation job is conditional', () => {
+  it('does not credit tests from a conditional foundation lane', () => {
     const workflow = parse(workflowSource)
-    workflow.jobs.foundation.if = false
+    workflow.jobs['foundation-static'].if = false
 
     const { entries, problems } = readFoundationCollection(
       stringify(workflow),
       () => files,
       sources
     )
-    expect(entries.size).toBe(0)
+    expect(entries.has(auditFile)).toBe(false)
+    expect(entries.has(nodeFile)).toBe(false)
     expect(problems).toContain(
-      'Conditional or failure-tolerant foundation job cannot guarantee hosted tests'
+      'Conditional or unsupported foundation lane cannot guarantee hosted tests: foundation-static'
     )
   })
 
   it('rejects a mandatory test group with continue-on-error enabled', () => {
     const workflow = parse(workflowSource)
-    workflow.jobs.foundation.steps.find(({ name }) => name === auditStep)['continue-on-error'] =
-      true
+    workflow.jobs['foundation-static'].steps.find(({ name }) => name === auditStep)[
+      'continue-on-error'
+    ] = true
     const { problems } = readFoundationCollection(stringify(workflow), () => files, sources)
     expect(problems).toContain(`Conditional foundation test step: ${auditStep}`)
+  })
+  it.each([
+    [
+      'missing lane',
+      (workflow) => {
+        delete workflow.jobs.runtime
+      }
+    ],
+    [
+      'missing dependency',
+      (workflow) => {
+        workflow.jobs.foundation.needs.pop()
+      }
+    ],
+    [
+      'extra dependency',
+      (workflow) => {
+        workflow.jobs.foundation.needs.push('unreviewed')
+      }
+    ],
+    [
+      'conditional aggregate',
+      (workflow) => {
+        workflow.jobs.foundation.if = false
+      }
+    ],
+    [
+      'aggregate tolerates failure',
+      (workflow) => {
+        workflow.jobs.foundation['continue-on-error'] = true
+      }
+    ],
+    [
+      'aggregate shell changed',
+      (workflow) => {
+        workflow.jobs.foundation.steps[0].shell = 'sh'
+      }
+    ],
+    [
+      'aggregate result bypass',
+      (workflow) => {
+        workflow.jobs.foundation.steps[0].env.RUNTIME_RESULT = 'success'
+      }
+    ],
+    [
+      'aggregate check removed',
+      (workflow) => {
+        workflow.jobs.foundation.steps[0].run = 'echo success'
+      }
+    ],
+    [
+      'lane conditional',
+      (workflow) => {
+        workflow.jobs.runtime.if = false
+      }
+    ],
+    [
+      'lane tolerates failure',
+      (workflow) => {
+        workflow.jobs.runtime['continue-on-error'] = true
+      }
+    ],
+    [
+      'lane gains dependency',
+      (workflow) => {
+        workflow.jobs.runtime.needs = ['foundation-static']
+      }
+    ],
+    [
+      'lane runner changed',
+      (workflow) => {
+        workflow.jobs.runtime['runs-on'] = 'windows-2025'
+      }
+    ],
+    [
+      'lane environment changed',
+      (workflow) => {
+        workflow.jobs.runtime.env.CI = '0'
+      }
+    ],
+    [
+      'lane timeout changed',
+      (workflow) => {
+        workflow.jobs.runtime['timeout-minutes'] = 1
+      }
+    ],
+    [
+      'lane permissions changed',
+      (workflow) => {
+        workflow.jobs.runtime.permissions = { contents: 'write' }
+      }
+    ],
+    [
+      'lane setup removed',
+      (workflow) => {
+        workflow.jobs.runtime.steps.shift()
+      }
+    ],
+    [
+      'required step duplicated',
+      (workflow) => {
+        const steps = workflow.jobs.runtime.steps
+        steps.push(steps.at(-1))
+      }
+    ],
+    [
+      'post-build order reversed',
+      (workflow) => {
+        const steps = workflow.jobs.package.steps
+        const last = steps.pop()
+        steps.splice(steps.length - 2, 0, last)
+      }
+    ],
+    [
+      'non-test gate bypassed',
+      (workflow) => {
+        const step = workflow.jobs['foundation-static'].steps.find(
+          ({ name }) => name === 'Verify source attribution and adapted file hashes'
+        )
+        step.if = false
+      }
+    ]
+  ])('fails closed when the foundation pipeline has %s', (_scenario, mutate) => {
+    const workflow = parse(workflowSource)
+    mutate(workflow)
+    const { problems } = readFoundationCollection(stringify(workflow), () => files, sources)
+    expect(problems.length).toBeGreaterThan(0)
   })
 })

@@ -3438,7 +3438,7 @@
     },
     {
       "path": "config/scripts/ci/unit-selection/check-test-file-runners.mjs",
-      "sha256": "a4607025d44313f1bac41436bfe3fc01b4258653f19fa0714369c0ccce752446",
+      "sha256": "38008128d700f3f6107c81ddf5e5c553fd71cfa4b21dd27a897e9010955606f0",
       "reason": "Ash M8: derive test selection from runnable Vitest configs and hosted foundation selectors, detect orphaned registrars and mandatory hosted-test drift, and protect the non-conditional, non-failure-tolerant audit quality gate itself."
     },
     {

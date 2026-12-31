@@ -12,6 +12,27 @@ jobs:
   foundation:
     name: Source, types, CLI, and desktop bundle
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [foundation-static, runtime, admission-ipc, auth-renderer, package]
+    if: ${{ always() }}
+    steps:
+      - name: Require every foundation lane
+        env:
+          FOUNDATION_STATIC_RESULT: ${{ needs['foundation-static'].result }}
+          RUNTIME_RESULT: ${{ needs['runtime'].result }}
+          ADMISSION_IPC_RESULT: ${{ needs['admission-ipc'].result }}
+          AUTH_RENDERER_RESULT: ${{ needs['auth-renderer'].result }}
+          PACKAGE_RESULT: ${{ needs['package'].result }}
+        run: |
+          test "$FOUNDATION_STATIC_RESULT" = success
+          test "$RUNTIME_RESULT" = success
+          test "$ADMISSION_IPC_RESULT" = success
+          test "$AUTH_RENDERER_RESULT" = success
+          test "$PACKAGE_RESULT" = success
+
+  foundation-static:
+    name: Foundation static checks and typecheck
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
       CI: '1'
@@ -96,31 +117,40 @@ jobs:
             config/scripts/desktop-distribution/release/inspect-ash-profile-sqlite-qa.test.mjs
       - name: Check TypeScript projects
         run: node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-      - name: Verify RT-15 updater and desktop profile writer admission
+
+  runtime:
+    name: Foundation runtime and native controller
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+      - name: Verify the pinned package manager
+        run: test "$(pnpm --version)" = '12.14.0'
+      - name: Install exactly the reviewed lockfile
+        shell: bash
         run: |
-          node node_modules/vitest/vitest.mjs run \
-            --config config/vitest.config.ts --pool=forks --maxWorkers=1 \
-            --no-file-parallelism \
-            src/main/updater/lifecycle/serve-supervisor-install-park.test.ts \
-            src/main/updater/update-preflight.test.ts \
-            src/main/updater/update-runtime-census.test.ts \
-            src/main/updater/update-runtime-pending-write.integration.test.ts \
-            src/main/updater/update-runtime-ash-census.test.ts \
-            src/main/updater/update-runtime-provider-socket-observation.test.ts \
-            src/main/updater/update-runtime-connected-pty-evidence.test.ts \
-            src/main/orcad/orcad-sidecar-runtime-request-budget.test.ts \
-            src/main/orcad/orcad-browser-backend-positive-evidence.test.ts \
-            src/main/orcad/orcad-browser-failed-startup-cleanup.test.ts \
-            src/main/orcad/orcad-browser-startup-positive-evidence.test.ts \
-            src/main/orcad/orcad-browser-install-park-positive-evidence.test.ts \
-            src/main/orcad/external-chromium-browser-process-positive-evidence.test.ts \
-            src/main/runtime/rpc/methods/ash-runtime-provider-activity.test.ts \
-            src/main/ipc/ash-updater-status.test.ts \
-            src/main/startup/desktop-profile-instance-lock.test.ts \
-            src/main/startup/browser-process-user-agent-ordering.test.ts \
-            src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
-            src/renderer/src/components/settings/updates/ash-unavailable-update-settings.test.tsx \
-            src/main/daemon/providers/adapter/testing/daemon-pty-session-inventory-preflight.test.ts
+          set -euo pipefail
+          (
+            umask 077
+            test "$(node --version)" = v24.22.1
+            test "$(node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            curl --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          pnpm install --frozen-lockfile
+      - name: Build retained workspace packages
+        run: node config/scripts/workspace-package-build/build-workspace-packages.mjs
       - name: Test the persistent runtime and provider boundaries
         run: |
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run \
@@ -196,6 +226,65 @@ jobs:
             --config config/vitest.config.ts --pool=forks --maxWorkers=1 \
             --no-file-parallelism \
             src/main/ipc/pty/runtime/claude-session-profile-routing-pin.runtime-controller.node-pty.test.ts
+
+  admission-ipc:
+    name: Foundation admission and IPC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+      - name: Verify the pinned package manager
+        run: test "$(pnpm --version)" = '12.14.0'
+      - name: Install exactly the reviewed lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            umask 077
+            test "$(node --version)" = v24.22.1
+            test "$(node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            curl --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          pnpm install --frozen-lockfile
+      - name: Build retained workspace packages
+        run: node config/scripts/workspace-package-build/build-workspace-packages.mjs
+      - name: Verify RT-15 updater and desktop profile writer admission
+        run: |
+          node node_modules/vitest/vitest.mjs run \
+            --config config/vitest.config.ts --pool=forks --maxWorkers=1 \
+            --no-file-parallelism \
+            src/main/updater/lifecycle/serve-supervisor-install-park.test.ts \
+            src/main/updater/update-preflight.test.ts \
+            src/main/updater/update-runtime-census.test.ts \
+            src/main/updater/update-runtime-pending-write.integration.test.ts \
+            src/main/updater/update-runtime-ash-census.test.ts \
+            src/main/updater/update-runtime-provider-socket-observation.test.ts \
+            src/main/updater/update-runtime-connected-pty-evidence.test.ts \
+            src/main/orcad/orcad-sidecar-runtime-request-budget.test.ts \
+            src/main/orcad/orcad-browser-backend-positive-evidence.test.ts \
+            src/main/orcad/orcad-browser-failed-startup-cleanup.test.ts \
+            src/main/orcad/orcad-browser-startup-positive-evidence.test.ts \
+            src/main/orcad/orcad-browser-install-park-positive-evidence.test.ts \
+            src/main/orcad/external-chromium-browser-process-positive-evidence.test.ts \
+            src/main/runtime/rpc/methods/ash-runtime-provider-activity.test.ts \
+            src/main/ipc/ash-updater-status.test.ts \
+            src/main/startup/desktop-profile-instance-lock.test.ts \
+            src/main/startup/browser-process-user-agent-ordering.test.ts \
+            src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
+            src/renderer/src/components/settings/updates/ash-unavailable-update-settings.test.tsx \
+            src/main/daemon/providers/adapter/testing/daemon-pty-session-inventory-preflight.test.ts
       - name: Test retained IPC registrations
         run: |
           node node_modules/vitest/vitest.mjs run \
@@ -235,6 +324,40 @@ jobs:
             src/main/runtime/rpc/server/runtime-rpc-mobile-automations.test.ts \
             src/cli/runtime/serve-orcad-launch.test.ts \
             src/cli/excluded-scheduled-automation-registration.test.ts
+
+  auth-renderer:
+    name: Foundation authentication and renderer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+      - name: Verify the pinned package manager
+        run: test "$(pnpm --version)" = '12.14.0'
+      - name: Install exactly the reviewed lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            umask 077
+            test "$(node --version)" = v24.22.1
+            test "$(node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            curl --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          pnpm install --frozen-lockfile
+      - name: Build retained workspace packages
+        run: node config/scripts/workspace-package-build/build-workspace-packages.mjs
       - name: Test runtime-scoped WebSocket authentication and legacy mobile rejection
         run: |
           node node_modules/vitest/vitest.mjs run \
@@ -305,6 +428,40 @@ jobs:
             src/renderer/src/i18n/ash-excluded-phone-locales.test.ts \
             src/renderer/src/i18n/ash-retired-product-telemetry-locales.test.ts \
             src/renderer/src/web/preload-api/ash-no-product-telemetry.test.ts
+
+  package:
+    name: Foundation CLI and desktop package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+      - name: Verify the pinned package manager
+        run: test "$(pnpm --version)" = '12.14.0'
+      - name: Install exactly the reviewed lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            umask 077
+            test "$(node --version)" = v24.22.1
+            test "$(node -p "require('./package.json').devDependencies['node-gyp']")" = '12.3.0'
+            header_job="$(mktemp -d "$RUNNER_TEMP/ash-host-node.XXXXXXXX")"
+            archive="$header_job/node-v24.22.1-headers.tar.gz"
+            curl --fail --silent --show-error --proto '=https' --max-time 90 --max-filesize 33554432 \
+              --output "$archive" https://nodejs.org/download/release/v24.22.1/node-v24.22.1-headers.tar.gz
+            python3 -I config/scripts/native-build/node-addons/prepare-ci-node-headers.py "$archive"
+          )
+          pnpm install --frozen-lockfile
+      - name: Build retained workspace packages
+        run: node config/scripts/workspace-package-build/build-workspace-packages.mjs
       - name: Build the Ash CLI
         run: ORCA_CLI_BUILD_COMPILER=tsrs node config/scripts/cli-build/build-cli.mjs
       - name: Build the Electron desktop bundle
