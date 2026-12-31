@@ -92,6 +92,11 @@ jobs:
         run: node config/scripts/desktop-distribution/runtime-verification/verify-linux-package-maintainer-scripts.mjs
       - name: Reject group/world-writable files in Linux packages
         run: node config/scripts/desktop-distribution/linux/linux-package-file-permissions.test.cjs
+      - name: Test retained Linux owned-browser build contracts
+        run: |
+          node config/scripts/native-build/agent-browser-owned-build-environment.test.mjs
+          node config/scripts/native-build/agent-browser-owned-source-subprocess.test.mjs
+          node config/scripts/native-build/agent-browser-owned-source.test.mjs
       - name: Verify retained desktop localization references
         run: pnpm run verify:localization-catalog
       - name: Build retained workspace packages

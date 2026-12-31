@@ -41,6 +41,7 @@ export function isTestLike(file, source) {
 // Keep the required groups in sync with foundation.yml. The workflow owns their file selectors.
 const REQUIRED_FOUNDATION_TEST_STEPS = new Set([
   'Reject group/world-writable files in Linux packages',
+  'Test retained Linux owned-browser build contracts',
   'Test the runner audit diagnostics',
   'Test the persistent runtime and provider boundaries',
   'Test Claude runtime-controller native PTY routing',
@@ -55,6 +56,7 @@ const FOUNDATION_LANES = {
     'Validate native Linux package QA harness syntax',
     'Verify deb and RPM installation and removal scripts in a private test root',
     'Reject group/world-writable files in Linux packages',
+    'Test retained Linux owned-browser build contracts',
     'Verify retained desktop localization references',
     'Build retained workspace packages',
     'Verify runnable test collection',
