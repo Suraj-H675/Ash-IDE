@@ -5825,6 +5825,16 @@
       "path": "src/main/daemon/endpoint/publication/testing/daemon-socket-endpoint-path.test.ts",
       "sha256": "425b5223e0a4acb5ab0992c159fc01c86e3093547ffc4a76e9552308eb27f904",
       "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
+    },
+    {
+      "path": "config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts",
+      "sha256": "bf2fe24888071c68b994daafd83191fcf79953bf6c08b024443d44ca3aa4040a",
+      "reason": "Preserve test-only isolation for Ash profile namespace while retaining legacy environment protections."
+    },
+    {
+      "path": "src/main/runtime/rpc/methods/orchestration/worker/helper-follow-up-cli.test-support.ts",
+      "sha256": "a7f29f271c7e08d0618ad11b2755fae4353b17b98112317d1c63721f9e09032e",
+      "reason": "Preserve test-only isolation for Ash profile namespace while retaining legacy environment protections."
     }
   ]
 }

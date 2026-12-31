@@ -20,8 +20,10 @@ const AGENT_HOME_ENTRIES = [
 ]
 // Guard Claude file/temp prefixes beside .claude directory, not only inside it.
 const AGENT_HOME_FILE_PREFIXES = ['.claude.json']
-// Capture live Orca/agent roots from terminal env before clearing inherited values.
+// Capture live Ash and legacy Orca/agent roots before clearing inherited values.
 const INHERITED_STATE_ENV = [
+  'ASH_USER_DATA_PATH',
+  'ASH_DEV_USER_DATA_PATH',
   'ORCA_USER_DATA_PATH',
   'CODEX_HOME',
   'ORCA_CODEX_HOME',
@@ -57,20 +59,32 @@ function realHomes(): string[] {
 }
 
 /** Folder roots end in a separator so `~/.orca` never covers `~/.orca-relay`; file prefixes do not. */
-function protectedRoots(): string[] {
-  const folders = realHomes().flatMap((home) => [
+export function protectedRoots(
+  homes: readonly string[] = realHomes(),
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  const profileNames = ['orca', 'ash-ide', 'ash-ide-dev']
+  const folders = homes.flatMap((home) => [
     ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
-    join(home, 'Library', 'Application Support', 'orca'),
-    join(home, '.config', 'orca'),
-    join(home, 'AppData', 'Roaming', 'orca')
+    ...profileNames.flatMap((name) => [
+      join(home, 'Library', 'Application Support', name),
+      join(home, '.config', name),
+      join(home, 'AppData', 'Roaming', name)
+    ])
   ])
+  // Custom profile parents may not be beneath an OS-reported home.
+  for (const parent of [env.APPDATA, env.XDG_CONFIG_HOME]) {
+    if (parent && isAbsolute(parent)) {
+      folders.push(...profileNames.map((name) => join(parent, name)))
+    }
+  }
   for (const name of INHERITED_STATE_ENV) {
-    const value = process.env[name]
+    const value = env[name]
     if (value && isAbsolute(value)) {
       folders.push(value)
     }
   }
-  const filePrefixes = realHomes().flatMap((home) =>
+  const filePrefixes = homes.flatMap((home) =>
     AGENT_HOME_FILE_PREFIXES.map((entry) => normalize(join(home, entry)))
   )
   return [...new Set([...folders.map((folder) => normalize(folder) + sep), ...filePrefixes])]
