@@ -136,6 +136,7 @@
     "build:cli": "pnpm run build:packages && node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output",
     "build:cli:assets": "pnpm run build:packages && node config/scripts/cli-build/build-cli.mjs && node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json",
     "prepare:cli-output": "node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json && node config/scripts/development/setup/install-dev-cli.mjs",
+    "test:linux:owned-browser-build": "node config/scripts/native-build/agent-browser-owned-build-environment.test.mjs && node config/scripts/native-build/agent-browser-owned-source-subprocess.test.mjs && node config/scripts/native-build/agent-browser-owned-source.test.mjs",
     "test:linux-cli-contract": "node config/scripts/runtime-verification/desktop-transport/run-linux-cli-launch-contract-docker.mjs --appimage dist/ash-ide-linux.AppImage",
     "test:repro:skills-cli-runtime": "pnpm run build:cli:assets && pnpm run build:electron-vite && pnpm run verify:built-skills-cli",
     "build:electron-vite": "pnpm run build:packages && node config/scripts/desktop-build/execution/run-electron-vite-build.mjs",

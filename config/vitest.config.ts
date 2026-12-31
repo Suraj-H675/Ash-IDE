@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
-import { configDefaults, defaultExclude, defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import {
   UNIT_INCLUDE,
+  UNIT_DEFAULT_EXCLUDE,
   UNIT_EXCLUDE,
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
@@ -93,7 +94,7 @@ const testOptions = {
   execArgv: ['--no-experimental-webstorage', '--expose-gc'],
   setupFiles: UNIT_SETUP_FILES.map((file) => resolve(file)),
   include: UNIT_INCLUDE,
-  exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
+  exclude: balancedShards ? UNIT_EXCLUDE : UNIT_DEFAULT_EXCLUDE,
   hookTimeout: 60_000,
   testTimeout: 30_000
 }

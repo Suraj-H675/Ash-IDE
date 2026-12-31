@@ -8,7 +8,41 @@ import {
   readFoundationCollection
 } from './check-test-file-runners.mjs'
 
+import {
+  NODE_NATIVE_BUILD_TESTS,
+  UNIT_DEFAULT_EXCLUDE,
+  UNIT_EXCLUDE
+} from './dependency-graph/ci-unit-files.mjs'
+
 describe('test runner audit', () => {
+  it('routes native Node test modules to the retained Linux reference gate, not Vitest', () => {
+    const root = new URL('../../../../', import.meta.url)
+    const workflow = readFileSync(new URL('.github/workflows/foundation.yml', root), 'utf8')
+    const packageJson = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+    const sources = new Map(
+      NODE_NATIVE_BUILD_TESTS.map((file) => [file, readFileSync(new URL(file, root), 'utf8')])
+    )
+    expect(NODE_NATIVE_BUILD_TESTS).toHaveLength(3)
+    for (const file of NODE_NATIVE_BUILD_TESTS) {
+      expect(sources.get(file)).toContain("from 'node:test'")
+      expect(UNIT_DEFAULT_EXCLUDE).toContain(file)
+      expect(UNIT_EXCLUDE).toContain(file)
+    }
+    expect(packageJson.scripts['test:linux:owned-browser-build']).toBe(
+      NODE_NATIVE_BUILD_TESTS.map((file) => `node ${file}`).join(' && ')
+    )
+    const actual = readFoundationCollection(workflow, () => new Set(), sources)
+    expect([...actual.entries]).toEqual(NODE_NATIVE_BUILD_TESTS)
+    for (const file of NODE_NATIVE_BUILD_TESTS) {
+      const missing = readFoundationCollection(
+        workflow.replace(`node ${file}`, `node --check ${file}`),
+        () => new Set(),
+        sources
+      )
+      expect(findUncollectedTestFiles(sources, missing.entries)).toContain(file)
+    }
+  })
+
   it('ignores only the generated root lint-plugin copy, not tracked lint sources', () => {
     const cwd = new URL('../../../../', import.meta.url)
     const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' })

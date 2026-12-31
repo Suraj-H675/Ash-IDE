@@ -3158,8 +3158,8 @@
     },
     {
       "path": "config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs",
-      "sha256": "ee6d75b5e922497bdc8be91eb5df041e68424496a1147143cf642dfe68650965",
-      "reason": "Ash M8 removes absent legacy runner exclusions and preserves the retained shell and native PTY exclusions for balanced Vitest runs."
+      "sha256": "0ca04afe592dc15369653853b6f1fd4ed334bd93e99871b98a6f166eaa8b6b55",
+      "reason": "Ash M8 removes absent legacy runner exclusions and preserves the retained shell and native PTY exclusions for balanced Vitest runs. Also route the retained native Linux browser build node:test suites through direct Node execution instead of miscollecting them in Vitest."
     },
     {
       "path": "config/scripts/cli-build/verify-cli-bin.mjs",
@@ -3378,8 +3378,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "4740097fa51a1d3f3e670f4ebad08b435b32044b4a91c628b728dc934b434a12",
-      "reason": "Ash M8 EX-03: remove general IDE app-plugin contracts and retain Ash boundaries. M8 release: keep offline-only staging disabled for installation and require real compiled CLI checkpoint/rollback smoke after asset builds. M8 QA: expose only a local read-only, fail-closed embedded AppImage identity diagnostic; no updater activation or bundled GPL extractor."
+      "sha256": "9f9f599285bdd6d02076f7711ee34e7fec2dcb6ab54fa7083dfeb866bf96e2db",
+      "reason": "Ash M8 EX-03: remove general IDE app-plugin contracts and retain Ash boundaries. M8 release: keep offline-only staging disabled for installation and require real compiled CLI checkpoint/rollback smoke after asset builds. M8 QA: expose only a local read-only, fail-closed embedded AppImage identity diagnostic; no updater activation or bundled GPL extractor. Also route the retained native Linux browser build node:test suites through direct Node execution instead of miscollecting them in Vitest."
     },
     {
       "path": "pnpm-lock.yaml",
@@ -3438,8 +3438,8 @@
     },
     {
       "path": "config/scripts/ci/unit-selection/check-test-file-runners.mjs",
-      "sha256": "38008128d700f3f6107c81ddf5e5c553fd71cfa4b21dd27a897e9010955606f0",
-      "reason": "Ash M8: derive test selection from runnable Vitest configs and hosted foundation selectors, detect orphaned registrars and mandatory hosted-test drift, and protect the non-conditional, non-failure-tolerant audit quality gate itself."
+      "sha256": "ca30abde67d562c9b8cb4eda0451257a2b68b08d598bfdaf0c082890145d3912",
+      "reason": "Ash M8: derive test selection from runnable Vitest configs and hosted foundation selectors, detect orphaned registrars and mandatory hosted-test drift, and protect the non-conditional, non-failure-tolerant audit quality gate itself. Also route the retained native Linux browser build node:test suites through direct Node execution instead of miscollecting them in Vitest."
     },
     {
       "path": "config/scripts/preflight/changed-checks/check-changed-selection.mjs",
@@ -5810,6 +5810,11 @@
       "path": "src/renderer/src/components/editor/useEditorPanelActiveTabContentLoad.ts",
       "sha256": "ed12ae125086afe10bc6580e02efb53419ecf281f3b5bc9a112d44af247cbd5b",
       "reason": "Separate no-tab read-only Git conflict overview content from the writable editor baseline."
+    },
+    {
+      "path": "config/vitest.config.ts",
+      "sha256": "dce267ea62c7e49e8d80c2544d8fcaae9a27444292c949207a5fde6c11249062",
+      "reason": "Exclude precisely the three dedicated node:test files from default and balanced Vitest collection."
     }
   ]
 }

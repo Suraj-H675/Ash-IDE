@@ -20,9 +20,19 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts'
 ]
 
-// Ordinary local Vitest runs use defaultExclude. These additional exclusions apply to balanced runs.
+// These files use node:test and assert the retained Linux owned-build reference.
+// They are run directly in hosted foundation, not as Vitest test modules.
+export const NODE_NATIVE_BUILD_TESTS = [
+  'config/scripts/native-build/agent-browser-owned-build-environment.test.mjs',
+  'config/scripts/native-build/agent-browser-owned-source-subprocess.test.mjs',
+  'config/scripts/native-build/agent-browser-owned-source.test.mjs'
+]
+
+export const UNIT_DEFAULT_EXCLUDE = [...defaultExclude, ...NODE_NATIVE_BUILD_TESTS]
+
+// These additional exclusions apply only to balanced Vitest runs.
 export const UNIT_EXCLUDE = [
-  ...defaultExclude,
+  ...UNIT_DEFAULT_EXCLUDE,
   'src/main/daemon/shell-readiness/testing/repro-13767-shell-ready-marker-lost-to-exec.test.ts',
   'src/main/daemon/shell-readiness/testing/shell-ready.test.ts',
   'src/main/daemon/pty-subprocess/testing/node-pty-fd-leak.test.ts',
