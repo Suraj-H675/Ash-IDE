@@ -1,4 +1,4 @@
-const { existsSync, readFileSync, readdirSync } = require('node:fs')
+const { existsSync, lstatSync, readFileSync, readdirSync } = require('node:fs')
 const { join, posix, sep } = require('node:path')
 const { extractFile, listPackage } = require('@electron/asar')
 const {
@@ -41,7 +41,23 @@ const EXCLUDED_VENDOR_NODE_MODULES = [
   'posthog-node'
 ]
 
+function rejectPhysicalPrivateRoot(path) {
+  try {
+    lstatSync(path)
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return
+    }
+    throw new Error('[ash-package-hygiene] could not verify absence of private checkout root')
+  }
+  throw new Error('[ash-package-hygiene] private checkout root packaged outside app.asar')
+}
+
 function verifyAshPackagedAsarHygiene(resourcesDir) {
+  // Ignore rules and ASAR entries alone cannot prove the physical package is clean.
+  // lstat also detects a dangling symlink without following it into private data.
+  rejectPhysicalPrivateRoot(join(resourcesDir, '.private'))
+  rejectPhysicalPrivateRoot(join(resourcesDir, 'app.asar.unpacked', '.private'))
   const archivePath = join(resourcesDir, 'app.asar')
   // ASAR exposes native separators, while hygiene policy uses slash-separated archive paths.
   const entries = listPackage(archivePath).map((entry) => entry.split(sep).join('/'))

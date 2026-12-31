@@ -74,17 +74,17 @@ node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
 
 Before the first Git commit only, `ASH_ALLOW_UNCOMMITTED_BUILD=1` permits a bootstrap smoke build with a zero revision placeholder. Normal builds require a real Git HEAD. A successful bundle build alone does not prove a release-ready desktop package.
 
-### Build an AppImage locally
+### Build a Windows package locally
 
-For a Linux x86-64 test package, start from a clean checkout with no previous build output. Use the Node and pnpm versions pinned in the [Foundation workflow](.github/workflows/foundation.yml), a writable pnpm store, binutils, and Docker for the Wayland clipboard helper. After installing from the lockfile as above, run:
+Windows is the supported product target. Use native Windows, PowerShell, and the Node and pnpm versions pinned in the [Foundation workflow](.github/workflows/foundation.yml). Install the locked dependencies as above. From a clean checkout with the required native Windows toolchain:
 
-```sh
-git rev-parse HEAD &&
-  pnpm run build:linux:appimage &&
-  sha256sum dist/ash-ide-linux.AppImage
+```powershell
+git rev-parse HEAD
+pnpm run build:win
+Get-ChildItem -LiteralPath dist -File
 ```
 
-The normal build checks that the packaged daemon can serve a real PTY in a disposable test environment. Keep the source commit and AppImage hash with any test result. This produces a local QA build, not a signed release or update. Test native Wayland and X11 separately before making platform claims.
+Record the source commit and SHA-256 of the actual generated installer using PowerShell's Get-FileHash. This produces a local QA build, not a signed release or update. A successful package build alone does not prove native Windows desktop acceptance. See the [development documentation index](docs/README.md) for current commands and historical evidence.
 
 ## Verification status
 

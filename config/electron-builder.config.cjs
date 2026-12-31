@@ -237,6 +237,7 @@ module.exports = {
     // state are never release resources, even if they are gitignored.
     '!.cache{,/**/*}',
     '!.audit{,/**/*}',
+    '!.private{,/**/*}',
     '!.tmp{,/**/*}',
     '!dist{,/**/*}',
     '!release{,/**/*}',
