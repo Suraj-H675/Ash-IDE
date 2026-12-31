@@ -3143,8 +3143,8 @@
     },
     {
       "path": "config/electron-builder.config.cjs",
-      "sha256": "9d190acd9a5c864e1fc7fa12085634f0b5777fc3339f963d5fdd25b9ed5bfd9b",
-      "reason": "Ash M8 EX-03: retire application-plugin build inputs and verify the retired executable and resource paths stay out of Ash packages. Ash M8 PK-05 preflight: generate a bounded Linux package input-identity claim from captured app.asar and compiled CLI bytes; the claim does not verify a candidate AppImage payload."
+      "sha256": "0557a2b302e092348f289010bfaf14a083d9cd7e4c67fb35900fe5c618a03a57",
+      "reason": "Ash M8 EX-03: retire application-plugin build inputs and verify the retired executable and resource paths stay out of Ash packages. Ash M8 PK-05 preflight: generate a bounded Linux package input-identity claim from captured app.asar and compiled CLI bytes; the claim does not verify a candidate AppImage payload. Explicitly protect the repository-local private note root from Git and packaged resources using synthetic marker verification."
     },
     {
       "path": "config/packaged-runtime-node-modules.cjs",
@@ -3183,8 +3183,8 @@
     },
     {
       "path": "config/scripts/desktop-distribution/runtime-verification/electron-builder-config.test.mjs",
-      "sha256": "d53334bdf26936e7175b339e9650f8eb1dee4a126b830a3bdb260a19a8da0c02",
-      "reason": "Ash M8 release build contract: require compiled profile checkpoint/rollback verification in the desktop asset build, preserving the pinned Orca source hash independently. Ash M8 PK-05: assert that Linux afterPack generates the package input-identity claim after package finalization."
+      "sha256": "395245201e995ca8ed6b9bd6afa530a28fc26cd6ac4b1d6e1be71f7724a0f766",
+      "reason": "Ash M8 release build contract: require compiled profile checkpoint/rollback verification in the desktop asset build, preserving the pinned Orca source hash independently. Ash M8 PK-05: assert that Linux afterPack generates the package input-identity claim after package finalization. Explicitly protect the repository-local private note root from Git and packaged resources using synthetic marker verification."
     },
     {
       "path": "config/scripts/desktop-distribution/runtime-verification/run-linux-packaged-node-pty-floor-smoke.mjs",

@@ -159,6 +159,7 @@ it('checks an unpacked Main entry for excluded plugin IPC registrations', async 
 it.each([
   '.cache/private-home/provider.json',
   '.audit/private-qa-data.json',
+  '.private/synthetic-marker.txt',
   '.tmp/temporary-auth.json',
   '.env',
   'dist/ash-ide-linux.AppImage',
@@ -172,6 +173,19 @@ it.each([
     new Error(`[ash-package-hygiene] unexpected private/build roots in app.asar: ${root}`)
   )
 })
+
+it.each(['.private', 'app.asar.unpacked/.private'])(
+  'refuses a physical private checkout root outside the archive (%s)',
+  async (root) => {
+    const resources = await makeArchive(['package.json', 'out/main/index.js'])
+    const marker = join(resources, root, 'synthetic-marker.txt')
+    await mkdir(dirname(marker), { recursive: true })
+    await writeFile(marker, 'synthetic marker, no private data\n')
+    expect(() => verifyAshPackagedAsarHygiene(resources)).toThrow(
+      '[ash-package-hygiene] private checkout root packaged outside app.asar'
+    )
+  }
+)
 
 it('refuses a package lacking the compiled runtime entry', async () => {
   const resources = await makeArchive(['package.json', 'resources/icon.png'])

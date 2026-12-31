@@ -16,6 +16,7 @@ const {
   EXCLUDED_ASH_MOBILE_SERVICE_ROOTS
 } = require('../../../excluded-ash-mobile-relay-artifacts.cjs')
 const { copyFiles, FileMatcher } = require('app-builder-lib/out/fileMatcher')
+const { createPackage, listPackage } = require('@electron/asar')
 
 describe('electron-builder config', () => {
   it('removes unused mobile/relay protocol files but retains local messaging and browser functionality', async () => {
@@ -193,6 +194,7 @@ describe('electron-builder config', () => {
       '.cache/ash-profile/ash-runtime.json',
       '.cache/appimage-test-home/.config/provider-token.json',
       '.audit/qa-private-fixture.json',
+      '.private/synthetic-marker.txt',
       '.tmp/profile-state-recovery.json',
       'dist/ash-ide-linux.AppImage',
       'release/archive.tar.gz'
@@ -223,6 +225,46 @@ describe('electron-builder config', () => {
         ).toBe(false)
         expect(existsSync(join(destination, relativePath)), relativePath).toBe(false)
       }
+      const archive = join(root, 'selected.asar')
+      await createPackage(destination, archive)
+      const entries = listPackage(archive).map((entry) => entry.replace(/\\/g, '/'))
+      expect(entries.some((entry) => entry.endsWith('/out/main/index.js'))).toBe(true)
+      expect(entries.some((entry) => entry.split('/').includes('.private'))).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  it('ignores the synthetic private marker through Git and excludes it from Windows extra resources', async () => {
+    const marker = '.private/synthetic-marker.txt'
+    const { stdout } = await promisify(execFile)(
+      'git',
+      ['check-ignore', '--verbose', '--no-index', '--', marker],
+      { cwd: REPO_ROOT }
+    )
+    expect(stdout).toMatch(/\.gitignore:\d+:\/\.private\/\s+\.private\/synthetic-marker\.txt/)
+
+    const root = await mkdtemp(join(tmpdir(), 'ash-private-extra-resources-'))
+    const source = join(root, 'source')
+    const resources = join(root, 'resources')
+    try {
+      const entries = electronBuilderConfig.win.extraResources
+      for (const { from, to } of entries) {
+        expect(from).not.toMatch(/(^|[\\/])\.private([\\/]|$)/i)
+        expect(to).not.toMatch(/(^|[\\/])\.private([\\/]|$)/i)
+        expect(from).not.toMatch(/^\.?[\\/]?$/)
+      }
+      const launcher = entries.find(({ to }) => to === 'bin/ash-ide.cmd')
+      expect(launcher).toBeDefined()
+      for (const relativePath of [marker, launcher.from]) {
+        const file = join(source, relativePath)
+        await mkdir(dirname(file), { recursive: true })
+        await writeFile(file, 'synthetic marker, no private data\n')
+      }
+      await copyFiles([
+        new FileMatcher(join(source, launcher.from), join(resources, launcher.to), (value) => value)
+      ])
+      expect(existsSync(join(resources, launcher.to))).toBe(true)
+      expect(existsSync(join(resources, '.private'))).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
