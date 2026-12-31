@@ -5815,6 +5815,16 @@
       "path": "config/vitest.config.ts",
       "sha256": "dce267ea62c7e49e8d80c2544d8fcaae9a27444292c949207a5fde6c11249062",
       "reason": "Exclude precisely the three dedicated node:test files from default and balanced Vitest collection."
+    },
+    {
+      "path": "src/main/startup/configure-process.test.ts",
+      "sha256": "2008f02e50a272632d3407ee7ffa12e47ca8415b4a70c7cd6d987b5bf6e06480",
+      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
+    },
+    {
+      "path": "src/main/daemon/endpoint/publication/testing/daemon-socket-endpoint-path.test.ts",
+      "sha256": "425b5223e0a4acb5ab0992c159fc01c86e3093547ffc4a76e9552308eb27f904",
+      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
     }
   ]
 }
