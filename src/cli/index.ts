@@ -17,7 +17,6 @@ import {
 } from './execution-host-flag'
 import { fetchSshTargetSummaries, listSshTargets } from './host-selector-alternatives'
 import { reportCliError } from './cli-error'
-import { cliErrorExitCode } from './cli-exit-code'
 import { printHelp } from './help'
 import type { RuntimeClient } from './runtime-client'
 import { ASH_COMMAND_SPECS, COMMAND_SPECS } from './specs'
@@ -176,7 +175,7 @@ export async function main(
           Boolean(process.env.ORCA_ENVIRONMENT?.trim() || process.env.ORCA_PAIRING_CODE?.trim())),
       conciseOrchestration: parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
     })
-    process.exitCode = cliErrorExitCode()
+    process.exitCode = 1
   }
 }
 

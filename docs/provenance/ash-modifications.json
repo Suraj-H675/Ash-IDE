@@ -1508,13 +1508,13 @@
     },
     {
       "path": "src/main/startup/window-all-closed-quit-policy.ts",
-      "sha256": "d74ac468fea57a37185843ce1fa350ab9ec97b458df678516c933e341c2d396f",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "3dfe104f73c0adbe4f5f687ceec003676e35d05b15788ade341af96acf598aa7",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Simplify equivalent control flow while retaining explicit-quit and persistent runtime semantics and interface."
     },
     {
       "path": "src/main/telemetry/client.ts",
-      "sha256": "63bd7b3d7ce640be44eb5532bdb2115d7eb776c9b8c179625ba0da3a4580db65",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "860969b4abeebe48d5ae11687ed4f8159e2556ee7a8c35278fd3bc4deae727c5",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Remove only three unreferenced inert internal exports; retain all actual telemetry-disabled and consent protection contracts."
     },
     {
       "path": "src/main/tray/system-tray.test.ts",
@@ -2938,8 +2938,8 @@
     },
     {
       "path": "src/renderer/src/store/slices/runtime-detected-agents.ts",
-      "sha256": "b0fbb628901210c733b0ad6de1b45bf85430c82c6a5e8b1d6f93f35e2cc876e2",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "f889935ec2a30600a754e264b4ee2f24b8e53c30aac936a4a1c148d6d884c878",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Remove unused test-count export; preserve runtime inventory maps and behavior."
     },
     {
       "path": "src/renderer/src/store/slices/ui/ui-slice-contract-core.ts",
@@ -3373,8 +3373,8 @@
     },
     {
       "path": "native/windows-cli-launcher/src/main.rs",
-      "sha256": "f88ea5085db449609abf8625f96f147282f9fb66d155bb942b309887e3236973",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "7d2a0d8a66b7c3c6e51078ae7e99713675786e6c40ece2205185aebde64d24d5",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Set the identical canonical Ash CLI command directly; both old branches produced the same value."
     },
     {
       "path": "package.json",
@@ -3412,14 +3412,9 @@
       "reason": "Ash M8: wire the generic untitled-file action factory after retiring plugin-created file creation."
     },
     {
-      "path": "src/cli/cli-exit-code.ts",
-      "sha256": "4caa843a97666554a2986f10cce2582cedd55e35a49f83200ab9c297035e866d",
-      "reason": "Ash M8: retire the orphan app-plugin CLI authoring and watch tooling, and exclude its bundled guidance while preserving retained provider skills and plugin runtime boundaries."
-    },
-    {
       "path": "src/cli/index.ts",
-      "sha256": "5ab04a6e60572424aabe651dcbeeb872c9392321a0cd44b9c5ce95f47d64b10d",
-      "reason": "Ash M8: retire the orphan app-plugin CLI authoring and watch tooling, and exclude its bundled guidance while preserving retained provider skills and plugin runtime boundaries."
+      "sha256": "1d4e9f6505cfa01cc73704530a872aeaa9311592da6dd4c20751d22db4842e57",
+      "reason": "Ash M8: retire the orphan app-plugin CLI authoring and watch tooling, and exclude its bundled guidance while preserving retained provider skills and plugin runtime boundaries. Use constant failure exit code directly after removing the identical helper."
     },
     {
       "path": "src/cli/remote-selection-scope.ts",
@@ -3793,8 +3788,8 @@
     },
     {
       "path": "src/renderer/src/components/tab-group/TabGroupPanel.tsx",
-      "sha256": "5fc52c3acceb48c849445c1b36f08521f35d6481d01160f9328096f469313d5a",
-      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior."
+      "sha256": "037486d1eca25718daff6a18f64dca045f16dc9f2e03427ac010084e5123b9d1",
+      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior. Call existing equivalent pure backdrop query instead of duplicate faux hook."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/TerminalPaneOverlayLayer.tsx",
@@ -3843,13 +3838,13 @@
     },
     {
       "path": "src/renderer/src/lib/terminal-theme.ts",
-      "sha256": "2f972a1581a96113de9e42096d5ea0a303f70b04bedc7b10094cbbf4d34df5a1",
-      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior."
+      "sha256": "f0d7d43d5bb122d611402073e17762c70be128ea81ccaf00e6700b2e7a3b105b",
+      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior. Remove unused internal theme lookup wrapper and its two unused imports."
     },
     {
       "path": "src/renderer/src/lib/window-backdrop.ts",
-      "sha256": "f0b0a551f81a4c93b0cb615d0e531587c8800142579b70d9eee8778949a5f606",
-      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior."
+      "sha256": "d4ac9070e149ee55238a14239fb5360dbc2e6d62d8dc3efbc7f90d6cc58469b6",
+      "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior. Remove duplicate pure backdrop query wrapper; retain original query."
     },
     {
       "path": "src/renderer/src/lib/window-material-runtime.ts",
@@ -5818,8 +5813,8 @@
     },
     {
       "path": "src/main/startup/configure-process.test.ts",
-      "sha256": "2008f02e50a272632d3407ee7ffa12e47ca8415b4a70c7cd6d987b5bf6e06480",
-      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
+      "sha256": "ad1b0d0d24ef7d87725776ca15174b227d2ed171562fcc49a31b293b7bac0ffc",
+      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior. Simplify identical mock branches; keep all GPU and path assertions."
     },
     {
       "path": "src/main/daemon/endpoint/publication/testing/daemon-socket-endpoint-path.test.ts",

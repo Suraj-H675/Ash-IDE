@@ -8,10 +8,8 @@ import {
   type TerminalCustomTheme
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import {
-  lookupTerminalTheme,
   resolveTerminalPalette,
-  type TerminalPaletteSettings,
-  type TerminalThemeLookupSettings
+  type TerminalPaletteSettings
 } from '../../../shared/terminal-themes/terminal-theme-selection'
 
 export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
@@ -46,13 +44,6 @@ export function getSystemPrefersDark(): boolean {
 
 export function getBuiltinTheme(name: string): ITheme | null {
   return getTheme(name)
-}
-
-export function getTerminalTheme(
-  settings: TerminalThemeLookupSettings | undefined,
-  selection: string
-): ITheme | null {
-  return lookupTerminalTheme(settings, selection)
 }
 
 export function getAvailableTerminalThemeOptions(
