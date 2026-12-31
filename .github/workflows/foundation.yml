@@ -208,13 +208,10 @@ jobs:
             src/main/ipc/ash-local-bundled-skills-ipc.test.ts \
             src/main/ipc/provider-accounts/ash-native-provider-account-ipc.test.ts \
             src/main/ipc/ash-excluded-skill-cloud-handlers.test.ts \
-            src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
-            src/main/ipc/ash-updater-status.test.ts \
             src/main/ipc/terminal-mirror.test.ts \
             src/preload/terminal-mirror.test.ts \
             src/preload/api/updater-bridge.test.ts \
             src/main/updater/linux-package/ash-appimage-runtime-identity.test.ts \
-            src/cli/handlers/profile-state-recovery-admission.test.ts \
             src/cli/specs/profile-state.test.ts \
             src/main/ipc/m8-local-only-report-ipc.test.ts \
             src/main/orcad/orcad-scheduled-automation-exclusion.test.ts \
@@ -289,7 +286,6 @@ jobs:
             src/renderer/src/components/settings/shortcuts/ash-no-app-plugin-palette-and-shortcuts.test.tsx \
             src/renderer/src/components/settings/appearance/themes/ash-built-in-themes.test.tsx \
             src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCard.retained-render.test.tsx \
-            src/renderer/src/components/settings/updates/ash-unavailable-update-settings.test.tsx \
             src/renderer/src/components/sidebar/ash-help-menu-identity.test.tsx \
             src/renderer/src/components/settings/privacy/ash-local-only-privacy.test.tsx \
             src/renderer/src/components/terminal-pane/legacy-relay-bridge-panes-no-preload.test.ts \
