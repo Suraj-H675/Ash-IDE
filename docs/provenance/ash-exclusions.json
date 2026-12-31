@@ -46579,6 +46579,21 @@
       "path": "src/main/window/updater-package-recovery-ipc.test.ts",
       "sourceSha256": "f73da1478f95a55bd0171efde0ffac25c453576a8e1357480ee6f0ceaa7f0ae0",
       "reason": "Ash M8: remove tests for the retired desktop updater installer IPC. Ash status and preload tests cover the read-only boundary."
+    },
+    {
+      "path": "src/cli/handlers/linear.test.ts",
+      "sourceSha256": "bd65258e50ef2a191a7f6bfe24aaac47f96872e140d83452f8d216abd6666a2c",
+      "reason": "Ash: retire the unregistered Linear CLI command, orphan handler group and obsolete tests that expect removed command routes; preserve negative registration and compiled-artifact exclusion guards."
+    },
+    {
+      "path": "src/cli/handlers/linear.ts",
+      "sourceSha256": "1495941a97a5691962019c1ff800245b34d285e416de91b522187dc4ca2aa256",
+      "reason": "Ash: retire the unregistered Linear CLI command, orphan handler group and obsolete tests that expect removed command routes; preserve negative registration and compiled-artifact exclusion guards."
+    },
+    {
+      "path": "src/cli/linear-handler-group.ts",
+      "sourceSha256": "20b35002daafd2cffcd344301d61ae394bd9c71627e7383135b475af658d639a",
+      "reason": "Ash: retire the unregistered Linear CLI command, orphan handler group and obsolete tests that expect removed command routes; preserve negative registration and compiled-artifact exclusion guards."
     }
   ]
 }
