@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
+  constants,
+  copyFileSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -15,6 +19,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { manifest } from './agent-browser-owned-source-manifest.mjs'
 import { prepareSource } from './agent-browser-owned-source-prepare.mjs'
+import { sha256File } from './agent-browser-owned-source-files.mjs'
 import {
   withTempDirectory,
   writeDashboardFixture
@@ -156,6 +161,41 @@ await buildPrivate(options, { prepareSource: async () => ({ workspace, sourceDir
   return { runner, source, cargoMarker }
 }
 
+function privateTestNode(root) {
+  // Hosted tool caches can sit below group-writable /opt. Exercise the real
+  // production path-integrity gate using the same runtime in this owned fixture.
+  const owner = process.getuid()
+  const parent = lstatSync(root)
+  assert.equal(parent.isDirectory(), true)
+  assert.equal(parent.isSymbolicLink(), false)
+  assert.equal(parent.uid, owner)
+  assert.equal(parent.mode & 0o7777, 0o700)
+
+  const source = realpathSync(process.execPath)
+  const before = lstatSync(source)
+  assert.equal(before.isFile(), true)
+  assert.equal(before.isSymbolicLink(), false)
+  const digest = sha256File(source)
+  const destination = join(root, 'node')
+  copyFileSync(source, destination, constants.COPYFILE_EXCL)
+  chmodSync(destination, 0o700)
+  const copied = lstatSync(destination)
+  const after = lstatSync(source)
+  assert.equal(copied.isFile(), true)
+  assert.equal(copied.isSymbolicLink(), false)
+  assert.equal(copied.uid, owner)
+  assert.equal(copied.mode & 0o7777, 0o700)
+  assert.equal(copied.size, before.size)
+  assert.ok(copied.dev !== before.dev || copied.ino !== before.ino)
+  assert.deepEqual(
+    [after.dev, after.ino, after.size, after.mtimeMs, after.mode],
+    [before.dev, before.ino, before.size, before.mtimeMs, before.mode]
+  )
+  assert.equal(sha256File(source), digest)
+  assert.equal(sha256File(destination), digest)
+  return destination
+}
+
 test(
   'the build orchestrator gates Cargo on its source snapshot using disposable subprocess tools',
   {
@@ -165,8 +205,9 @@ test(
   },
   () => {
     withTempDirectory((root) => {
+      const node = privateTestNode(root)
       const clean = createBuildFixture(join(root, 'clean'))
-      const cleanRun = spawnSync(process.execPath, [clean.runner], {
+      const cleanRun = spawnSync(node, [clean.runner], {
         encoding: 'utf8',
         shell: false,
         timeout: 120000
@@ -176,7 +217,7 @@ test(
       assert.equal(readFileSync(clean.cargoMarker, 'utf8'), 'invoked')
 
       const changed = createBuildFixture(join(root, 'changed'), { mutateSourceDuringInstall: true })
-      const changedRun = spawnSync(process.execPath, [changed.runner], {
+      const changedRun = spawnSync(node, [changed.runner], {
         encoding: 'utf8',
         shell: false,
         timeout: 120000
