@@ -110,6 +110,7 @@ export function useHelperFollowUpCli() {
     }))
     // The CLI finds this runtime as it finds the app's: through the metadata its server publishes.
     directory = mkdtempSync(join(tmpdir(), 'helper-follow-up-'))
+    vi.stubEnv('ASH_USER_DATA_PATH', directory)
     vi.stubEnv('ORCA_USER_DATA_PATH', directory)
     server = new OrcaRuntimeRpcServer({
       runtime: h.runtime,
