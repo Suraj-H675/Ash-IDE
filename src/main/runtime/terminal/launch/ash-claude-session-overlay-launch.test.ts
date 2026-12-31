@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,22 +10,18 @@ import type {
 } from './ash-claude-session-overlay-launch'
 import { prepareHostClaudeSessionOverlayLaunch } from './ash-claude-session-overlay-launch'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/claude-profile-routing'
-import {
-  setupLayoutOwnerRuntime,
-  WORKTREE_ID
-} from '../../orca-runtime-tests/orca-runtime-layout-owner-start-fixture'
-import { committingSpawn } from '../../orca-runtime-tests/bind-first-pane.test-fixture'
 import type { RuntimePtyController } from '../../runtime-pty-controller-contract'
 
 vi.mock('../../../../shared/layout-owner-switch', () => ({ ORCA_LAYOUT_OWNER_IS_MAIN: true }))
 
 const roots: string[] = []
+const isPosixOverlayHost = process.platform === 'linux' || process.platform === 'darwin'
 type UnsafeCase = {
   request?: Partial<HostClaudeSessionOverlayLaunchRequest>
   context?: Partial<HostClaudeSessionOverlayContext>
 }
 
-async function createFixture() {
+async function createLaunchContextFixture() {
   const root = await mkdtemp(join(tmpdir(), 'ash-claude-launch-'))
   roots.push(root)
   const userDataPath = join(root, 'ash-user-data')
@@ -37,11 +33,6 @@ async function createFixture() {
   await mkdir(accountConfigDir, { recursive: true })
   await writeFile(foreignSettingsPath, foreignSettings)
   const sessionId = randomUUID()
-  const overlay = await createAshClaudeSessionSettings({
-    ashUserData: userDataPath,
-    sessionId,
-    hooks: [{ event: 'SessionStart', scriptPath: '/ash-owned/hooks/session-start' }]
-  })
   const context: HostClaudeSessionOverlayContext = {
     launchAgent: 'claude',
     command: `claude --resume ${sessionId}`,
@@ -65,9 +56,18 @@ async function createFixture() {
     foreignSettingsPath,
     foreignSettings,
     sessionId,
-    overlay,
     context
   }
+}
+
+async function createFixture() {
+  const fixture = await createLaunchContextFixture()
+  const overlay = await createAshClaudeSessionSettings({
+    ashUserData: fixture.userDataPath,
+    sessionId: fixture.sessionId,
+    hooks: [{ event: 'SessionStart', scriptPath: '/ash-owned/hooks/session-start' }]
+  })
+  return { ...fixture, overlay }
 }
 
 afterEach(async () => {
@@ -79,36 +79,39 @@ describe('host-only Claude session overlay launch adapter', () => {
     await expect(prepareHostClaudeSessionOverlayLaunch({})).resolves.toEqual({ kind: 'disabled' })
   })
 
-  it('refuses a missing receipt without creating an overlay', async () => {
-    const fixture = await createFixture()
-    const missingSessionId = randomUUID()
-    const settingsPath = join(
-      fixture.userDataPath,
-      'provider-session-settings',
-      `claude-${missingSessionId}.json`
-    )
+  it.runIf(isPosixOverlayHost)(
+    'refuses a missing receipt without creating an overlay',
+    async () => {
+      const fixture = await createFixture()
+      const missingSessionId = randomUUID()
+      const settingsPath = join(
+        fixture.userDataPath,
+        'provider-session-settings',
+        `claude-${missingSessionId}.json`
+      )
 
-    await expect(
-      prepareHostClaudeSessionOverlayLaunch({
-        request: {
-          mode: 'resume',
-          sessionId: missingSessionId,
-          accountId: 'account-selected-by-host',
-          accountConfigDir: fixture.accountConfigDir
-        },
-        userDataPath: fixture.userDataPath,
-        context: {
-          ...fixture.context,
-          command: `claude --resume ${missingSessionId}`,
-          providerSession: { key: 'session_id', id: missingSessionId }
-        }
-      })
-    ).rejects.toThrow()
-    await expect(readFile(settingsPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
-  })
+      await expect(
+        prepareHostClaudeSessionOverlayLaunch({
+          request: {
+            mode: 'resume',
+            sessionId: missingSessionId,
+            accountId: 'account-selected-by-host',
+            accountConfigDir: fixture.accountConfigDir
+          },
+          userDataPath: fixture.userDataPath,
+          context: {
+            ...fixture.context,
+            command: `claude --resume ${missingSessionId}`,
+            providerSession: { key: 'session_id', id: missingSessionId }
+          }
+        })
+      ).rejects.toThrow()
+      await expect(readFile(settingsPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
+    }
+  )
 
-  it.skipIf(process.platform === 'win32')(
+  it.runIf(isPosixOverlayHost)(
     're-verifies the Ash receipt and adds one settings pair to each explicit fresh or resume process',
     async () => {
       const fixture = await createFixture()
@@ -207,7 +210,7 @@ describe('host-only Claude session overlay launch adapter', () => {
     ['session id is not UUIDv4', { request: { sessionId: 'SESSION' } }]
   ]
 
-  it.each(unsafeCases)(
+  it.runIf(isPosixOverlayHost).each(unsafeCases)(
     'fails closed for %s without changing provider settings',
     async (label, change) => {
       const fixture = await createFixture()
@@ -247,7 +250,7 @@ describe('host-only Claude session overlay launch adapter', () => {
   )
 
   it('rejects an invalid runtime mode even when the UUID and account context match', async () => {
-    const fixture = await createFixture()
+    const fixture = await createLaunchContextFixture()
     // Deliberately malformed JavaScript input simulates a cross-boundary caller
     // bypassing TypeScript's compile-time union restriction.
     const request: HostClaudeSessionOverlayLaunchRequest = {
@@ -266,49 +269,81 @@ describe('host-only Claude session overlay launch adapter', () => {
     expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
   })
 
-  it('keeps the durable overlay when the GUI tab closes and the daemon-owned process exits', async () => {
-    const fixture = await createFixture()
-    const { runtime } = setupLayoutOwnerRuntime()
-    type SpawnOptions = Parameters<NonNullable<RuntimePtyController['spawn']>>[0]
-    const dispatched: SpawnOptions[] = []
-    const spawn = vi.fn(async (args: SpawnOptions) => {
-      dispatched.push(args)
-      return { id: 'pty-1' }
-    })
-    const kill = vi.fn(() => true)
-    runtime.setPtyController({
-      spawn: committingSpawn(runtime, spawn),
-      write: () => true,
-      kill,
-      getForegroundProcess: async () => null
-    })
-    const tabId = randomUUID()
-    await runtime.createTerminal(`id:${WORKTREE_ID}`, {
-      command: `claude --resume ${fixture.sessionId}`,
-      launchAgent: 'claude',
-      resumeProviderSession: { key: 'session_id', id: fixture.sessionId },
-      tabId,
-      leafId: randomUUID()
-    })
-    expect(spawn).toHaveBeenCalledTimes(1)
-    expect(dispatched[0]).toMatchObject({
-      command: `claude --resume ${fixture.sessionId}`,
-      launchAgent: 'claude',
-      resumeProviderSession: { key: 'session_id', id: fixture.sessionId }
-    })
-    expect(dispatched[0]?.command ?? '').not.toContain('--settings')
-    expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
+  it.runIf(process.platform === 'win32')(
+    'refuses a local Windows launch without publishing an overlay or changing provider settings',
+    async () => {
+      const fixture = await createLaunchContextFixture()
+      expect(await readdir(fixture.userDataPath)).toEqual([])
+      await expect(
+        prepareHostClaudeSessionOverlayLaunch({
+          request: {
+            mode: 'resume',
+            sessionId: fixture.sessionId,
+            accountId: 'account-selected-by-host',
+            accountConfigDir: fixture.accountConfigDir
+          },
+          userDataPath: fixture.userDataPath,
+          context: {
+            ...fixture.context,
+            providerSession: { key: 'session_id', id: fixture.sessionId }
+          }
+        })
+      ).rejects.toThrow('Claude session overlay supports only a local host POSIX launch')
+      expect(await readdir(fixture.userDataPath)).toEqual([])
+      expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
+    }
+  )
 
-    await runtime.applyLayoutCommand({
-      type: 'closeTabs',
-      workspace: WORKTREE_ID,
-      tabIds: [tabId],
-      recordClose: 'user'
-    })
-    expect(kill).not.toHaveBeenCalled()
-    expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
-    await runtime.onPtyExit('pty-1', 0)
-    expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
-    expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
-  })
+  it.runIf(isPosixOverlayHost)(
+    'keeps the durable overlay when the GUI tab closes and the daemon-owned process exits',
+    async () => {
+      const { setupLayoutOwnerRuntime, WORKTREE_ID } =
+        await import('../../orca-runtime-tests/orca-runtime-layout-owner-start-fixture')
+      const { committingSpawn } =
+        await import('../../orca-runtime-tests/bind-first-pane.test-fixture')
+      const fixture = await createFixture()
+      const { runtime } = setupLayoutOwnerRuntime()
+      type SpawnOptions = Parameters<NonNullable<RuntimePtyController['spawn']>>[0]
+      const dispatched: SpawnOptions[] = []
+      const spawn = vi.fn(async (args: SpawnOptions) => {
+        dispatched.push(args)
+        return { id: 'pty-1' }
+      })
+      const kill = vi.fn(() => true)
+      runtime.setPtyController({
+        spawn: committingSpawn(runtime, spawn),
+        write: () => true,
+        kill,
+        getForegroundProcess: async () => null
+      })
+      const tabId = randomUUID()
+      await runtime.createTerminal(`id:${WORKTREE_ID}`, {
+        command: `claude --resume ${fixture.sessionId}`,
+        launchAgent: 'claude',
+        resumeProviderSession: { key: 'session_id', id: fixture.sessionId },
+        tabId,
+        leafId: randomUUID()
+      })
+      expect(spawn).toHaveBeenCalledTimes(1)
+      expect(dispatched[0]).toMatchObject({
+        command: `claude --resume ${fixture.sessionId}`,
+        launchAgent: 'claude',
+        resumeProviderSession: { key: 'session_id', id: fixture.sessionId }
+      })
+      expect(dispatched[0]?.command ?? '').not.toContain('--settings')
+      expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
+
+      await runtime.applyLayoutCommand({
+        type: 'closeTabs',
+        workspace: WORKTREE_ID,
+        tabIds: [tabId],
+        recordClose: 'user'
+      })
+      expect(kill).not.toHaveBeenCalled()
+      expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
+      await runtime.onPtyExit('pty-1', 0)
+      expect(await readFile(fixture.overlay.settingsPath, 'utf8')).toContain('SessionStart')
+      expect(await readFile(fixture.foreignSettingsPath, 'utf8')).toBe(fixture.foreignSettings)
+    }
+  )
 })
