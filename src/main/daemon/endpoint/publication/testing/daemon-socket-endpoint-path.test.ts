@@ -10,7 +10,7 @@ import {
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../../../shared/app-environment'
 import { DaemonClient } from '../../../transport/client/daemon-client'
 import { checkDaemonHealthWithCoverage } from '../../../health/daemon-health'
@@ -21,9 +21,13 @@ import { getDaemonSocketPath, getDaemonTokenPath } from '../../../launch/daemon-
 import { ensureDaemonSocketDir, shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
 
 describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)', () => {
-  const uid = process.getuid!()
+  let uid: number
   let base = ''
   let runtimeDir = ''
+
+  beforeEach(() => {
+    uid = process.getuid!()
+  })
 
   afterEach(() => {
     rmSync(shortDaemonSocketDir(runtimeDir, uid), { recursive: true, force: true })

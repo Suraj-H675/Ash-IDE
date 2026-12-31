@@ -148,7 +148,7 @@ describe('configureDevUserDataPath', () => {
       restoreEnv('ASH_USER_DATA_PATH', originalAshPath)
     }
 
-    expect(app.setPath).toHaveBeenCalledWith('userData', '/tmp/app-data/ash-ide')
+    expect(app.setPath).toHaveBeenCalledWith('userData', join('/tmp/app-data', 'ash-ide'))
   })
 
   it('forces Electron home into the disposable E2E profile', async () => {

@@ -5810,6 +5810,16 @@
       "path": "src/renderer/src/components/editor/useEditorPanelActiveTabContentLoad.ts",
       "sha256": "ed12ae125086afe10bc6580e02efb53419ecf281f3b5bc9a112d44af247cbd5b",
       "reason": "Separate no-tab read-only Git conflict overview content from the writable editor baseline."
+    },
+    {
+      "path": "src/main/startup/configure-process.test.ts",
+      "sha256": "2008f02e50a272632d3407ee7ffa12e47ca8415b4a70c7cd6d987b5bf6e06480",
+      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
+    },
+    {
+      "path": "src/main/daemon/endpoint/publication/testing/daemon-socket-endpoint-path.test.ts",
+      "sha256": "425b5223e0a4acb5ab0992c159fc01c86e3093547ffc4a76e9552308eb27f904",
+      "reason": "Correct Windows test fixture collection or host-native path expectation without changing production behavior."
     }
   ]
 }
