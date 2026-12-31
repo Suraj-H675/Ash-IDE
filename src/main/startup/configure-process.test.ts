@@ -501,9 +501,7 @@ describe('enableMainProcessGpuFeatures', () => {
       for (const platform of ['linux', 'darwin', 'win32'] as const) {
         setPlatform(platform)
         vi.mocked(app.commandLine.appendSwitch).mockClear()
-        vi.mocked(app.commandLine.getSwitchValue).mockImplementation((switchName: string) =>
-          switchName === 'enable-features' ? '' : ''
-        )
+        vi.mocked(app.commandLine.getSwitchValue).mockImplementation(() => '')
 
         enableMainProcessGpuFeatures()
 
