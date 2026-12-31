@@ -356,7 +356,6 @@
       "src/cli/handlers/file.test.ts": 342,
       "src/cli/handlers/interactive-login-interruption.test.ts": 70,
       "src/cli/handlers/jira-write.test.ts": 431,
-      "src/cli/handlers/linear.test.ts": 339,
       "src/cli/handlers/opencode-account-login-command.test.ts": 492,
       "src/cli/handlers/orchestration-caller-identity-cli.test.ts": 468,
       "src/cli/handlers/orchestration-check-identity.test.ts": 640,

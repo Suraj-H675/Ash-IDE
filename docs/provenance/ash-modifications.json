@@ -3153,8 +3153,8 @@
     },
     {
       "path": "config/scripts/ci/sharding/ci-shard-timings.json",
-      "sha256": "cc30a1a3b12fdd0137614a71600d63d4fd64e3d3b6c132404e76abd7dae0fb78",
-      "reason": "Ash M8: remove timing entries for retired language-pack test files."
+      "sha256": "a48ac8dc627a89634d0018e7e4c2e00d5d5d1cdd22fe65ce3d1a6e52b2f50d91",
+      "reason": "Ash M8: remove timing entries for retired language-pack test files. Also remove the stale timing row for the retired Linear CLI test suite."
     },
     {
       "path": "config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs",
