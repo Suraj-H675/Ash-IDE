@@ -110,7 +110,7 @@ export async function connectIpcPty(
       await retireDisposedFreshSpawn()
       return
     }
-    if (spawnResult.isReattach && !admittedSessionId) {
+    if ((spawnResult.isReattach || spawnResult.coldRestore) && !admittedSessionId) {
       context.getCallbacks().onReattachDetermined?.()
       if (context.isDestroyed()) {
         await retireDisposedFreshSpawn()

@@ -168,6 +168,125 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       )
     })
 
+    it.each(['current', 'disposed', 'write-throw', 'barrier-throw'] as const)(
+      'paints fresh coldRestore history before live output and only acks successful current paint (%s)',
+      async (outcome) => {
+        const disposeBeforeParse = outcome === 'disposed'
+        const { connectPanePty } = await import('./pty-connection')
+        const agentTitleMocks =
+          await vi.importMock<PtyConnectionAgentTitleMocks>('@/lib/agent-status')
+        const transport = createMockTransport('fresh-pty')
+        const written: string[] = []
+        const marker = 'SLEEP_MARKER_A'
+        const prompt = 'PS >'
+        const terminal = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+        transport.connect.mockImplementation(async ({ callbacks }) => {
+          callbacks?.onReattachDetermined?.()
+          callbacks?.onData?.(prompt)
+          return { id: 'fresh-pty', coldRestore: { scrollback: marker, cols: 20, rows: 4 } }
+        })
+        transportFactoryQueue.push(transport)
+        mockStoreState = {
+          ...mockStoreState,
+          tabsByWorktree: { 'wt-1': [{ id: 'tab-1', ptyId: null }] },
+          ptyIdsByTabId: { 'tab-1': [] },
+          terminalLayoutsByTabId: {
+            'tab-1': {
+              root: { type: 'leaf', leafId: LEAF_1 },
+              activeLeafId: LEAF_1,
+              expandedLeafId: null,
+              ptyIdsByLeafId: {}
+            }
+          }
+        } as StoreState
+        const pane = createPane(1)
+        pane.terminal.rows = 4
+        pane.terminal.cols = 20
+        pane.fitAddon.proposeDimensions = vi.fn(() => ({ cols: 20, rows: 4 }))
+        const parseCallbacks: (() => void)[] = []
+        let writeFailureInjected = false
+        let markerQueued = false
+        pane.terminal.write = vi.fn((data: string | Uint8Array, callback?: () => void) => {
+          const chunk = terminalWriteText(data)
+          if (
+            (outcome === 'write-throw' && chunk.includes(marker)) ||
+            (outcome === 'barrier-throw' && markerQueued && chunk === '')
+          ) {
+            writeFailureInjected = true
+            throw new Error('synthetic current xterm write failure')
+          }
+          markerQueued ||= chunk.includes(marker)
+          written.push(chunk)
+          if (callback) {
+            parseCallbacks.push(callback)
+          }
+        })
+        const manager = createManager(1)
+        const deps = createDeps()
+        const binding = connectPanePty(
+          pane as never,
+          manager as never,
+          bindPaneAgentTitleMocks(deps as never, agentTitleMocks)
+        )
+        let disposedBeforeParse = false
+        try {
+          let parsedWrites = 0
+          await flushAsyncTicks(20)
+          for (let step = 0; step < 40; step += 1) {
+            while (parsedWrites < written.length) {
+              const chunk = written[parsedWrites++]
+              if (chunk.includes(marker)) {
+                expect(window.api.pty.ackColdRestore).not.toHaveBeenCalled()
+                expect(written).not.toContain(prompt)
+                if (disposeBeforeParse) {
+                  disposedBeforeParse = true
+                  binding.dispose()
+                }
+              }
+              await writeHeadlessTerminal(terminal, chunk)
+            }
+            parseCallbacks.shift()?.()
+            await flushAsyncTicks(2)
+          }
+          if (outcome === 'write-throw' || outcome === 'barrier-throw') {
+            expect(writeFailureInjected).toBe(true)
+            expect(transport.getPtyId()).toBe('fresh-pty')
+            expect(window.api.pty.ackColdRestore).not.toHaveBeenCalled()
+            expect(written).not.toContain(prompt)
+            return
+          }
+          expect(written.join('').match(/SLEEP_MARKER_A/g)).toHaveLength(1)
+          if (disposeBeforeParse) {
+            expect(disposedBeforeParse).toBe(true)
+            expect(window.api.pty.ackColdRestore).not.toHaveBeenCalled()
+            expect(written).not.toContain(prompt)
+            return
+          }
+          expect(written.join('').match(/PS >/g)).toHaveLength(1)
+          const buffer = terminal.buffer.active
+          expect(
+            Array.from({ length: buffer.length }, (_, index) =>
+              buffer.getLine(index)?.translateToString(true)
+            )
+          ).toContain(marker)
+          expect(buffer.getLine(buffer.baseY)?.translateToString(true)).toBe(prompt)
+          expect(window.api.pty.ackColdRestore).toHaveBeenCalledExactlyOnceWith(
+            'fresh-pty',
+            ...(ORCA_LAYOUT_OWNER_IS_MAIN
+              ? [{ worktreeId: deps.worktreeId, tabId: deps.tabId, leafId: LEAF_1 }]
+              : [])
+          )
+          expect(deps.updateTabPtyId).toHaveBeenCalledWith('tab-1', 'fresh-pty')
+          expect(transport.sendInput).not.toHaveBeenCalled()
+        } finally {
+          if (!disposeBeforeParse || !disposedBeforeParse) {
+            binding.dispose()
+          }
+          terminal.dispose()
+        }
+      }
+    )
+
     it('blanks restored scrollback before fresh shell output', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const agentTitleMocks3 =

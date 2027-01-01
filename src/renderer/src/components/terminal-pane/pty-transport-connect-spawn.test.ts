@@ -67,6 +67,30 @@ describe('createIpcPtyTransport', () => {
     }
   )
 
+  it('defers buffered live output for a fresh coldRestore without forging reattach ownership', async () => {
+    const { createIpcPtyTransport } = await import('./pty-transport')
+    const { ensurePtyDispatcher } = await import('./pty-dispatcher')
+    ensurePtyDispatcher()
+    const order: string[] = []
+    const coldRestore = { scrollback: 'HISTORY', cwd: 'C:/synthetic' }
+    onData!({ id: 'fresh-cold', data: 'LIVE' })
+    vi.mocked(window.api.pty.spawn).mockResolvedValue({ id: 'fresh-cold', coldRestore })
+    const transport = createIpcPtyTransport({})
+    try {
+      const result = await transport.connect({
+        url: '',
+        callbacks: {
+          onReattachDetermined: () => order.push('defer'),
+          onData: (data) => order.push(data)
+        }
+      })
+      expect(result).toEqual({ id: 'fresh-cold', coldRestore })
+      expect(order).toEqual(['defer', 'LIVE'])
+    } finally {
+      transport.detach?.()
+    }
+  })
+
   it('drains an exited join with pre-request output and preserves its snapshot projection', async () => {
     const { createIpcPtyTransport } = await import('./pty-transport')
     const { ensurePtyDispatcher } = await import('./pty-dispatcher')

@@ -194,12 +194,12 @@ export function replayIntoTerminal(
   replayingPanesRef: ReplayingPanesRef,
   data: string,
   options: ReplayTerminalOptions = {}
-): void {
+): boolean {
   if (!data) {
-    return
+    return true
   }
   if (isReplayTargetUnparseable(pane.terminal)) {
-    return
+    return false
   }
   ensureArabicShapingJoinerForText(pane.terminal, data)
   const guardCallbacks = engageReplayGuard(
@@ -210,7 +210,7 @@ export function replayIntoTerminal(
     replayGuardBreadcrumbData(pane, options.breadcrumbIdentity)
   )
   // Why: hidden/snapshot replay skips the foreground path; WebGL/canvas still need a post-parse repaint to drop stale cells.
-  writeForegroundTerminalChunk(pane.terminal, data, {
+  return writeForegroundTerminalChunk(pane.terminal, data, {
     forceViewportRefresh: true,
     followupViewportRefresh: true,
     shouldRefreshViewportSynchronously: options.shouldRefreshViewportSynchronously,
@@ -259,11 +259,11 @@ export function replayIntoTerminalAsync(
 export function waitForTerminalReplayWritesParsed(
   terminal: ReplayGuardWriteTarget,
   options: Pick<ReplayTerminalOptions, 'stallCheckMs'> = {}
-): Promise<void> {
+): Promise<boolean> {
   return new Promise((resolve) => {
     let finished = false
     let stallTimer: ReturnType<typeof setTimeout> | null = null
-    const finish = (): void => {
+    const finish = (parsed: boolean): void => {
       if (finished) {
         return
       }
@@ -272,7 +272,7 @@ export function waitForTerminalReplayWritesParsed(
         clearTimeout(stallTimer)
         stallTimer = null
       }
-      resolve()
+      resolve(parsed)
     }
     const queueProbe = (): void => {
       if (finished) {
@@ -280,19 +280,19 @@ export function waitForTerminalReplayWritesParsed(
       }
       try {
         // Why: empty write is FIFO after replay bytes; its callback recovers a lost sentinel without changing parser state.
-        writeXtermParseBarrier(terminal, finish)
+        writeXtermParseBarrier(terminal, () => finish(true))
       } catch {
-        // A disposed terminal cannot parse any remaining replay bytes.
-        finish()
+        // A rejected barrier settles the wait but proves no successful parse.
+        finish(false)
       }
     }
     stallTimer = setTimeout(queueProbe, options.stallCheckMs ?? REPLAY_GUARD_STALL_CHECK_MS)
     try {
       // Why empty: keep pendingEscapeTailAnsi as the final replay bytes; xterm still orders this completion after earlier writes.
-      writeXtermParseBarrier(terminal, finish)
+      writeXtermParseBarrier(terminal, () => finish(true))
     } catch {
-      // A disposed terminal cannot parse any remaining replay bytes.
-      finish()
+      // A rejected barrier settles the wait but proves no successful parse.
+      finish(false)
     }
   })
 }

@@ -11,6 +11,8 @@ export type ReattachPayloadContext = {
   revealFollowsTerminalPark: boolean
   shouldApplyStructuralPayload: boolean
   coldRestoreStartup: ColdRestoreAgentResumeStartup | null | undefined
+  /** A fresh creator already selected and delivered its startup; replay history, never infer a resume. */
+  freshHistoryOnly?: boolean
   reattachPayloadApplied: boolean
   /** Capture width of an alt frame the replay omitted as too wide; null when the frame painted. */
   skippedAltFrameCaptureCols: number | null

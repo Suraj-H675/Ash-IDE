@@ -1,7 +1,4 @@
-import {
-  applyTerminalLaunchResult,
-  captureTerminalLaunchContext
-} from './terminal-launch-result-policy'
+import { applyDeferredColdRestoreResume } from './cold-restore-replay-resume'
 import { waitForTerminalReplayWritesParsed } from '../replay-guard'
 import {
   POST_REPLAY_MODE_RESET,
@@ -18,7 +15,6 @@ import {
 
 import { restoredSnapshotPaintsPrintableContent } from '../restored-snapshot-coverage'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
-import { mainStartsPane } from './main-starts-pane'
 import { fitReattachedPaneToGrid, noteReattachAltFrameSkip } from './reattach-grid-fit'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
@@ -35,6 +31,16 @@ export function createReattachPayloadHandlers(
     if (!ctx.isCurrentReattachPayload()) {
       return
     }
+    let writesAccepted = true
+    // Only the fresh creator requires positive queued-write receipts before releasing its recovery copy.
+    const recordWrite = (accepted: unknown): void => {
+      if (ctx.freshHistoryOnly && accepted !== true) {
+        writesAccepted = false
+      }
+    }
+    const writeReplayData = (data: string): void => recordWrite(session.writeReplayData(data))
+    const writeReplayEpilogue = (profile: string): void =>
+      recordWrite(session.writeReplayEpilogue(profile))
     if (ctx.connectResult?.snapshot) {
       const snapshotPrefixAnsi = ctx.connectResult.snapshotPrefixAnsi
       const snapshotFrameAnsi = ctx.connectResult.snapshotFrameAnsi
@@ -65,7 +71,7 @@ export function createReattachPayloadHandlers(
           session.suppressStructuralReplayPtyResize = false
         }
       }
-      session.writeReplayData(
+      writeReplayData(
         `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[3J\x1b[H`
       )
       // Why: re-arm the kitty keyboard mirror from the snapshot preamble so Option chords keep their encoding after a window reload.
@@ -89,14 +95,14 @@ export function createReattachPayloadHandlers(
         Boolean(ctx.connectResult.coldRestore) ||
         (!session.shouldPreserveAgentReattachModes() &&
           !(ctx.connectResult.isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen))
-      session.writeReplayData(
+      writeReplayData(
         `${groundDaemonSnapshot ? RESET_GRAPHIC_RENDITION : ''}${
           daemonAltFrameSkippable
             ? snapshotPrefixAnsi + snapshotFrameRestoreAnsi
             : daemonSnapshotReplay
         }`
       )
-      session.writeReplayEpilogue(
+      writeReplayEpilogue(
         session.chooseReattachReplayReset(
           daemonSnapshotReplay,
           Boolean(ctx.connectResult.coldRestore),
@@ -106,7 +112,10 @@ export function createReattachPayloadHandlers(
       )
       if (ctx.connectResult.pendingEscapeTailAnsi) {
         // Why last: re-arm the dangling mid-escape after the reset (whose ESC would abort it) so the live continuation completes it (#7329).
-        session.writeReplayData(ctx.connectResult.pendingEscapeTailAnsi)
+        writeReplayData(ctx.connectResult.pendingEscapeTailAnsi)
+      }
+      if (!writesAccepted) {
+        return
       }
       // The initial attach backlog can contain bytes already painted by this snapshot.
       session.setRestoredSnapshotBaseline(
@@ -119,10 +128,6 @@ export function createReattachPayloadHandlers(
         session.streamPosition.anchor(ctx.ptyId, ctx.connectResult.snapshotSeq)
       }
       session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
-      if (ctx.connectResult.coldRestore) {
-        // Snapshot superseded the cold-restore payload; ack so the daemon doesn't redeliver it.
-        ackPaintedColdRestore(session, ctx.ptyId)
-      }
     } else if (ctx.connectResult?.replay || ctx.prefetchedParkModelSnapshot) {
       // Only park-reveal needs this lookup; in-place reconnect already carries its replay.
       const modelSnapshot = ctx.revealFollowsTerminalPark ? ctx.prefetchedParkModelSnapshot : null
@@ -163,9 +168,9 @@ export function createReattachPayloadHandlers(
           ),
           paneOnAlternateScreen: session.isPaneOnAlternateScreen()
         })) {
-          session.writeReplayData(replayChunk)
+          writeReplayData(replayChunk)
         }
-        session.writeReplayEpilogue(
+        writeReplayEpilogue(
           session.chooseReattachReplayReset(
             modelData,
             Boolean(ctx.connectResult?.coldRestore),
@@ -176,7 +181,10 @@ export function createReattachPayloadHandlers(
         )
         if (modelSnapshot.pendingEscapeTailAnsi) {
           // Why last: re-arm the dangling mid-escape after the reset so the live continuation completes it (#7329).
-          session.writeReplayData(modelSnapshot.pendingEscapeTailAnsi)
+          writeReplayData(modelSnapshot.pendingEscapeTailAnsi)
+        }
+        if (!writesAccepted) {
+          return
         }
         // Why: main sampled its delivery backlog with the snapshot; the baseline drops/slices deferred and live chunks the snapshot already covers.
         session.setRestoredSnapshotBaseline(
@@ -189,33 +197,30 @@ export function createReattachPayloadHandlers(
           session.streamPosition.anchor(ctx.ptyId, modelSnapshot.seq)
         }
         session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
-        if (ctx.connectResult?.coldRestore) {
-          ackPaintedColdRestore(session, ctx.ptyId)
-        }
       } else if (ctx.connectResult?.replay) {
         session.rememberReattachPayloadAgentSignal(ctx.connectResult.replay, {
           fullScreenReplay: true
         })
         // Relay replay may overlap xterm's pre-disconnect content; clear first to avoid duplication.
-        session.writeReplayData(
+        writeReplayData(
           `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[3J\x1b[H`
         )
         // Replay Kitty pushes with set semantics to avoid stack growth; fresh mirrors stay unproven for negotiations predating replay.
         session.kittyKeyboardModes.adoptSnapshot(ctx.connectResult.replay, undefined)
-        session.writeReplayData(
+        writeReplayData(
           `${ctx.connectResult.coldRestore ? RESET_GRAPHIC_RENDITION : ''}${ctx.connectResult.replay}`
         )
-        session.writeReplayEpilogue(
+        writeReplayEpilogue(
           session.chooseReattachReplayReset(
             ctx.connectResult.replay,
             Boolean(ctx.connectResult.coldRestore),
             ctx.connectResult.isAlternateScreen
           )
         )
-        session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
-        if (ctx.connectResult.coldRestore) {
-          ackPaintedColdRestore(session, ctx.ptyId)
+        if (!writesAccepted) {
+          return
         }
+        session.sendFocusedReattachFocusInAfterReplay(ctx.ptyId, ctx.attemptGeneration)
       }
     } else if (ctx.connectResult?.coldRestore) {
       let destinationRows = session.pane.terminal.rows
@@ -232,11 +237,12 @@ export function createReattachPayloadHandlers(
         // The current xterm grid remains a safe lower bound for blanking.
       }
       // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
-      session.writeReplayData(
-        `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`
-      )
-      await waitForTerminalReplayWritesParsed(session.pane.terminal)
-      if (!ctx.isCurrentReattachPayload()) {
+      writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+      if (!writesAccepted) {
+        return
+      }
+      const parsed = await waitForTerminalReplayWritesParsed(session.pane.terminal)
+      if ((ctx.freshHistoryOnly && !parsed) || !ctx.isCurrentReattachPayload()) {
         return
       }
       const coldRestoreDimensions = resolvePositiveTerminalDimensions(
@@ -257,62 +263,44 @@ export function createReattachPayloadHandlers(
         }
       }
       // Guard raw replay queries from auto-replying into the fresh shell (replay-guard.ts).
-      session.writeReplayData(
-        `${RESET_GRAPHIC_RENDITION}${ctx.connectResult.coldRestore.scrollback}`
-      )
-      // An existing owner permits history replay, not another saved continuation.
-      let resumeUnavailable = Boolean(ctx.connectResult.agentResumeUnavailable)
-      let preparedStartup =
-        mainStartsPane(session) ||
-        ctx.connectResult.isReattach === true ||
-        ctx.connectResult.agentResumeRefused ||
-        resumeUnavailable
-          ? null
-          : (ctx.coldRestoreStartup ?? session.buildColdRestoreAgentResumeStartup())
-      if (preparedStartup && !ctx.coldRestoreStartup) {
-        const rejected = applyTerminalLaunchResult(
-          session,
-          ctx.connectResult,
-          captureTerminalLaunchContext(session, preparedStartup),
-          'candidate'
-        )
-        if (rejected) {
-          resumeUnavailable = true
-          preparedStartup = null
-        }
+      writeReplayData(`${RESET_GRAPHIC_RENDITION}${ctx.connectResult.coldRestore.scrollback}`)
+      if (!writesAccepted) {
+        return
       }
-      const didPrepareResume =
-        ctx.connectResult.isReattach !== true &&
-        session.applyColdRestoreAgentResumeStartup(preparedStartup)
-      if (resumeUnavailable) {
-        // Dropped resume argv starts a new session; the restored banner must not claim the old session returned.
-        session.showSessionRestoredBanner('resume-unavailable')
-      } else if (didPrepareResume && preparedStartup?.hasSleepingRecord) {
-        session.showSessionRestoredBanner()
-      }
-      if (didPrepareResume) {
-        session.keepResumeRecordAfterColdRestoreSpawn(preparedStartup)
-      }
+      const didPrepareResume = applyDeferredColdRestoreResume(session, ctx)
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
-      session.writeInputModeGround(POST_REPLAY_MODE_RESET)
+      recordWrite(session.writeInputModeGround(POST_REPLAY_MODE_RESET))
       session.consumeRestoredViewportBlankingMarker()
       // Why: a taller destination fit must not pull recovered rows back into the fresh shell's viewport after source-grid replay.
-      session.writeFreshShellViewportBlanking(Math.max(destinationRows, session.pane.terminal.rows))
-      ackPaintedColdRestore(session, ctx.ptyId)
+      recordWrite(
+        session.writeFreshShellViewportBlanking(
+          Math.max(destinationRows, session.pane.terminal.rows)
+        )
+      )
       if (didPrepareResume && !ctx.coldRestoreStartup) {
         session.schedulePendingStartupCommandDelivery()
       }
     }
     if (ctx.shouldApplyStructuralPayload) {
-      await waitForTerminalReplayWritesParsed(session.pane.terminal)
-      if (!ctx.isCurrentReattachPayload()) {
+      if (!writesAccepted) {
         return
+      }
+      const parsed = await waitForTerminalReplayWritesParsed(session.pane.terminal)
+      if ((ctx.freshHistoryOnly && !parsed) || !ctx.isCurrentReattachPayload()) {
+        return
+      }
+      if (ctx.connectResult?.coldRestore) {
+        // Acknowledge only current, parsed structural paint, including snapshot or replay superseding history.
+        ackPaintedColdRestore(session, ctx.ptyId)
       }
       ctx.reattachPayloadApplied = true
     }
   }
 
-  const fitAfterReattachRestore = (): Promise<void> => fitReattachedPaneToGrid(session, ctx)
+  const fitAfterReattachRestore = (): Promise<void> =>
+    ctx.freshHistoryOnly && !ctx.reattachPayloadApplied
+      ? Promise.resolve()
+      : fitReattachedPaneToGrid(session, ctx)
 
   return { applyReattachPayload, fitAfterReattachRestore }
 }

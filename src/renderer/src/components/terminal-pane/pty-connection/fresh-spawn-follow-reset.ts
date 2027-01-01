@@ -95,11 +95,11 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
   }
 
   // Hold replay guard through xterm’s parse callback so queued query replies cannot leak into shell stdin.
-  session.writeReplayData = (data: string): void => {
+  session.writeReplayData = (data: string): boolean => {
     // Drain old background bytes before replay so deferred writes cannot overwrite the new image.
     flushTerminalOutput(session.pane.terminal)
     data = session.idleCursorReset.processOutput(data)
-    replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, {
+    return replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, {
       breadcrumbIdentity: {
         tabId: session.deps.tabId,
         worktreeId: session.deps.worktreeId,
@@ -126,9 +126,9 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
   }
 
   // Why one writer: the kitty mirror and xterm must parse every renderer-originated mode byte alike.
-  session.writeInputModeGround = (data: string): void => {
+  session.writeInputModeGround = (data: string): boolean => {
     session.kittyKeyboardModes.scan(data)
-    session.writeReplayData(data)
+    return session.writeReplayData(data)
   }
 
   /**
@@ -176,8 +176,8 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     return session.deps.restoredViewportBlankingPanesRef?.current.delete(session.pane.id) ?? false
   }
 
-  session.writeFreshShellViewportBlanking = (rows = session.pane.terminal.rows): void => {
-    session.writeReplayData(buildFreshShellViewportBlankingSequence(rows))
+  session.writeFreshShellViewportBlanking = (rows = session.pane.terminal.rows): boolean => {
+    return session.writeReplayData(buildFreshShellViewportBlankingSequence(rows))
   }
 
   session.prepareFreshShellViewportForSpawn = (options: FreshSpawnOptions): void => {

@@ -80,26 +80,25 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     launchContext: TerminalLaunchContext = captureTerminalLaunchContext(
       sessionBag,
       coldRestoreStartup ?? sessionBag.paneStartup
-    )
+    ),
+    freshHistoryOnly = false
   ): Promise<boolean> => {
-    if (session.disposed) {
-      return false
-    }
-    if (attemptGeneration !== session.transportStreamGeneration) {
-      return false
-    }
     const isCurrentReattachTransport = (): boolean =>
       !session.disposed &&
       // Require current transport ownership before old async results can mutate or retire a successor.
       session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
       attemptGeneration === session.transportStreamGeneration
-    if (!isCurrentReattachTransport()) {
+    const connectResult =
+      result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
+    if (
+      !isCurrentReattachTransport() ||
+      (freshHistoryOnly &&
+        (!connectResult?.id || session.transport.getPtyId() !== connectResult.id))
+    ) {
       return false
     }
     // Bump generation only after ownership admission so superseded results cannot cancel current snapshot prepaint.
     session.authoritativeReattachGeneration += 1
-    const connectResult =
-      result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
     if (connectResult?.incarnationId) {
       session.remotePtyIncarnationId = connectResult.incarnationId
       session.noteBoundProcessIncarnation(connectResult.incarnationId)
@@ -163,16 +162,17 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       })
       return false
     }
-    const isCurrentReattachPayload = (): boolean => {
-      const currentPtyId = session.transport.getPtyId()
-      // Explicit attach results outrank transient getPtyId nulls before the async bind callback.
-      return isCurrentReattachTransport() && (currentPtyId === ptyId || hasExplicitPtyId)
-    }
+    // Explicit attach results outrank transient getPtyId nulls before the async bind callback, except a fresh creator must already own the exact id.
+    const isCurrentReattachPayload = (): boolean =>
+      isCurrentReattachTransport() &&
+      (session.transport.getPtyId() === ptyId || (!freshHistoryOnly && hasExplicitPtyId))
     if (!isCurrentReattachPayload()) {
       return false
     }
-    // Settle recovery success only after PTY/expiry validation; fallback failures stay pending for bounded ledger expiration.
-    session.settlePaneAttachAttempt?.('success')
+    // Ordinary reattach settles after PTY/expiry validation. Fresh history waits for the creator's successful structural paint.
+    if (!freshHistoryOnly) {
+      session.settlePaneAttachAttempt?.('success')
+    }
     // Strict precedence snapshot > replay > coldRestore: paint exactly one, else overlapping tails duplicate TUI output on worktree switch.
     const hasStructuralReplay = Boolean(
       connectResult?.snapshot || connectResult?.replay || connectResult?.coldRestore
@@ -297,6 +297,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       revealFollowsTerminalPark,
       shouldApplyStructuralPayload,
       coldRestoreStartup: startup,
+      freshHistoryOnly,
       reattachPayloadApplied: !shouldApplyStructuralPayload,
       skippedAltFrameCaptureCols: null
     }

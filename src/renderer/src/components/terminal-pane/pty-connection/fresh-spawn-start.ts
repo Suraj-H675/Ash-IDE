@@ -157,8 +157,39 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         // Legacy replies may omit incarnationId; remote evidence remains unverifiable until a stamped attach result.
         session.remotePtyIncarnationId = connectResult?.incarnationId ?? null
         session.noteBoundProcessIncarnation(connectResult?.incarnationId)
-        if (connectResult?.isReattach) {
+        const reportCreatorOutcome = (rejectedSavedStartup: boolean): void => {
+          const coldRestore = rejectedSavedStartup ? null : coldRestoreOverride
           if (
+            connectResult?.agentResumeRefused === 'unverifiable' &&
+            !(coldRestoreOverride ?? effectiveStartup)?.resumeSource?.record
+          ) {
+            session.keepUnrunResumeHandle(startupOverride)
+          }
+          if (resolvedPtyId) {
+            if (connectResult?.startupCwdFallback?.kind === 'worktree') {
+              writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
+                foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
+              })
+            }
+            if (connectResult?.agentResumeUnavailable) {
+              // Dropped resume argv starts a new session; do not claim the previous session was restored.
+              options.onAgentResumeUnavailable?.()
+            } else if (coldRestore?.hasSleepingRecord) {
+              session.showSessionRestoredBanner()
+            }
+            session.keepResumeRecordAfterColdRestoreSpawn(coldRestore)
+          } else if (
+            session.paneStartup?.launchConfig ||
+            (startupOverride && 'launchConfig' in startupOverride)
+          ) {
+            // Unbound spawns are no delivery target; clear launch registration so delayed drafts cannot reach a future pane.
+            session.clearRegisteredStartupLaunchConfig(coldRestoreOverride ?? effectiveStartup)
+          }
+        }
+        if (connectResult?.isReattach || connectResult?.coldRestore) {
+          const freshHistoryOnly = !connectResult.isReattach
+          if (
+            !freshHistoryOnly &&
             session.pendingStartupCommand?.resumeSource === effectiveStartup?.resumeSource &&
             (effectiveStartup?.resumeSource ||
               session.pendingStartupCommand?.command === effectiveStartup?.command)
@@ -170,8 +201,15 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
             null,
             coldRestoreOverride,
             outputCallbacks.generation,
-            outputCallbacks.launchContext
+            outputCallbacks.launchContext,
+            freshHistoryOnly
           )
+          if (accepted && freshHistoryOnly) {
+            // The creator already delivered its plan; preserve its outcome without inferring a second launch.
+            reportCreatorOutcome(
+              Boolean(connectResult.agentResumeRefused || connectResult.agentResumeUnavailable)
+            )
+          }
           session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
           if (accepted && resolvedPtyId && typeof gen === 'number') {
@@ -193,46 +231,10 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
               'creator'
             )
           : false
-        const coldRestore = rejectedSavedStartup ? null : coldRestoreOverride
-        if (
-          connectResult?.agentResumeRefused === 'unverifiable' &&
-          !(coldRestoreOverride ?? effectiveStartup)?.resumeSource?.record
-        ) {
-          session.keepUnrunResumeHandle(startupOverride)
-        }
-        if (resolvedPtyId) {
-          if (
-            spawnedPtyId &&
-            typeof spawnedPtyId === 'object' &&
-            spawnedPtyId.startupCwdFallback?.kind === 'worktree'
-          ) {
-            writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
-              foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
-            })
-          }
-          if (
-            spawnedPtyId &&
-            typeof spawnedPtyId === 'object' &&
-            spawnedPtyId.agentResumeUnavailable
-          ) {
-            // Dropped resume argv starts a new session; do not claim the previous session was restored.
-            options.onAgentResumeUnavailable?.()
-          } else if (coldRestore?.hasSleepingRecord) {
-            session.showSessionRestoredBanner()
-          }
-          session.keepResumeRecordAfterColdRestoreSpawn(coldRestore)
-        } else if (
-          session.paneStartup?.launchConfig ||
-          (startupOverride && 'launchConfig' in startupOverride)
-        ) {
-          // Unbound spawns are no delivery target; clear launch registration so delayed drafts cannot reach a future pane.
-          session.clearRegisteredStartupLaunchConfig(coldRestoreOverride ?? effectiveStartup)
-        }
+        reportCreatorOutcome(rejectedSavedStartup)
         if (
           resolvedPtyId &&
-          spawnedPtyId &&
-          typeof spawnedPtyId === 'object' &&
-          'id' in spawnedPtyId &&
+          connectResult &&
           session.activePanePtyBinding !== resolvedPtyId &&
           session.transport.getPtyId() === resolvedPtyId
         ) {

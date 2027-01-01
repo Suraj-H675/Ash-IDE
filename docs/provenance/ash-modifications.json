@@ -2662,6 +2662,51 @@
       "reason": "Track the exact queued private normal-buffer parked history without changing alternate or transport replay."
     },
     {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection-cold-restore-repaint.spec.ts",
+      "sha256": "b3520b237adb95456dc8a138a8a11431c1dc2d15db39cfb859e3fb760a59c16b",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/apply-reattach-payload.ts",
+      "sha256": "b052407511d4b3c5230f604a55c225d4ab4856a641b5ea65789d8bc3c68b5fee",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/fresh-spawn-follow-reset.ts",
+      "sha256": "1aec199e8c42c43aa2dc65bc0840c19abfe46b21ae5b73c744fd6c20fd50f605",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/fresh-spawn-start.ts",
+      "sha256": "f1b71c669d05e28eb8b26e58716d7ee54bc7a7970ab49355dc53aaa2b4b489b4",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/reattach-payload-context.test.ts",
+      "sha256": "4d6a14129bdebf3baca1ac1ba0f1cd0e8c0ddf50cd37e9a661b6352ab8808620",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/reattach-payload-context.ts",
+      "sha256": "67564b2e99b0088f72f504a80415df735e53cab5b735034a746a255b8ced4d4d",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-connection/reattach-result-handler.ts",
+      "sha256": "0cfdaf7ab902f4b535d2d407beb63f964a2264121250292c8c007562e64a056c",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/pty-transport-connect-spawn.test.ts",
+      "sha256": "b8cb361b9b1785eba94c9d42707c7b2281df953fdcbd2688e870b4778d59d71f",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
+      "path": "src/renderer/src/components/terminal-pane/replay-guard.ts",
+      "sha256": "4514430ddd25aced51c87dc04bda14abd0833a4cf426898171f362a4891d0e82",
+      "reason": "Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
+    },
+    {
       "path": "src/renderer/src/components/terminal-pane/terminal-pane-layout-restore.ts",
       "sha256": "ff9166370986bd836152850a4815be02a0c2886c0eafafaa2ee03ee82dcb99c6",
       "reason": "Identify private scrollback only during the exact parked reveal."
@@ -5243,8 +5288,8 @@
     },
     {
       "path": "src/renderer/src/components/terminal-pane/ipc-pty-connect.ts",
-      "sha256": "03a03db7fa3ac525b50213389dc6aab2afd4f29d76d0f86c99240e1a2e51ffe6",
-      "reason": "Ash RT-07: Treat buffered exits and IPC refusals as unavailable, not fresh startup authority."
+      "sha256": "d744a16950d2dd922436a3846d5262d67ea527dadb5d47a7f8105ce4706dc825",
+      "reason": "Ash RT-07: Treat buffered exits and IPC refusals as unavailable, not fresh startup authority. Preserve fresh Windows Sleep/Wake cold-restore history with current structural paint, ordered live output, and no inferred agent launch."
     },
     {
       "path": "src/renderer/src/components/terminal-pane/ipc-pty-opencode-model.test.ts",

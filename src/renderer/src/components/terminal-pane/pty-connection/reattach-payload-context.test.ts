@@ -74,6 +74,46 @@ describe('reattach payload context', () => {
     ])
   })
 
+  it.each([false, true])(
+    'does not infer or redeliver a startup for fresh creator history (prepared=%s)',
+    async (prepared) => {
+      const startup = {
+        command: 'codex resume provider-session',
+        agent: 'codex',
+        resumeProviderSession: { key: 'session_id', id: 'provider-session' },
+        launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} },
+        launchToken: 'transport-launch-token',
+        useLiveEntry: false,
+        hasSleepingRecord: false,
+        sleepingRecordEntry: null
+      } as ColdRestoreAgentResumeStartup
+      const session = createSession({
+        mainPaneStartHandedBack: true,
+        writeReplayData: vi.fn(() => true),
+        writeInputModeGround: vi.fn(() => true),
+        buildColdRestoreAgentResumeStartup: vi.fn(() => startup),
+        applyColdRestoreAgentResumeStartup: vi.fn(() => true),
+        schedulePendingStartupCommandDelivery: vi.fn(),
+        consumeRestoredViewportBlankingMarker: vi.fn(),
+        writeFreshShellViewportBlanking: vi.fn(() => true)
+      })
+      expect(mainStartsPane(session)).toBe(false)
+      const context: ReattachPayloadContext = {
+        ...createContext('', 1),
+        connectResult: { id: 'pty-1', coldRestore: { scrollback: 'HISTORY', cwd: '/workspace' } },
+        coldRestoreStartup: prepared ? startup : null,
+        freshHistoryOnly: true
+      }
+      await createReattachPayloadHandlers(session, context).applyReattachPayload()
+      expect(context.reattachPayloadApplied).toBe(true)
+      expect(session.writeReplayData).toHaveBeenCalledWith(expect.stringContaining('HISTORY'))
+      expect(session.buildColdRestoreAgentResumeStartup).not.toHaveBeenCalled()
+      expect(session.applyColdRestoreAgentResumeStartup).not.toHaveBeenCalled()
+      expect(session.schedulePendingStartupCommandDelivery).not.toHaveBeenCalled()
+      expect(window.api.pty.ackColdRestore).toHaveBeenCalledOnce()
+    }
+  )
+
   it('uses the connect startup plan without rebuilding or scheduling paste delivery', async () => {
     const startup = {
       command: 'codex resume provider-session',
