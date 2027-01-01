@@ -28,6 +28,16 @@ function verifyCompiledProfileRecovery(outDir = 'out') {
 
   const fixture = mkdtempSync(join(tmpdir(), 'ash-compiled-profile-recovery-'))
   try {
+    // Windows ignores POSIX mode bits. Match the private userData directory
+    // contract before any fixture descendants inherit its ACL.
+    if (process.platform === 'win32') {
+      const { restrictWindowsPathSync } = require(
+        join(output, 'shared', 'secure-path-windows-acl.js')
+      )
+      if (!restrictWindowsPathSync(fixture, true)) {
+        throw new Error('[profile-recovery-smoke] could not restrict the synthetic fixture root')
+      }
+    }
     const userData = join(fixture, 'userdata')
     const runtime = join(fixture, 'runtime')
     const fixtureTmp = join(fixture, 'temp')
