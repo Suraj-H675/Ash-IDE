@@ -1,5 +1,4 @@
 import type { DispatchContextRow } from '../../types'
-import { OrchestrationError } from '../../orchestration-error'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { CURRENT_CONTRACT_VERSION } from '../contract-constants'
 import { generateId } from '../generated-id'
@@ -133,49 +132,16 @@ export function getDispatchContextById(
     | undefined
 }
 
-export function commitDispatchLaunchTokenHash(
-  this: OrchestrationDb,
-  dispatchId: string,
-  launchTokenHash: string
-): DispatchContextRow {
-  const dispatch = this.getDispatchContextById(dispatchId)
-  if (!dispatch) {
-    throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
-  }
-  if (dispatch.contract_version !== CURRENT_CONTRACT_VERSION) {
-    throw new OrchestrationError(
-      'request_mismatch',
-      `Dispatch ${dispatchId} does not use the current contract.`
-    )
-  }
-  if (dispatch.launch_token_hash && dispatch.launch_token_hash !== launchTokenHash) {
-    throw new OrchestrationError(
-      'request_mismatch',
-      `Dispatch ${dispatchId} already has a different launch-token commitment.`
-    )
-  }
-  this.db
-    .prepare(
-      `UPDATE dispatch_contexts
-       SET launch_token_hash = COALESCE(launch_token_hash, ?)
-       WHERE id = ?`
-    )
-    .run(launchTokenHash, dispatchId)
-  return this.getDispatchContextById(dispatchId) as DispatchContextRow
-}
-
 export type DispatchContextStoreMethods = {
   createDispatchContext: typeof createDispatchContext
   getDispatchContext: typeof getDispatchContext
   getDispatchContextById: typeof getDispatchContextById
-  commitDispatchLaunchTokenHash: typeof commitDispatchLaunchTokenHash
 }
 
 export function attachDispatchContextStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     createDispatchContext,
     getDispatchContext,
-    getDispatchContextById,
-    commitDispatchLaunchTokenHash
+    getDispatchContextById
   })
 }

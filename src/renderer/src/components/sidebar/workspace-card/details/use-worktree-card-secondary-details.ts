@@ -132,18 +132,6 @@ export function useWorktreeCardSecondaryDetails({
     },
     [worktree.id]
   )
-  const handleOpenIssueInBrowser = useCallback(
-    (url: string): void => {
-      openLinkedUrlInBrowser(url)
-    },
-    [openLinkedUrlInBrowser]
-  )
-  const handleOpenReviewInBrowser = useCallback(
-    (url: string): void => {
-      openLinkedUrlInBrowser(url)
-    },
-    [openLinkedUrlInBrowser]
-  )
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -248,10 +236,9 @@ export function useWorktreeCardSecondaryDetails({
     showInlineAgentList,
     compactInlineAgentRows,
     handleOpenGitHubIssueInOrca,
-    handleOpenIssueInBrowser,
+    handleOpenIssueInBrowser: openLinkedUrlInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
-    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     hasDetails,

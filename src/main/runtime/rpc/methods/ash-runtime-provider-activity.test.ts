@@ -9,7 +9,7 @@ import { fixture as disposableProfileStore } from '../../../persistence/loading-
 import { readRuntimeMetadataAsync } from '../server/runtime-metadata'
 import { RpcDispatcher } from '../dispatcher'
 import { sendOrcadSidecarRequest } from '../../../orcad/orcad-sidecar-runtime-client'
-import { observeLocalRuntimeProviderChildren } from '../../../updater/update-runtime-provider-socket-observation'
+import { observeLocalRuntimeWriterActivity } from '../../../updater/update-runtime-provider-socket-observation'
 import { collectAshUpdateRuntimeCensus } from '../../../updater/update-runtime-ash-census'
 import {
   NO_STAGED_UPDATE_CANDIDATE,
@@ -378,7 +378,7 @@ it.skipIf(process.platform !== 'linux')(
       })
       expect(JSON.stringify(response)).not.toContain('private-provider-child')
       fixture.count = 0
-      expect(await observeLocalRuntimeProviderChildren(root)).toBe(1)
+      expect((await observeLocalRuntimeWriterActivity(root)).providerChildren).toBe(1)
       const combined = await collectAshUpdateRuntimeCensus(
         () => 0,
         () => false,

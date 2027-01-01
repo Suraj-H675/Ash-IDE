@@ -126,13 +126,7 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
   }
 } as const satisfies Record<keyof WorkspaceSessionState, SessionFieldDisposition>
 
-// Missing classifications would leak state belonging to removed projects.
-type UnclassifiedSessionField = Exclude<
-  keyof WorkspaceSessionState,
-  keyof typeof WORKSPACE_SESSION_FIELD_DISPOSITION
->
-const exhaustive: [UnclassifiedSessionField] extends [never] ? true : never = true
-void exhaustive
+// The satisfies constraint above requires every session field to be classified.
 
 const SESSION_FIELDS = Object.keys(
   WORKSPACE_SESSION_FIELD_DISPOSITION

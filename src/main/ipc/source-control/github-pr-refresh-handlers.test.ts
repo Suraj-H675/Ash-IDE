@@ -58,8 +58,6 @@ describe('GitHub PR refresh IPC registration', () => {
       'gh:refreshPRNow',
       'gh:reportVisiblePRRefreshCandidates'
     ])
-    expect(mocks.handlers.has('gh:checkOrcaStarred')).toBe(false)
-    expect(mocks.handlers.has('gh:starOrca')).toBe(false)
 
     const event = fakeEvent(37)
     const enqueue = mocks.handlers.get('gh:enqueuePRRefresh')!

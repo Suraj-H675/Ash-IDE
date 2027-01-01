@@ -19,11 +19,9 @@ const PENDING_BUNDLE_TTL_MS = 15 * 60 * 1000
 const MAX_PENDING_BUNDLES = 8
 
 type PendingBundle = {
-  bundle: CollectedBundle
   readonly createdAtMs: number
   readonly previewFilePath: string
   ttlTimer: ReturnType<typeof setTimeout>
-  previewOpened: boolean
 }
 
 const pendingBundles = new Map<string, PendingBundle>()
@@ -47,12 +45,10 @@ function rememberBundle(bundle: CollectedBundle): void {
   deletePendingBundle(bundle.bundleSubmissionId)
   const previewFilePath = writeBundlePreviewFile(bundle)
   pendingBundles.set(bundle.bundleSubmissionId, {
-    bundle,
     createdAtMs: Date.now(),
     previewFilePath,
     // Expire retained payloads even if no further renderer call arrives.
-    ttlTimer: schedulePendingBundleExpiry(bundle.bundleSubmissionId),
-    previewOpened: false
+    ttlTimer: schedulePendingBundleExpiry(bundle.bundleSubmissionId)
   })
   prunePendingBundles()
 }
@@ -177,10 +173,6 @@ export function registerDiagnosticsHandlers(): void {
     const errorMessage = await shell.openPath(previewFilePath)
     if (errorMessage) {
       throw diagnosticsBundleFailure('previewOpenFailed')
-    }
-    const pending = pendingBundles.get(bundleSubmissionId as string)
-    if (pending) {
-      pending.previewOpened = true
     }
   })
 
