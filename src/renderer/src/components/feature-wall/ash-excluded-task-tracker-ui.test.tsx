@@ -83,8 +83,6 @@ describe('Ash setup and integrations exclude external issue-tracker credential e
     const html = renderToStaticMarkup(<IntegrationsPane />)
     expect(html).toContain('GitHub review provider')
     expect(html).toContain('GitLab review provider')
-    expect(html).not.toContain('Linear credential entry')
-    expect(html).not.toContain('Jira credential entry')
     expect(html).not.toMatch(/Orca|Jira|Linear/)
   })
 
@@ -92,8 +90,6 @@ describe('Ash setup and integrations exclude external issue-tracker credential e
     const html = renderToStaticMarkup(<ConnectIntegrationsList />)
     expect(html).toContain('GitHub review provider')
     expect(html).toContain('GitLab review provider')
-    expect(html).not.toContain('Linear credential entry')
-    expect(html).not.toContain('Jira credential entry')
     expect(html).not.toMatch(/Orca|Jira|Linear/)
   })
 
@@ -108,8 +104,6 @@ describe('Ash setup and integrations exclude external issue-tracker credential e
     expect(html).toContain('GitHub')
     expect(html).toContain('GitLab')
     expect(html).toContain('Code-host issue setup')
-    expect(html).not.toContain('Jira issue setup')
-    expect(html).not.toContain('Linear agent-skill setup')
     expect(html).not.toMatch(/Orca|Jira|Linear/)
   })
 })

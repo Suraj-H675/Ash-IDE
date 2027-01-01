@@ -95,8 +95,3 @@ export async function observeLocalRuntimeWriterActivity(
     return NOTHING_OBSERVED
   }
 }
-
-/** Retained for consumers that need only provider-child evidence. */
-export async function observeLocalRuntimeProviderChildren(userDataPath: string): Promise<number> {
-  return (await observeLocalRuntimeWriterActivity(userDataPath)).providerChildren
-}

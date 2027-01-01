@@ -653,7 +653,7 @@
     },
     {
       "path": "src/main/ipc/diagnostics.ts",
-      "sha256": "54c21f00f2f1ac4e2c701d10bac82056bbdfd5794ad9fe99b1cdeddf2014e2b6",
+      "sha256": "9a5a6bdec4ffceb3e0d3f114e2499a5cb1d72e5f992f115b7bd81c71538e4958",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -813,7 +813,7 @@
     },
     {
       "path": "src/main/menu/register-app-menu.ts",
-      "sha256": "e474ef007e98f6962ef6e91a9960d8b06d88508bde5b8b8a30fff9faed3a6520",
+      "sha256": "f69033e8d6cd7677ded898d747e9b8fd0787504fd24e82cae90f03a4d838b4e7",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -1358,7 +1358,7 @@
     },
     {
       "path": "src/main/startup/configure-process.ts",
-      "sha256": "1180311b8308779e0927f15149df2f0d1036318a0300c9783993f86f2d9ea242",
+      "sha256": "c1e765509830273977d7637ece2f444f4e77649621e70891b717ed10c34a19d5",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -1378,7 +1378,7 @@
     },
     {
       "path": "src/main/startup/main-process-i18n-menu.ts",
-      "sha256": "8205e3b30c8f12843d402a0a68166e795f145ff33814e4d993fa950aba421885",
+      "sha256": "bfc3fd406a39b7fce163d99166328cff3648b4e4c8db25b63820b0ff714833fd",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -2398,12 +2398,12 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/details/worktree-card-details-items.tsx",
-      "sha256": "04b53a4fac279b055e73605a04b86a8c5760a23c6a8c81c785fffbf0f02e4934",
+      "sha256": "55d6fa9134028338dfffdfd56a628c70a17f9fc8ff08dbbb077cb9798cd1bc1e",
       "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/metadata/worktree-card-meta-types.ts",
-      "sha256": "8f8b9ed284ddb5e743f0b4f805cd72de8d8e56bacd04f6fbb0060e67d3d07dce",
+      "sha256": "db20dad6f0703ca46de2754e6acb340499c84facde0ba1706cba7e3e67da3b23",
       "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
@@ -4578,7 +4578,7 @@
     },
     {
       "path": "src/renderer/src/components/sidebar/workspace-card/details/use-worktree-card-secondary-details.ts",
-      "sha256": "3f79b20b43002b4dae97024d887c32d608f6498c4596e8285f01e6a21edb8f0b",
+      "sha256": "0410055f8f3817ea0a06a02a1d15a82496fe30ef40cf1b8e0384b4656415dc43",
       "reason": "Retain legacy tracker reference URL and copy actions without retired in-app tracker detail routes; preserve GitHub issue actions."
     },
     {
@@ -4713,7 +4713,7 @@
     },
     {
       "path": "src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts",
-      "sha256": "c2a80a11e9f58cf12b9854665e51281ff2c02877813cb88e2678aaf3b957ef5c",
+      "sha256": "bae6e1b8523e8d3712d3722173db831f96bfc9a30757e5c57ecac2ee52c8a331",
       "reason": "Explain a refused manual claim when its persisted ready state has stale prerequisites."
     },
     {
@@ -5830,6 +5830,11 @@
       "path": "src/main/runtime/rpc/methods/orchestration/worker/helper-follow-up-cli.test-support.ts",
       "sha256": "a7f29f271c7e08d0618ad11b2755fae4353b17b98112317d1c63721f9e09032e",
       "reason": "Preserve test-only isolation for Ash profile namespace while retaining legacy environment protections."
+    },
+    {
+      "path": "src/main/orca-profiles/profile-project-session-field-disposition.ts",
+      "sha256": "da533fcc1251762c377d083ff9116395a6ec7a2244d27a67e9a95b0d82ea4e4b",
+      "reason": "Ash: remove duplicate compile-time exhaustiveness check while preserving field disposition and satisfies contract."
     }
   ]
 }

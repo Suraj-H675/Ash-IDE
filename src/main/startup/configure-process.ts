@@ -245,11 +245,6 @@ export function configureOrcaUserDataPathEnv(): void {
   stampRuntimeSourceEnv(process.env, null)
 }
 
-export function shouldInstallManagedHooks(isDev: boolean): boolean {
-  void isDev
-  return false
-}
-
 export function installDevParentDisconnectQuit(isDev: boolean): void {
   if (!isDev || typeof process.send !== 'function') {
     return

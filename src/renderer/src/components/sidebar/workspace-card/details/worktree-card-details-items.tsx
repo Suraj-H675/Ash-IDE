@@ -91,7 +91,6 @@ export function WorktreeCardMetaDetailsHover({
         metaIssue && 'url' in metaIssue && metaIssue.url ? card.handleOpenIssueInBrowser : undefined
       }
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
-      onOpenReviewInBrowser={metaReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
     >
       {children}
@@ -161,7 +160,6 @@ export function WorktreeCardIdentityHover({
           : undefined
       }
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
-      onOpenReviewInBrowser={hoverReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
     >
       {React.cloneElement(children, { ref })}

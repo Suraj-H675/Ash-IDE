@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  observeLocalRuntimeProviderChildren,
-  observeLocalRuntimeWriterActivity
-} from './update-runtime-provider-socket-observation'
+import { observeLocalRuntimeWriterActivity } from './update-runtime-provider-socket-observation'
 
 const fixture = vi.hoisted(() => ({
   metadata: {
@@ -101,7 +98,7 @@ describe('local runtime provider observation admission', () => {
   })
 
   it('accepts a bounded positive result only from the expected authenticated runtime', async () => {
-    expect(await observeLocalRuntimeProviderChildren('/private-fixture')).toBe(2)
+    expect((await observeLocalRuntimeWriterActivity('/private-fixture')).providerChildren).toBe(2)
     expect(fixture.calls).toHaveLength(1)
     expect(fixture.calls[0]).toMatchObject([
       expect.objectContaining({ runtimeId: 'runtime-expected' }),
@@ -151,7 +148,8 @@ describe('local runtime provider observation admission', () => {
         runtimeId: 'runtime-expected',
         providerAgentSessions: {
           state: 'unknown',
-          reason: 'provider-agent-inventory-unavailable'
+          reason: 'provider-agent-inventory-unavailable',
+          lowerBound: 2
         },
         pendingDiskWrites: {
           state: 'unknown',
@@ -163,7 +161,8 @@ describe('local runtime provider observation admission', () => {
         runtimeId: 'runtime-expected',
         providerAgentSessions: {
           state: 'unknown',
-          reason: 'provider-agent-inventory-unavailable'
+          reason: 'provider-agent-inventory-unavailable',
+          lowerBound: 2
         },
         ptys: { state: 'known', count: 1 }
       },
@@ -171,7 +170,8 @@ describe('local runtime provider observation admission', () => {
         runtimeId: 'runtime-expected',
         providerAgentSessions: {
           state: 'unknown',
-          reason: 'provider-agent-inventory-unavailable'
+          reason: 'provider-agent-inventory-unavailable',
+          lowerBound: 2
         },
         ptyOwnedAgentSessions: {
           state: 'unknown',
@@ -183,7 +183,8 @@ describe('local runtime provider observation admission', () => {
         runtimeId: 'runtime-expected',
         providerAgentSessions: {
           state: 'unknown',
-          reason: 'provider-agent-inventory-unavailable'
+          reason: 'provider-agent-inventory-unavailable',
+          lowerBound: 2
         },
         browserBackends: {
           state: 'unknown',
@@ -195,19 +196,26 @@ describe('local runtime provider observation admission', () => {
         runtimeId: 'runtime-expected',
         providerAgentSessions: {
           state: 'unknown',
-          reason: 'provider-agent-inventory-unavailable'
+          reason: 'provider-agent-inventory-unavailable',
+          lowerBound: 2
         },
         browserBackends: { state: 'known', count: 0 }
       }
     ]) {
       fixture.response = invalid
-      expect(await observeLocalRuntimeProviderChildren('/private-fixture')).toBe(0)
+      expect(await observeLocalRuntimeWriterActivity('/private-fixture')).toEqual({
+        providerChildren: 0,
+        pendingWrites: 0,
+        ptySessions: 0,
+        ptyOwnedAgentSessions: 0,
+        browserBackend: 0
+      })
     }
   })
 
   it('leaves evidence absent on missing metadata, a quiet runtime, or failed authenticated transport', async () => {
     fixture.metadata = null
-    expect(await observeLocalRuntimeProviderChildren('/private-fixture')).toBe(0)
+    expect((await observeLocalRuntimeWriterActivity('/private-fixture')).providerChildren).toBe(0)
     expect(fixture.calls).toHaveLength(0)
     fixture.metadata = {
       runtimeId: 'runtime-expected',
@@ -219,8 +227,8 @@ describe('local runtime provider observation admission', () => {
       runtimeId: 'runtime-expected',
       providerAgentSessions: { state: 'unknown', reason: 'provider-agent-inventory-unavailable' }
     }
-    expect(await observeLocalRuntimeProviderChildren('/private-fixture')).toBe(0)
+    expect((await observeLocalRuntimeWriterActivity('/private-fixture')).providerChildren).toBe(0)
     fixture.fail = true
-    expect(await observeLocalRuntimeProviderChildren('/private-fixture')).toBe(0)
+    expect((await observeLocalRuntimeWriterActivity('/private-fixture')).providerChildren).toBe(0)
   })
 })
