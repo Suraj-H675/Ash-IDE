@@ -14,6 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as durableFileWrite from '../../main/filesystem/durable-file-write'
+import * as privateProfileDatabase from '../../main/persistence/profile-state/profile-state-private-database'
+import {
+  readPrivateWindowsFile,
+  restrictWindowsPathSync
+} from '../../shared/secure-path-windows-acl'
+import { loadWindowsSecurity, WINDOWS_FILE_READ_EXECUTE } from '../../shared/windows-security-addon'
+import { findPrivateDaclViolation } from '../../shared/windows-secure-dacl'
 import {
   acquireProfileStateMaintenance,
   acquireProfileStateRuntimeAdmission
@@ -98,6 +105,9 @@ afterEach(() => {
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'orca-recovery-admission-'))
   roots.push(root)
+  if (process.platform === 'win32') {
+    expect(restrictWindowsPathSync(root, true)).toBe(true)
+  }
   const directory = join(root, 'profiles', profileId)
   mkdirSync(directory, { recursive: true })
   writeFileSync(
@@ -168,7 +178,13 @@ describe('offline recovery excludes runtime admission', () => {
 
     const receipt = JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)?.[0]))
     const checkpoint = receipt.result
-    expect(lstatSync(checkpoint.path).mode & 0o777).toBe(0o600)
+    if (process.platform === 'win32') {
+      expect(readPrivateWindowsFile(checkpoint.path, lstatSync(checkpoint.path).size)).toEqual(
+        readFileSync(checkpoint.path)
+      )
+    } else {
+      expect(lstatSync(checkpoint.path).mode & 0o777).toBe(0o600)
+    }
     expect(JSON.parse(state(checkpoint.path).json)).toEqual(liveState)
 
     const source = openProfileStateDatabase(profile.databasePath, profileId)
@@ -184,6 +200,44 @@ describe('offline recovery excludes runtime admission', () => {
       expect(readFileSync(path, 'utf8')).toBe('independent state')
     }
   })
+
+  it.skipIf(process.platform !== 'win32')(
+    'refuses a foreign Windows profile directory ACL before staging a checkpoint',
+    async () => {
+      const profile = await fixture()
+      const security = loadWindowsSecurity()
+      if ('error' in security) {
+        throw new Error('Windows native ACL verification is required for this regression')
+      }
+      // Broaden only the owned synthetic directory, never a real userData path.
+      security.addon.grantAccess(profile.directory, 'S-1-5-32-545', WINDOWS_FILE_READ_EXECUTE, {
+        inheritable: true,
+        replace: false
+      })
+      const beforeDacl = security.addon.getDaclAces(profile.directory)
+      expect(findPrivateDaclViolation(beforeDacl, security.userSid)).not.toBeNull()
+      const before = readFileSync(profile.databasePath)
+      const priorBackup = readFileSync(profile.backupPath)
+      const beforeNames = readdirSync(profile.directory)
+      const stage = vi.spyOn(privateProfileDatabase, 'stagePrivateProfileStateDatabase')
+
+      await expect(
+        PROFILE_STATE_HANDLERS['profile state checkpoint']({
+          flags: new Map(),
+          client: new RuntimeClient(profile.root),
+          cwd: profile.root,
+          json: true
+        })
+      ).rejects.toThrow(/private Windows profile directory/)
+
+      expect(stage).not.toHaveBeenCalled()
+      expect(readFileSync(profile.databasePath)).toEqual(before)
+      expect(readFileSync(profile.backupPath)).toEqual(priorBackup)
+      expect(readdirSync(profile.directory)).toEqual(beforeNames)
+      expect(security.addon.getDaclAces(profile.directory)).toEqual(beforeDacl)
+      acquireProfileStateRuntimeAdmission(profile.root).release()
+    }
+  )
 
   it('includes committed WAL state without creating sidecars in the original profile', async () => {
     const profile = await fixture()

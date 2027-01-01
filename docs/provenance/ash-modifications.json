@@ -3908,7 +3908,7 @@
     },
     {
       "path": "src/cli/handlers/profile-state-recovery-admission.test.ts",
-      "sha256": "09fc8b9b830c6f1c4fc06e411e050aef5707d003de36922501391f1789481fe5",
+      "sha256": "aeede8a2866113054d0f53e8fb2cbbe1ff7717f32aeba4e48404f88fa80e6c08",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
