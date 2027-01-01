@@ -2072,6 +2072,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/components/onboarding/AgentSurfaceStep.tsx",
+      "sha256": "dcbffbba4878b05d8870937d1825cd7531b01310e88416aff1219e9e48cf87a7",
+      "reason": "Use a clearly illustrative Windows PowerShell/Codex terminal preview without changing agent or surface selection."
+    },
+    {
       "path": "src/renderer/src/components/onboarding/IntegrationsStep.tsx",
       "sha256": "f17de78216c090f9ab7d39dfa69c46aeb02978126bd9bf9eb0ff34fb9eb91b0d",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."

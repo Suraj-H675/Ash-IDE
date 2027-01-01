@@ -144,16 +144,16 @@ function SurfaceOption({
 
 // Code and CLI output, not prose: they stay untranslated, like the source and tools they mimic.
 const PREVIEW_FILE = 'api.ts'
-const TERMINAL_TITLE = 'zsh — claude'
+const TERMINAL_TITLE = 'PowerShell — Codex (example)'
 const TERMINAL_LINES: {
   id: string
   tone: 'prompt' | 'input' | 'step' | 'detail' | 'removed' | 'added'
   text: string
 }[] = [
-  { id: 'launch', tone: 'prompt', text: 'claude' },
+  { id: 'launch', tone: 'prompt', text: 'codex' },
   { id: 'request', tone: 'input', text: '> add retry to fetchUser' },
-  { id: 'update', tone: 'step', text: 'Update(src/api.ts)' },
-  { id: 'diff-summary', tone: 'detail', text: '⎿ 1 addition, 1 removal' },
+  { id: 'update', tone: 'step', text: 'Edited src/api.ts' },
+  { id: 'diff-summary', tone: 'detail', text: '1 addition, 1 removal' },
   { id: 'removed-line', tone: 'removed', text: '12 - return fetch(url)' },
   { id: 'added-line', tone: 'added', text: '12 + return withRetry(fetch, url)' },
   { id: 'complete', tone: 'step', text: 'Done. Retries capped at 3.' }
@@ -255,7 +255,7 @@ function TerminalPreview() {
       <div className="px-3 pt-1.5">
         {TERMINAL_LINES.map((line) => (
           <div key={line.id} className={cn('truncate', TERMINAL_TONE_CLASS[line.tone])}>
-            {line.tone === 'prompt' ? <span className="text-status-success">❯ </span> : null}
+            {line.tone === 'prompt' ? <span className="text-status-success">PS&gt; </span> : null}
             {line.tone === 'step' ? <span className="text-status-success">● </span> : null}
             {line.text}
           </div>
