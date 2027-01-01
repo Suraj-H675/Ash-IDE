@@ -46599,6 +46599,31 @@
       "path": "src/cli/linear-handler-group.ts",
       "sourceSha256": "20b35002daafd2cffcd344301d61ae394bd9c71627e7383135b475af658d639a",
       "reason": "Ash: retire the unregistered Linear CLI command, orphan handler group and obsolete tests that expect removed command routes; preserve negative registration and compiled-artifact exclusion guards."
+    },
+    {
+      "path": "src/main/runtime/browser/client-pages/single-page-browser-commands-host-test-double.ts",
+      "sourceSha256": "a1df85fe13b989e2eb6e53fbc85350037f289f580e803ada772d4e3e4291bf47",
+      "reason": "Ash: retire an unused inherited test helper or settings component; preserve active feature-denial and historical recovery contracts."
+    },
+    {
+      "path": "src/renderer/src/components/settings/automations/AutomationsSettingsPane.tsx",
+      "sourceSha256": "593bc5b1af133f44a5f9275274cb464c3ce8681b7de6705dc5ed01eb1264f951",
+      "reason": "Ash: retire an unused inherited test helper or settings component; preserve active feature-denial and historical recovery contracts."
+    },
+    {
+      "path": "src/renderer/src/components/settings/voice/VoicePane.tsx",
+      "sourceSha256": "32673a93216b8644739d9d1a6ab278e8e06a260ee33d33bbd833b0575c244695",
+      "reason": "Ash: retire an unused inherited test helper or settings component; preserve active feature-denial and historical recovery contracts."
+    },
+    {
+      "path": "src/renderer/src/components/settings/voice/VoiceSpeechModelSection.tsx",
+      "sourceSha256": "36cfed72b377aa98dfdd2d8df4e04bfb1e6930e0a8acd3abc8b05cc67b8a20fa",
+      "reason": "Ash: retire an unused inherited test helper or settings component; preserve active feature-denial and historical recovery contracts."
+    },
+    {
+      "path": "src/renderer/src/hooks/ipc-events-test-harness.ts",
+      "sourceSha256": "fe59dcbfb67df0947d01c6680060a5f5bd0b4d92ab8f6897a66c5d476af609f6",
+      "reason": "Ash: retire an unused inherited test helper or settings component; preserve active feature-denial and historical recovery contracts."
     }
   ]
 }
