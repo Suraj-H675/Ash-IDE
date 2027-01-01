@@ -1,7 +1,5 @@
 import React from 'react'
 import { EyeOff, Github, Gitlab, List } from 'lucide-react'
-import { JiraIcon } from '@/components/icons/JiraIcon'
-import { LinearIcon } from '@/components/icons/LinearIcon'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -17,10 +15,13 @@ import { translate } from '@/i18n/i18n'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
 import { getTaskPresetQuery } from '../../../../shared/task-preset-query'
 import {
-  normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
 } from '../../../../shared/task-providers'
+import {
+  defaultAshTaskPageSource,
+  normalizeAshTaskPageSources
+} from '../task-page/ash-task-page-source-policy'
 
 function HideTaskSidebarMenu({ onHide }: { onHide: () => void }): React.JSX.Element {
   return (
@@ -62,7 +63,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const repoMap = useRepoMap()
   const showTasksButton = useAppStore((s) => s.settings?.showTasksButton !== false)
   const rawVisibleTaskProviders = useAppStore((s) => s.settings?.visibleTaskProviders)
-  const defaultTaskSource = useAppStore((s) => s.settings?.defaultTaskSource ?? 'github')
+  const savedDefaultTaskSource = useAppStore((s) => s.settings?.defaultTaskSource)
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
@@ -70,15 +71,16 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
   const prefetchWorkItems = useAppStore((s) => s.prefetchWorkItems)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const defaultTaskViewPreset = useAppStore((s) => s.settings?.defaultTaskViewPreset ?? 'all')
   const preferredVisibleTaskProviders = React.useMemo(
-    () => normalizeVisibleTaskProviders(rawVisibleTaskProviders),
+    () => normalizeAshTaskPageSources(rawVisibleTaskProviders),
     [rawVisibleTaskProviders]
+  )
+  const defaultTaskSource = defaultAshTaskPageSource(
+    savedDefaultTaskSource,
+    preferredVisibleTaskProviders
   )
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const visibleTaskProviders = React.useMemo(
@@ -87,13 +89,12 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearStatus.connected === true
+          linearConnected: false
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
-      linearStatus.connected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed
@@ -108,16 +109,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     if (!preflightStatusChecked || !preflightStatusCurrent) {
       void refreshPreflightStatus()
     }
-    if (!linearStatusChecked) {
-      void checkLinearConnection()
-    }
-  }, [
-    checkLinearConnection,
-    linearStatusChecked,
-    preflightStatusChecked,
-    preflightStatusCurrent,
-    refreshPreflightStatus
-  ])
+  }, [preflightStatusChecked, preflightStatusCurrent, refreshPreflightStatus])
 
   const handlePrefetch = React.useCallback(() => {
     if (resolvedDefaultTaskSource !== 'github') {
@@ -204,28 +196,6 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'gitlab' })}
               >
                 <Gitlab className="size-3.5" aria-hidden />
-              </TaskProviderShortcut>
-            ) : null}
-            {visibleTaskProviders.includes('linear') ? (
-              <TaskProviderShortcut
-                label={translate(
-                  'auto.components.sidebar.SidebarNav.c39ab10000',
-                  'Open Linear tasks'
-                )}
-                onOpen={() => openTaskPage({ taskSource: 'linear' })}
-              >
-                <LinearIcon className="size-3.5" />
-              </TaskProviderShortcut>
-            ) : null}
-            {visibleTaskProviders.includes('jira') ? (
-              <TaskProviderShortcut
-                label={translate(
-                  'auto.components.sidebar.SidebarNav.e7ad3c540d',
-                  'Open Jira tasks'
-                )}
-                onOpen={() => openTaskPage({ taskSource: 'jira' })}
-              >
-                <JiraIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
           </span>

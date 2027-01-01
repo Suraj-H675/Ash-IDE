@@ -2387,6 +2387,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/components/sidebar/SidebarTaskNavButton.tsx",
+      "sha256": "de443e5d356b92275d3044a9e7ce89a8cd2bcac5e2963f9c3cba8f3d1c96eefb",
+      "reason": "Keep sidebar Tasks shortcuts and status polling scoped to Ash-supported GitHub/GitLab, preserving saved historical settings."
+    },
+    {
       "path": "src/renderer/src/components/sidebar/workspace-card/controller/use-worktree-card-foundation.ts",
       "sha256": "f78a2a71e0025def929114d3ad2fe68e6b66e20e98427a797843774489bcec35",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -2958,8 +2963,8 @@
     },
     {
       "path": "src/renderer/src/store/slices/ui/ui-slice-task-actions.ts",
-      "sha256": "03dc1a31ddfe13cdfda09c73eb4845a5d9a35bfbdd4238a79e544d2669485cfe",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "1b4b29b5113dbe5fb7102e5c97ca72cbac9c5b4966cb28a76aa0cf70a900d918",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Use the Ash Tasks source policy and current preflight context for prefetch. Retire Linear prefetch while preserving historical navigation and saved settings."
     },
     {
       "path": "src/renderer/src/store/slices/ui/ui-slice-update-actions.ts",
