@@ -69,3 +69,26 @@ it('keeps the existing workspace guidance when a project has already been added'
   expect(screen.getByText('Select a workspace from the sidebar to begin.')).toBeTruthy()
   expect(screen.queryByText(sidebarGuidance)).toBeNull()
 })
+
+it('emphasizes project admission first and workspace creation after a project exists', () => {
+  render(<Landing />)
+
+  const addProject = screen.getByRole('button', { name: 'Add project' })
+  const createWorkspace = screen.getByRole('button', { name: 'Create workspace' })
+  expect(addProject.getAttribute('data-variant')).toBe('default')
+  expect(createWorkspace.getAttribute('data-variant')).toBe('outline')
+  for (const action of [addProject, createWorkspace]) {
+    expect(action.tabIndex).toBe(0)
+    expect(action.classList.contains('focus-visible:ring-[3px]')).toBe(true)
+    action.focus()
+    expect(document.activeElement).toBe(action)
+  }
+
+  act(() => useAppStore.setState({ repos: [TEST_REPO] }))
+
+  const createWorktree = screen.getByRole('button', { name: 'Create worktree' })
+  expect(addProject.getAttribute('data-variant')).toBe('outline')
+  expect(createWorktree.getAttribute('data-variant')).toBe('default')
+  fireEvent.click(createWorktree)
+  expect(useAppStore.getState().activeModal).toBe('new-workspace-composer')
+})

@@ -1813,7 +1813,7 @@
     },
     {
       "path": "src/renderer/src/components/Landing.tsx",
-      "sha256": "aaa2645c5c0218a28db1fc270762cfcb5516c8e8e26838e5af4ee2f4ba875df7",
+      "sha256": "e93a6de12483a83aaaea3f112bd1e344038f3fbf24b03114dbe3fe0e1ed986bf",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {

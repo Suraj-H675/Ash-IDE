@@ -16,6 +16,7 @@ import type { PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { openAppHttpLink } from '@/lib/app-http-link-open'
 import { isWebClientLocation } from '@/lib/web-client-location'
+import { Button } from '@/components/ui/button'
 
 type ShortcutItem = {
   id: string
@@ -173,21 +174,23 @@ export default function Landing(): React.JSX.Element {
           <p className="text-sm text-muted-foreground text-center">{projectGuidance}</p>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            <button
-              className="inline-flex items-center gap-1.5 bg-secondary/70 border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors"
+            <Button
+              type="button"
+              variant={repos.length === 0 ? 'default' : 'outline'}
               onClick={() => openModal('add-repo')}
             >
               <FolderPlus className="size-3.5" />
               {translate('auto.components.Landing.f9eaa9e12d', 'Add project')}
-            </button>
+            </Button>
 
-            <button
-              className="inline-flex items-center gap-1.5 bg-secondary/70 border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors"
+            <Button
+              type="button"
+              variant={repos.length === 0 ? 'outline' : 'default'}
               onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
             >
               <GitBranchPlus className="size-3.5" />
               {createActionLabel}
-            </button>
+            </Button>
           </div>
 
           <div className="mt-6 w-full max-w-xs space-y-2">
