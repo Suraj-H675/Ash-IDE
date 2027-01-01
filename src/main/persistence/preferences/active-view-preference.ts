@@ -106,6 +106,8 @@ export class ActiveViewPreference {
     const nextWrite = previousWrite
       .then(() => this.writeAsync(activeView, generation))
       .catch((error) => {
+        // A failed write cannot certify which preference is currently on disk.
+        this.persistedActiveView = null
         console.error('[active-view] Failed to persist preference:', error)
       })
       .finally(() => {
@@ -131,9 +133,9 @@ export class ActiveViewPreference {
       try {
         await rename(tmpFile, this.file)
         renamed = true
-        if (generation === this.writeGeneration) {
-          this.persistedActiveView = activeView
-        }
+        // A stale rename may have won after a newer view was selected or flushed.
+        // Treat disk state as unknown rather than acknowledging an equal in-memory value.
+        this.persistedActiveView = generation === this.writeGeneration ? activeView : null
       } catch (err) {
         // ENOENT: flushOrThrow removed this temp file because it already wrote a fresher view.
         if (
@@ -192,7 +194,7 @@ export class ActiveViewPreference {
       return this.quitFlushPromise
     }
     this.quitFlushStarted = true
-    this.quitFlushPromise = this.flushPendingAsync()
+    this.quitFlushPromise = this.flushPendingAsync().catch(() => {})
     return this.quitFlushPromise
   }
 
@@ -238,6 +240,9 @@ export class ActiveViewPreference {
         throw new Error('Active-view flush aborted')
       }
       if (generation === this.writeGeneration) {
+        if (this.activeView !== this.persistedActiveView) {
+          throw new Error('Active-view preference was not persisted')
+        }
         return
       }
     }

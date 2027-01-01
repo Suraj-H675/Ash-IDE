@@ -174,12 +174,15 @@ export async function flushCurrentStateAsync(
           signal
         })
       } finally {
-        await (final
-          ? runtime.activeViewPreference.flushAsync()
-          : runtime.activeViewPreference.flushPendingAsync(signal))
-        await writeGithubCacheSnapshotAsync(owner, final, signal)
-        if (final || runtime.profileMaintenancePending) {
-          await runtime.profileStateAuthority?.drainBackups?.(true)
+        try {
+          await (final
+            ? runtime.activeViewPreference.flushAsync()
+            : runtime.activeViewPreference.flushPendingAsync(signal))
+        } finally {
+          await writeGithubCacheSnapshotAsync(owner, final, signal)
+          if (final || runtime.profileMaintenancePending) {
+            await runtime.profileStateAuthority?.drainBackups?.(true)
+          }
         }
       }
       if (signal?.aborted) {

@@ -289,6 +289,34 @@ describe('quit-path durable writes never park the main thread', () => {
     expect(existsSync(staleCacheTemp)).toBe(false)
   })
 
+  it('refuses a strict checkpoint when active-view persistence fails but drains the cache', async () => {
+    const dir = makeDir()
+    const store = await createStore(dir)
+    store.updateUI({ activeView: 'activity' })
+    store.setGitHubCache({ pr: {}, issue: {} })
+
+    fsCalls.dirPrefix = dir
+    fsCalls.waitAsync = (fn, target) =>
+      fn === 'rename' && target.startsWith(activeViewFile(dir))
+        ? Promise.reject(new Error('injected active-view rename failure'))
+        : null
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(store.flushPendingOrThrowAsync()).rejects.toThrow(
+        'Active-view preference was not persisted'
+      )
+      expect(JSON.parse(readFileSync(activeViewFile(dir), 'utf-8')).activeView).toBe('terminal')
+      expect(existsSync(join(dir, 'orca-github-cache.json'))).toBe(true)
+
+      fsCalls.waitAsync = null
+      await store.flushPendingOrThrowAsync()
+      expect(JSON.parse(readFileSync(activeViewFile(dir), 'utf-8')).activeView).toBe('activity')
+    } finally {
+      fsCalls.waitAsync = null
+      log.mockRestore()
+    }
+  })
+
   it('stats.flushAsync() issues no synchronous fs syscalls', async () => {
     const dir = makeDir()
     const stats = await createStatsCollector(dir)

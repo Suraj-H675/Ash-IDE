@@ -4064,7 +4064,7 @@
     {
       "path": "src/main/persistence/preferences/active-view-preference.ts",
       "reason": "Ash RT-15 read-only observation of active-view scheduled and in-flight writes; original upstream hash remains pinned.",
-      "sha256": "0b82ade1d17eb8fafe8c8c774c91fe4dc98d6e1640a2833c86e36b74c99c7440"
+      "sha256": "af7a91fdb59056f4117230b6c024c9a23f2b21caf6cb3726c067e854a21769a3"
     },
     {
       "path": "src/main/persistence/loading-store/profile-state-authority.ts",
@@ -5810,6 +5810,16 @@
       "path": "src/main/orca-profiles/profile-project-session-field-disposition.ts",
       "sha256": "da533fcc1251762c377d083ff9116395a6ec7a2244d27a67e9a95b0d82ea4e4b",
       "reason": "Ash: remove duplicate compile-time exhaustiveness check while preserving field disposition and satisfies contract."
+    },
+    {
+      "path": "src/main/persistence/loading-store/write-flush-barriers.ts",
+      "sha256": "dc581ac4d286bfdd7e3b3eac7657ebdffa0f31163b563ae0e445720123555d3c",
+      "reason": "Ash: report failed active-view checkpoint persistence without skipping other sidecar drains; retain final quit settlement and regression coverage."
+    },
+    {
+      "path": "src/main/startup/quit/quit-path-durable-write-blocking.test.ts",
+      "sha256": "e1da12b1ab303abf3c9ff346257f910cd9fd7b1cd6233bf4c60b634dc54ac16e",
+      "reason": "Ash: report failed active-view checkpoint persistence without skipping other sidecar drains; retain final quit settlement and regression coverage."
     }
   ]
 }
