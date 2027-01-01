@@ -13,9 +13,12 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       const result = await this.client.request<GetSnapshotResult>('getSnapshot', { sessionId })
       if (result.snapshot && this.historyManager) {
         const checkpoint = await this.historyManager.checkpoint(sessionId, result.snapshot)
-        return checkpoint === 'retryable' ? 'deferred' : 'done'
+        return checkpoint === 'retryable' ||
+          (opts.final && opts.teardown && checkpoint !== 'committed')
+          ? 'deferred'
+          : 'done'
       }
-      return 'done'
+      return opts.final && opts.teardown && this.historyManager ? 'deferred' : 'done'
     }
     if (opts.final || this.sessionsNeedingFullCheckpoint.has(sessionId)) {
       if (!opts.final && this.isFullCheckpointCoolingDown(sessionId)) {
@@ -29,6 +32,9 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       })
       if (checkpoint.checkpoint === 'retryable') {
         this.sessionsNeedingFullCheckpoint.add(sessionId)
+        return 'deferred'
+      }
+      if (opts.final && opts.teardown && checkpoint.checkpoint !== 'committed') {
         return 'deferred'
       }
       this.sessionsNeedingFullCheckpoint.delete(sessionId)

@@ -597,6 +597,21 @@
       "reason": "Ash RT-07: Separate saved view requests from commands that can create a process."
     },
     {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-lifecycle-errors.ts",
+      "sha256": "57c5fc85799b287115f2998080ad5eb5a31219eb9ac2c5244c8381df683a0fce",
+      "reason": "Distinguish uncommitted final history from wait expiry during Sleep."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/testing/daemon-pty-adapter-history-checkpoints.test.ts",
+      "sha256": "fec2d57392b0f997645dad8370daeac74e59d8f4b70acc8061512095a4d75743",
+      "reason": "Exercise failed Sleep checkpoint refusal and recovery of latest output with synthetic daemon sessions."
+    },
+    {
+      "path": "src/main/daemon/providers/checkpointing/daemon-pty-checkpoint-persistence.ts",
+      "sha256": "5119fbc519e4f7519b079aa3910cf36ccf511efb15756fcf125ec63812f6b8b6",
+      "reason": "Treat unavailable final teardown snapshots as deferred, preserving existing periodic and disconnect behavior."
+    },
+    {
       "path": "src/main/daemon/providers/lifecycle/daemon-provider-state.ts",
       "sha256": "3635d81f97e923a2fdc8e99a58fc4ad57718b3eb9d817d3c88752f4a4e007465",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -4933,8 +4948,8 @@
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-control.ts",
-      "sha256": "afb99503988f2fae5fa48483e2471abfcd0ff17a5f505902e1dbfe439b888c95",
-      "reason": "Ash: discard legacy desktop attachment evidence on explicit session close."
+      "sha256": "5030ebff2134f362121597c67622422b5ece64dcd13fe36f6df26c339a363352",
+      "reason": "Ash: discard legacy desktop attachment evidence on explicit session close. Require a committed exact-session final history checkpoint before Sleep teardown; preserve live session and reanchor on refusal."
     },
     {
       "path": "src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts",

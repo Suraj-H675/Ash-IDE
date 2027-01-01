@@ -5,6 +5,13 @@ export class FinalCheckpointWaitExpiredError extends Error {
   }
 }
 
+export class FinalCheckpointNotCommittedError extends Error {
+  constructor(sessionId: string) {
+    super(`Final history checkpoint did not commit: ${sessionId}`)
+    this.name = 'FinalCheckpointNotCommittedError'
+  }
+}
+
 export class TerminalKilledError extends Error {
   constructor(sessionId: string) {
     super(`Session "${sessionId}" was explicitly killed`)

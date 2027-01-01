@@ -244,6 +244,104 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       }
     })
 
+    it.each([
+      ['incremental', 'retryable'],
+      ['incremental', 'unavailable'],
+      ['incremental', 'rejected'],
+      ['incremental', 'missing'],
+      ['legacy', 'retryable'],
+      ['legacy', 'unavailable'],
+      ['legacy', 'rejected'],
+      ['legacy', 'missing'],
+      ['incremental', 'unsupported']
+    ] as const)('keeps the live PTY on an uncommitted Sleep (%s / %s)', async (mode, failure) => {
+      const adapterClass = DaemonPtyAdapter as unknown as { CHECKPOINT_INTERVAL_MS: number }
+      const previousInterval = adapterClass.CHECKPOINT_INTERVAL_MS
+      adapterClass.CHECKPOINT_INTERVAL_MS = 60_000
+      try {
+        historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+        const { id } = await historyAdapter.spawn({
+          cols: 80,
+          rows: 24,
+          cwd: dir,
+          sessionId: 'sleep-uncommitted'
+        })
+        const internals = historyAdapter as unknown as {
+          client: { request(type: string, payload: unknown, timeoutMs?: number): Promise<unknown> }
+          supportsCheckpoints: boolean
+          supportsIncrementalCheckpoints: boolean
+          checkpointSessions(ids: Iterable<string>, opts: { final: boolean }): Promise<Set<string>>
+        }
+        internals.supportsIncrementalCheckpoints = mode === 'incremental'
+        lastSubprocess._simulateData('OLD_DURABLE_OUTPUT\r\n')
+        await expect(internals.checkpointSessions([id], { final: true })).resolves.toEqual(
+          new Set([id])
+        )
+        const checkpointPath = join(historyDir, getHistorySessionDirName(id), 'checkpoint.json')
+        const prior = readFileSync(checkpointPath)
+        expect(JSON.parse(prior.toString()).snapshotAnsi).toContain('OLD_DURABLE_OUTPUT')
+
+        lastSubprocess._simulateData('LATEST_SLEEP_OUTPUT\r\n')
+        const checkpoint = vi.spyOn(historyAdapter.getHistoryManager()!, 'checkpoint')
+        const originalRequest = internals.client.request.bind(internals.client)
+        const request = vi.spyOn(internals.client, 'request')
+        if (failure === 'missing') {
+          request.mockImplementation(async (type, payload, timeoutMs) => {
+            const result = await originalRequest(type, payload, timeoutMs)
+            if (type === (mode === 'incremental' ? 'takePendingOutput' : 'getSnapshot')) {
+              // Simulate a successful wire request with no usable snapshot, after draining output.
+              return { ...(result as object), snapshot: null }
+            }
+            return result
+          })
+        } else if (failure === 'unsupported') {
+          internals.supportsCheckpoints = false
+        } else if (failure === 'rejected') {
+          checkpoint.mockRejectedValueOnce(new Error('synthetic checkpoint rejection'))
+        } else {
+          checkpoint.mockResolvedValueOnce(failure)
+        }
+        try {
+          await expect(
+            historyAdapter.shutdown(id, { immediate: true, keepHistory: true })
+          ).rejects.toThrow(/Final history checkpoint did not commit/)
+          expect(lastSubprocess.kill).not.toHaveBeenCalled()
+          expect(lastSubprocess.forceKill).not.toHaveBeenCalled()
+          expect(historyAdapter.hasPty(id)).toBe(true)
+          await expect(historyAdapter.probePtyLiveness(id)).resolves.toBe(true)
+          expect(readFileSync(checkpointPath)).toEqual(prior)
+        } finally {
+          checkpoint.mockRestore()
+          request.mockRestore()
+          internals.supportsCheckpoints = true
+        }
+
+        await historyAdapter.shutdown(id, { immediate: true, keepHistory: true })
+        expect(JSON.parse(readFileSync(checkpointPath, 'utf8')).snapshotAnsi).toContain(
+          'LATEST_SLEEP_OUTPUT'
+        )
+        expect(historyAdapter.hasPty(id)).toBe(false)
+        expect(
+          vi.mocked(lastSubprocess.kill).mock.calls.length +
+            vi.mocked(lastSubprocess.forceKill).mock.calls.length
+        ).toBeGreaterThan(0)
+      } finally {
+        adapterClass.CHECKPOINT_INTERVAL_MS = previousInterval
+      }
+    })
+
+    it('allows deliberate keep-history shutdown with no configured history manager', async () => {
+      const { id } = await adapter.spawn({
+        cols: 80,
+        rows: 24,
+        cwd: dir,
+        sessionId: 'sleep-no-history'
+      })
+      expect(adapter.getHistoryManager()).toBeNull()
+      await adapter.shutdown(id, { immediate: true, keepHistory: true })
+      expect(adapter.hasPty(id)).toBe(false)
+    })
+
     it('cold restores the second sleep/wake cycle with post-wake output', async () => {
       const adapterClass = DaemonPtyAdapter as unknown as { CHECKPOINT_INTERVAL_MS: number }
       const previousInterval = adapterClass.CHECKPOINT_INTERVAL_MS
