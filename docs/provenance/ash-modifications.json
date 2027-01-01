@@ -1007,6 +1007,11 @@
       "reason": "Ash RT-07: Distinguish passive saved-agent views from ordinary attachment."
     },
     {
+      "path": "src/main/pty/shell-startup/powershell-osc133-bootstrap.ts",
+      "sha256": "1265d108d778a95da7e72b84304e5941473b070570ab6e4a9f895a7f79983560",
+      "reason": "Report escaped native local PowerShell filesystem cwd via OSC 7 for Sleep recovery without affecting OSC 133 or shell execution policy."
+    },
+    {
       "path": "src/main/runtime/client/settings/runtime-client-settings.ts",
       "sha256": "8b04c4e2cfa18662a4b2671e378b10039d66820eb9ed7dbfbbb4b8b60a49d039",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."

@@ -50,6 +50,22 @@ ${getPowerShellAgentWrappers()}
         }
         $Global:__OrcaOsc133State.HasSeenPrompt = $true
 
+        # Windows Sleep uses the last OSC 7 filesystem cwd, not a process-cwd probe.
+        # Keep non-filesystem locations, UNC/device paths, and encoding failures out of the stream.
+        try {
+            $location = $ExecutionContext.SessionState.Path.CurrentLocation
+            $nativePath = $location.ProviderPath
+            if ($location.Provider.Name -eq 'FileSystem' -and $nativePath -match '^[A-Za-z]:[\\\\/]') {
+                $escapedSegments = @(
+                    foreach ($segment in ($nativePath.Substring(3) -split '[\\\\/]')) {
+                        [Uri]::EscapeDataString($segment)
+                    }
+                )
+                $uri = 'file:///' + $nativePath.Substring(0, 2) + '/' + ($escapedSegments -join '/')
+                $result += "$($Global:__OrcaOsc133State.Esc)]7;$uri$($Global:__OrcaOsc133State.Bel)"
+            }
+        } catch {}
+
         $result += "$($Global:__OrcaOsc133State.Esc)]133;A$($Global:__OrcaOsc133State.Bel)"
         # Preserve the previous success/failure value for prompts that inspect it.
         if ($fakeExitCode -ne 0) { Write-Error "failure" -ea ignore }
