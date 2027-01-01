@@ -808,7 +808,7 @@
     },
     {
       "path": "src/main/menu/app-menu-quit-item.ts",
-      "sha256": "00dd3a4974b223679c8fd93f4ab22f106bd32660a0a32461d83123e40741c975",
+      "sha256": "32592265dd1106b95c82b50c6ee813f0047e38fff1c6f63c08ab812c7cc3b421",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -1485,6 +1485,11 @@
       "path": "src/main/startup/privileged-custom-schemes.ts",
       "sha256": "e41922359425c81b018435990322692c88429542ef8506b3c4f7e9da80ca854b",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+    },
+    {
+      "path": "src/main/startup/quit-and-stop-all-sessions-prompt.ts",
+      "sha256": "7f572894615a984e62e0ceb5e7a9914836e8973a9618a0a4fa7217c3be0c09e8",
+      "reason": "Align the Quit Completely user-facing Ash IDE copy while preserving the terminal stop and cancellation contract."
     },
     {
       "path": "src/main/startup/serve-cli-registration.ts",
@@ -2662,6 +2667,11 @@
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
+      "path": "src/renderer/src/hooks/ipc-events/quit-and-stop-all-sessions-ipc-bridge.ts",
+      "sha256": "dd86c6408d97aeb05cd59feaae37d49b90951f94fb94af5b2a84f0e76cab6a55",
+      "reason": "Align the Quit Completely user-facing Ash IDE copy while preserving the terminal stop and cancellation contract."
+    },
+    {
       "path": "src/renderer/src/hooks/ipc-events/settings-sidebar-ipc-bridge.ts",
       "sha256": "c104b650845ee75e8d72f407e0713111bec4515338091c8a5446d469f80cbcb5",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -2723,7 +2733,7 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "8da4b48568f9132ba799855ef99f7d3def1d00021ef45e29cc92b53286250380",
+      "sha256": "e14b72bfedc90314e18bdc5537189ee87925f2c4295b8fa945f572b3d8e51d2c",
       "reason": "Ash Landing guidance for the existing project folder drop target and Browse folder picker."
     },
     {
