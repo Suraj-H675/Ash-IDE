@@ -2177,11 +2177,6 @@
       "reason": "Ash M8 EX-03: remove application-plugin renderer wiring while retaining built-in appearance, terminal palettes, Monaco and workspace UI behavior."
     },
     {
-      "path": "src/renderer/src/components/settings/automations/AutomationsSettingsPane.tsx",
-      "sha256": "aa8b2c6dc9f32ac0b410e2af39de45ed2de8c7581bc309a90fb6e2bae76b69f3",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
       "path": "src/renderer/src/components/settings/general/GeneralPane.tsx",
       "sha256": "36a6472fa8c10e86b78b5bdc61f9367072eb8f8bf3c588ceddb36eba8b3dbc8a",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
@@ -2350,16 +2345,6 @@
       "path": "src/renderer/src/components/settings/updates/GeneralUpdateSettingsSection.tsx",
       "sha256": "ad2a366cb8447c134ebce404c47822213b479399d8952f78023fcdcbd8294747",
       "reason": "Ash M8: expose the read-only local update preflight in the existing unavailable update settings."
-    },
-    {
-      "path": "src/renderer/src/components/settings/voice/VoicePane.tsx",
-      "sha256": "bd6ca05188ff00babf5e989b12f49450b896a4e4b6042351a3c223d42a316fff",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
-      "path": "src/renderer/src/components/settings/voice/VoiceSpeechModelSection.tsx",
-      "sha256": "f0575aec8c0d6dbf6c6d4d29f3d2ae20ec494339263d9db0ac64908cfe5a908b",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
       "path": "src/renderer/src/components/setup-guide/use-setup-guide-progress.ts",
@@ -2684,11 +2669,6 @@
     {
       "path": "src/renderer/src/hooks/ipc-events/workspace-shortcut-ipc-bridge.ts",
       "sha256": "8a80985cd6f306dacf36ba005911da9f36d7628615c388429433e533dff4b28d",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
-      "path": "src/renderer/src/hooks/ipc-events-test-harness.ts",
-      "sha256": "fd1dc148bd8eff162b0c72817c1106353d91bbfab2842cd8b48ef57b29eff4d7",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
@@ -4269,11 +4249,6 @@
     {
       "path": "src/main/ipc/browser/browser.ts",
       "sha256": "159cec7fdc8c09b0a6da566708b203a36d05a3a127901525a82d680b81bd00a9",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
-    },
-    {
-      "path": "src/main/runtime/browser/client-pages/single-page-browser-commands-host-test-double.ts",
-      "sha256": "159b49b305c55c921279c2ad9ccc01be30341ab09a3002603cd3250f019efb69",
       "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
     },
     {
