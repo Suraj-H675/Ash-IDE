@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repo-badge-color'
 import {
@@ -188,7 +188,6 @@ export class RuntimeRepositoryRegistrationController {
       return { repo: existing }
     }
 
-    let createdDir = false
     try {
       await mkdir(trimmedParentPath, { recursive: true })
       const existingStat = await stat(targetPath).catch((error: unknown) => {
@@ -206,7 +205,6 @@ export class RuntimeRepositoryRegistrationController {
         }
       } else {
         await mkdir(targetPath, { recursive: false })
-        createdDir = true
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -214,7 +212,7 @@ export class RuntimeRepositoryRegistrationController {
     }
 
     if (repoKind === 'git') {
-      const failure = await this.initializeGitRepo(targetPath, createdDir)
+      const failure = await this.initializeGitRepo(targetPath)
       if (failure) {
         return failure
       }
@@ -251,10 +249,7 @@ export class RuntimeRepositoryRegistrationController {
     return { repo: store.getRepo(repo.id) ?? repo }
   }
 
-  private async initializeGitRepo(
-    targetPath: string,
-    createdDir: boolean
-  ): Promise<RepoCreateFailure | null> {
+  private async initializeGitRepo(targetPath: string): Promise<RepoCreateFailure | null> {
     let step: 'init' | 'commit' = 'init'
     try {
       // Host Git on purpose: the new repo has no project yet, even inside one.
@@ -267,14 +262,8 @@ export class RuntimeRepositoryRegistrationController {
       })
       return null
     } catch (error) {
-      if (createdDir) {
-        await rm(targetPath, { recursive: true, force: true }).catch(() => {})
-      } else if (step === 'commit') {
-        await rm(join(targetPath, '.git'), {
-          recursive: true,
-          force: true
-        }).catch(() => {})
-      }
+      // Creating a directory or initializing Git does not establish ownership of its
+      // contents after an await. Leave partial work in place for explicit recovery.
       const message = error instanceof Error ? error.message : String(error)
       if (step === 'commit' && /Please tell me who you are|user\.name|user\.email/i.test(message)) {
         return repoCreateFailure('gitIdentityMissing')

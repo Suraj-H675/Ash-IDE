@@ -11,9 +11,11 @@ export const REPO_CREATE_FAILURE_COPY = {
   createDirectoryFailed: 'Failed to create directory: {{detail}}',
   prepareDirectoryFailed: 'Failed to prepare directory: {{detail}}',
   gitIdentityMissing:
-    'Git author identity is not configured. Run `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`, then try again.',
-  gitInitFailed: 'Failed to initialize git repository: {{detail}}',
-  initialCommitFailed: 'Failed to create initial commit: {{detail}}'
+    'Git author identity is not configured. The folder was kept. Inspect the repository, configure its author identity, and finish the initial commit before adding it with Browse folder, or choose another empty folder.',
+  gitInitFailed:
+    'Failed to initialize Git repository: {{detail}}. The folder was kept. Inspect any partial files before repairing the repository, or choose another empty folder.',
+  initialCommitFailed:
+    'Failed to create initial commit: {{detail}}. The folder was kept. Inspect the repository and finish the initial commit before adding it with Browse folder, or choose another empty folder.'
 } as const
 
 export type RepoCreateFailureCode = keyof typeof REPO_CREATE_FAILURE_COPY

@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { access, mkdir, readdir, rm } from 'node:fs/promises'
+import { access, mkdir, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
@@ -118,7 +118,6 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       // Accept empty preexisting folders without overwriting user files.
-      let createdDir = false
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
@@ -153,7 +152,6 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       } else {
         try {
           await mkdir(targetPath, { recursive: false })
-          createdDir = true
         } catch (err) {
           // A concurrent create may win mkdir; reuse its registration on EEXIST.
           const code =
@@ -187,15 +185,8 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
             hostGit: true
           })
         } catch (err) {
-          // Rollback may remove only what this request created; preserve preexisting folders.
-          if (createdDir) {
-            await rm(targetPath, { recursive: true, force: true }).catch(() => {})
-          } else if (step === 'commit') {
-            await rm(join(targetPath, '.git'), {
-              recursive: true,
-              force: true
-            }).catch(() => {})
-          }
+          // Creating a directory or initializing Git does not establish ownership of its
+          // contents after an await. Leave partial work in place for explicit recovery.
           const message = err instanceof Error ? err.message : String(err)
           if (
             step === 'commit' &&

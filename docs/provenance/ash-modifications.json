@@ -2808,8 +2808,8 @@
     },
     {
       "path": "src/renderer/src/i18n/locales/en.json",
-      "sha256": "e14b72bfedc90314e18bdc5537189ee87925f2c4295b8fa945f572b3d8e51d2c",
-      "reason": "Ash Landing guidance for the existing project folder drop target and Browse folder picker."
+      "sha256": "0929e1efbd9a560f0cf0026d5ee56411e3a32bc78145401a16679a5743e9d0a6",
+      "reason": "Ash Landing guidance for the existing project folder drop target and Browse folder picker. Explain preserved folders and explicit recovery on failed Git project creation."
     },
     {
       "path": "src/renderer/src/i18n/locales/es.json",
@@ -4098,8 +4098,8 @@
     },
     {
       "path": "src/renderer/src/i18n/en-runtime-required.json",
-      "sha256": "8c435312f08538550be1cc308771d622d4fd9dc536fc731d77c1387674d02283",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "ca04929b03207510c5b5f1f4ed03fc3b722b262e8c7a2780e560bcaefe8cd71d",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Explain preserved folders and explicit recovery on failed Git project creation."
     },
     {
       "path": "src/shared/profile-state-build-compatibility.ts",
@@ -5688,8 +5688,8 @@
     },
     {
       "path": "src/main/ipc/repos/repo-creation-handlers.ts",
-      "sha256": "ad23a1ef7a07229c42f4df0058590e5276cbd15fc58b098b4d3aebbb67428d6f",
-      "reason": "Forward the transient local checkout selection to the Add Project caller."
+      "sha256": "9452c9e0c9ffcf08bc1ef9b83b43bb60688dd038597f9d09e91473404f319ff2",
+      "reason": "Forward the transient local checkout selection to the Add Project caller. Preserve all partial project and Git contents when initialization or the initial commit fails."
     },
     {
       "path": "src/preload/api/repository-api.ts",
@@ -5935,6 +5935,16 @@
       "path": "src/main/daemon/server/testing/daemon-idle-shutdown.test.ts",
       "sha256": "79e00af2a394ed69c2d89a64d05e1592719636f73a90c33264f7d8d137419327",
       "reason": "Exercise the optional final idle retirement with real synthetic authenticated server connections, live/checkpoint refusal, foreign pair, replaced pair, ordinary disconnect and lost response controls. Retain synthetic persistent daemon on late recovery or adoption obligations that ordinary disconnect clears."
+    },
+    {
+      "path": "src/shared/repo-create-failure-copy.ts",
+      "sha256": "ea552d7a92365c25271824c1a92fc65a44989b633665be6d7a505893a3dd59b4",
+      "reason": "Preserve the original Git failure code and explain retained-folder recovery without blind retries."
+    },
+    {
+      "path": "src/main/runtime/repositories/runtime-repository-registration-controller.ts",
+      "sha256": "0f33c0ef84b2cf29162150182ce0073ddf9aafb5ad57a9bdbca64fc26912b452",
+      "reason": "Retain partial project and Git contents after failed runtime repository creation, with the same truthful recovery copy as desktop."
     }
   ]
 }
