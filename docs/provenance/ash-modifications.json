@@ -1293,8 +1293,8 @@
     },
     {
       "path": "src/main/runtime/rpc/worktree-rm-cli.integration.test.ts",
-      "sha256": "7193eea44da6244ba5adee963b5cf1343b575c4233cc0b79b68e6f5ac3c724bb",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "0549d4efa9fbdcb9cf375c6c46d5ddb1152ce6629ce2c20a6b1e7fe001e06d68",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Use the actual Git catalog path for Windows integration fixture identity while retaining native selector spelling as a control."
     },
     {
       "path": "src/main/runtime/runtime-edge-command-controller.ts",

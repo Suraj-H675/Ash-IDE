@@ -144,7 +144,6 @@ beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'orca-cli-rm-')))
   repoPath = join(directory, 'repo')
   checkout = join(directory, 'checkout')
-  id = `repo::${checkout}`
   supported = true
   received.mockClear()
   stopped.mockClear()
@@ -172,6 +171,20 @@ beforeEach(async () => {
   await git('-C', checkout, 'commit', '-qam', 'task')
   await git('merge', '--squash', 'task')
   await git('commit', '-qm', 'squashed task')
+  // The catalog persists Git's reported checkout spelling, not the native join() spelling.
+  const taskRows = (await git('worktree', 'list', '--porcelain', '-z'))
+    .split('\0\0')
+    .map((row) => row.split('\0'))
+    .filter((fields) => fields.includes('branch refs/heads/task'))
+  expect(taskRows).toHaveLength(1)
+  const taskRow = taskRows[0]
+  const listedPath = taskRow?.find((field) => field.startsWith('worktree '))?.slice(9)
+  expect(taskRow).toContain(`HEAD ${await git('rev-parse', 'task')}`)
+  if (!listedPath) {
+    throw new Error('Task worktree listing has no checkout path')
+  }
+  expect(await realpath(listedPath)).toBe(await realpath(checkout))
+  id = `repo::${listedPath}`
   repo = storeRepo({ id: 'repo', path: repoPath })
   folderRepo = storeRepo({ id: 'folder-repo', path: directory, kind: 'folder' })
   repos = [repo, folderRepo]
@@ -296,7 +309,8 @@ it.each([false, true])(
     const run = vi.fn(() => gitPending.promise)
     const first = acceptance.runSerializedWorktreeRemovalAcceptance(repoPath, () => block.promise)
     const entering = vi.spyOn(acceptance, 'runSerializedWorktreeRemovalAcceptance')
-    const request = runtime.removeManagedWorktree(`id:${id}`, {
+    // Keep the native spelling as caller input; the accepted record uses the catalog identity.
+    const request = runtime.removeManagedWorktree(`id:repo::${checkout}`, {
       deleteBranch: !deleteBranch,
       waitForBackgroundRemoval: true
     })
