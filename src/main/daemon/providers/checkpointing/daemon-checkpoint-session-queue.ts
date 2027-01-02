@@ -11,6 +11,10 @@ export class CheckpointSessionQueue {
   private tails = new Map<string, Promise<unknown>>()
   private pending = new Map<string, number>()
 
+  isIdle(): boolean {
+    return this.pending.size === 0
+  }
+
   isSaturated(sessionId: string): boolean {
     return (this.pending.get(sessionId) ?? 0) >= CHECKPOINT_SESSION_QUEUE_MAX_PENDING
   }

@@ -1,10 +1,15 @@
+import type { WebFrameMain } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   confirmQuitAndStopAllSessions,
   explainStopAllSessionsUnavailable
 } from './quit-and-stop-all-sessions-prompt'
 
-const electron = vi.hoisted(() => ({ quit: vi.fn(), showMessageBox: vi.fn() }))
+const electron = vi.hoisted(() => ({
+  quit: vi.fn(),
+  showMessageBox: vi.fn(),
+  getAllWindows: vi.fn<() => object[]>()
+}))
 const dashboardWindow = vi.hoisted(() =>
   vi.fn<() => { isDestroyed: () => boolean; close: () => void } | null>()
 )
@@ -15,11 +20,13 @@ const prompt = vi.hoisted(() => ({
 const daemon = vi.hoisted(() => ({
   holdingNewer: vi.fn(() => false),
   provider: vi.fn<() => object | null>(() => ({})),
-  noSessionsRemain: vi.fn<() => Promise<boolean>>()
+  noSessionsRemain: vi.fn<() => Promise<boolean>>(),
+  prepareRetirement: vi.fn<() => (() => Promise<void>) | null>()
 }))
 
 vi.mock('electron', () => ({
   app: { quit: electron.quit },
+  BrowserWindow: { getAllWindows: electron.getAllWindows },
   dialog: { showMessageBox: electron.showMessageBox }
 }))
 vi.mock('./quit-and-stop-all-sessions-prompt', () => ({
@@ -30,7 +37,8 @@ vi.mock('../daemon/providers/routing/daemon-newer-protocol-hold', () => ({
   isHoldingForNewerProtocolDaemon: daemon.holdingNewer
 }))
 vi.mock('../daemon/providers/lifecycle/daemon-provider-state', () => ({
-  getDaemonProvider: daemon.provider
+  getDaemonProvider: daemon.provider,
+  prepareCompleteQuitDaemonRetirement: daemon.prepareRetirement
 }))
 vi.mock('../ipc/pty/pty-management', () => ({
   confirmNoDaemonSessionsRemain: daemon.noSessionsRemain
@@ -70,6 +78,7 @@ import {
   setMainWindowOpener
 } from './main-window-actions'
 import { mainProcessState as state } from './main-process-state'
+import { completeQuitAttempt } from './quit/complete-quit-attempt'
 import { quitTeardownStartGate } from './quit/quit-teardown-start-gate'
 
 const MAIN_WEB_CONTENTS_ID = 7
@@ -78,7 +87,11 @@ function fakeMainWindow() {
   return {
     isDestroyed: () => false,
     close: vi.fn(),
-    webContents: { id: MAIN_WEB_CONTENTS_ID, send: vi.fn<(channel: string) => void>() }
+    webContents: {
+      id: MAIN_WEB_CONTENTS_ID,
+      mainFrame: { detached: false },
+      send: vi.fn<(channel: string) => void>()
+    }
   }
 }
 
@@ -89,6 +102,7 @@ function flushPromptChain(): Promise<void> {
 let mainWindow: ReturnType<typeof fakeMainWindow>
 
 beforeEach(() => {
+  completeQuitAttempt.revoke()
   electron.quit.mockReset()
   electron.showMessageBox.mockReset()
   prompt.confirm.mockReset()
@@ -103,6 +117,8 @@ beforeEach(() => {
   state.pendingQuitAndStopAllSessions.clear()
   mainWindow = fakeMainWindow()
   Object.assign(state, { mainWindow })
+  electron.getAllWindows.mockReset().mockReturnValue([mainWindow])
+  daemon.prepareRetirement.mockReset().mockReturnValue(null)
 })
 
 afterEach(() => {
@@ -281,6 +297,55 @@ describe('quitAfterRendererStoppedAllSessions', () => {
     prompt.confirm.mockResolvedValue(true)
     quitAndStopAllSessionsFromUserCommand()
     await flushPromptChain()
+  })
+
+  it('invalidates the exact authorized document during the final awaited census', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture needs only main-frame identity and detached state.
+    const frame = mainWindow.webContents.mainFrame as unknown as WebFrameMain
+    const retirement = vi.fn(async () => {})
+    daemon.prepareRetirement.mockReturnValue(retirement)
+    const census = Promise.withResolvers<boolean>()
+    daemon.noSessionsRemain.mockReturnValueOnce(census.promise)
+    expect(consumeQuitAndStopAllSessionsRequest(MAIN_WEB_CONTENTS_ID, frame)).toBe(true)
+    const completion = quitAfterRendererStoppedAllSessions(MAIN_WEB_CONTENTS_ID, frame)
+    completeQuitAttempt.revoke()
+    census.resolve(true)
+    await expect(completion).resolves.toBe(false)
+    expect(electron.quit).not.toHaveBeenCalled()
+    expect(retirement).not.toHaveBeenCalled()
+  })
+
+  it('carries only the exact prepared daemon authority to a committed accepted Complete Quit', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture needs only main-frame identity and detached state.
+      const frame = mainWindow.webContents.mainFrame as unknown as WebFrameMain
+      const retirement = vi.fn(async () => {})
+      daemon.prepareRetirement.mockReturnValue(retirement)
+      electron.quit.mockImplementationOnce(() => {
+        completeQuitAttempt.beforeQuit(false)
+        completeQuitAttempt.requestClose(mainWindow, frame, 1)
+      })
+      expect(consumeQuitAndStopAllSessionsRequest(MAIN_WEB_CONTENTS_ID, frame)).toBe(true)
+      await expect(quitAfterRendererStoppedAllSessions(MAIN_WEB_CONTENTS_ID, frame)).resolves.toBe(
+        true
+      )
+      expect(retirement).not.toHaveBeenCalled()
+      completeQuitAttempt.confirmClose(mainWindow, frame, 1)
+      completeQuitAttempt.allowConfirmedClose(mainWindow)
+      completeQuitAttempt.windowClosed(mainWindow)
+      completeQuitAttempt.reissueAfterAllClosed(
+        () => true,
+        () => {
+          completeQuitAttempt.beforeQuit(false)
+          expect(completeQuitAttempt.consumeCommittedQuit()).toBe(retirement)
+          expect(completeQuitAttempt.consumeCommittedQuit()).toBeNull()
+        }
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    }
   })
 
   it('quits once when the renderer that consumed the request reports every session stopped', async () => {

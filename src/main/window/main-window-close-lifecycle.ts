@@ -1,3 +1,4 @@
+import { completeQuitAttempt } from '../startup/quit/complete-quit-attempt'
 import { ipcMain, Menu, Notification, type BrowserWindow, type WebFrameMain } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../shared/quit-teardown-deadline'
 import type { WindowCloseRequest } from '../../shared/window-close-request'
@@ -82,6 +83,7 @@ export function installMainWindowCloseLifecycle(args: {
   }
 
   const abortPendingClose = (): void => {
+    completeQuitAttempt.revoke()
     pendingClose = null
     clearQuitRendererAckTimer()
     resumeAfterCloseVeto()
@@ -124,6 +126,7 @@ export function installMainWindowCloseLifecycle(args: {
       armQuitRendererAckTimer(request.requestId)
     }
     // App owns this subscription even before a workspace exists.
+    completeQuitAttempt.requestClose(mainWindow, pendingClose.frame, request.requestId)
     mainWindow.webContents.send('window:close-requested', request)
   }
 
@@ -143,12 +146,16 @@ export function installMainWindowCloseLifecycle(args: {
   }
 
   const retireDocumentClose = (): void => {
+    completeQuitAttempt.revoke()
     if (pendingClose) {
       abortPendingClose()
     }
   }
   // Committed top-level navigation excludes in-page changes. A replacement must ask again.
   mainWindow.webContents.on('did-navigate', retireDocumentClose)
+  mainWindow.webContents.on('render-process-gone', () => completeQuitAttempt.revoke())
+  mainWindow.on('session-end', () => completeQuitAttempt.revoke())
+  mainWindow.on('closed', () => completeQuitAttempt.windowClosed(mainWindow))
 
   // Windows tray minimization owns close when enabled; callers must skip their normal close path.
   const hideToTrayIfEnabled = (): boolean => {
@@ -198,7 +205,10 @@ export function installMainWindowCloseLifecycle(args: {
     if (closeAction !== 'request-confirmation') {
       // Confirmed close reenters here; truly gone renderers cannot answer and must remain closable.
       if (closeAction === 'allow-confirmed') {
+        completeQuitAttempt.allowConfirmedClose(mainWindow)
         windowCloseConfirmed = false
+      } else {
+        completeQuitAttempt.revoke()
       }
       pendingClose = null
       clearQuitRendererAckTimer()
@@ -211,6 +221,7 @@ export function installMainWindowCloseLifecycle(args: {
     requestRendererClose(opts?.getIsQuitting?.() ?? false, userQuitClose)
   })
   mainWindow.webContents.on('will-prevent-unload', () => {
+    completeQuitAttempt.revoke()
     // While our Close is only a dialog, a separate Reload can hit beforeunload.
     // No native Close has been accepted yet; keep the renderer's exact dialog request.
     if (!pendingClose) {
@@ -220,9 +231,10 @@ export function installMainWindowCloseLifecycle(args: {
   })
 
   const onConfirmClose = (event: Electron.IpcMainEvent, requestId: unknown): void => {
-    if (!isCurrentCloseReply(event, requestId)) {
+    if (!pendingClose || !isCurrentCloseReply(event, requestId)) {
       return
     }
+    completeQuitAttempt.confirmClose(mainWindow, pendingClose.frame, pendingClose.request.requestId)
     pendingClose = null
     clearQuitRendererAckTimer()
     windowCloseConfirmed = true

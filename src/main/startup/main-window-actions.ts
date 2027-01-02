@@ -20,6 +20,8 @@ import {
 } from '../tray/system-tray'
 import { focusExistingMainWindow, safelyRevealWindow } from '../window/focus-existing-window'
 import { mainProcessState as state } from './main-process-state'
+import { completeQuitAttempt } from './quit/complete-quit-attempt'
+import { createQuitAndStopAllSessionsActions } from './quit/quit-and-stop-all-sessions-actions'
 import { quitTeardownStartGate } from './quit/quit-teardown-start-gate'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import { getWorkspaceSpaceWindow } from '../window/workspace-space-window'
@@ -34,13 +36,6 @@ import {
   type RendererRecoveryPromptFailure
 } from '../window/renderer-recovery-prompt'
 import { probeRendererLaunchCapacity } from '../window/renderer-launch-failure-probe'
-import {
-  confirmQuitAndStopAllSessions,
-  explainStopAllSessionsUnavailable
-} from './quit-and-stop-all-sessions-prompt'
-import { isHoldingForNewerProtocolDaemon } from '../daemon/providers/routing/daemon-newer-protocol-hold'
-import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
-import { confirmNoDaemonSessionsRemain } from '../ipc/pty/pty-management'
 
 // Inject the opener to avoid an actions/lifecycle import cycle.
 let openWindow: (options?: { revealOnDidFinishLoad?: boolean }) => BrowserWindow
@@ -97,6 +92,7 @@ export function openSettingsFromSystemMenu(): void {
 
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
 export function quitFromUserCommand(): void {
+  completeQuitAttempt.revoke()
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
     const workbench = state.mainWindow
@@ -120,84 +116,26 @@ export function quitFromSystemTray(): void {
   quitFromUserCommand()
 }
 
-// Why bounded: a renderer that never pulls the request must not stop sessions on a later reload.
-const QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS = 30_000
-let quitAndStopAllSessionsConfirming = false
-// The renderer that consumed the request; only it may then ask main to quit.
-let stoppingAllSessionsWebContentsId: number | null = null
-
 function showMessageBoxOnMainWindow(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
   const window = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
   return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)
 }
 
-/**
- * Quit Completely (app menu, tray): after confirmation the renderer runs Settings'
- * Kill all sessions, then asks main to quit. The renderer does the work because Kill all also
- * retires the tabs, so nothing reopens or resumes them on next launch.
- */
-export function quitAndStopAllSessionsFromUserCommand(): void {
-  // Why: under orca serve a user Quit only closes the windows (#15537), so this would never quit.
-  if (state.isServeMode || quitAndStopAllSessionsConfirming) {
-    return
-  }
-  quitAndStopAllSessionsConfirming = true
-  // Why reveal first: the dialog is a sheet on this window, invisible while it is minimized or hidden.
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    showMainWindowFromTray()
-  }
-  // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
-  // Kill all can't list every session, so it would close every tab and then refuse.
-  const ask: typeof confirmQuitAndStopAllSessions =
-    getDaemonProvider() && !isHoldingForNewerProtocolDaemon()
-      ? confirmQuitAndStopAllSessions
-      : explainStopAllSessionsUnavailable
-  void ask(showMessageBoxOnMainWindow)
-    .then((confirmed) => {
-      if (
-        confirmed &&
-        !sendOneShotToMainWindow(
-          'ui:quitAndStopAllSessions',
-          state.pendingQuitAndStopAllSessions,
-          QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
-        )
-      ) {
-        console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
-      }
-    })
-    .catch((error) => console.error('[quit] Quit Completely failed:', error))
-    .finally(() => {
-      quitAndStopAllSessionsConfirming = false
-    })
-}
-
-/** One-shot: true only for the renderer the confirmed request was sent to, before it expires. */
-export function consumeQuitAndStopAllSessionsRequest(senderWebContentsId: number): boolean {
-  const requested = state.pendingQuitAndStopAllSessions.matches(senderWebContentsId, {
-    consume: true
-  })
-  if (requested) {
-    stoppingAllSessionsWebContentsId = senderWebContentsId
-  }
-  return requested
-}
-
-/** The renderer that consumed the request stopped every session; quit unless the daemon still lists one. */
-export async function quitAfterRendererStoppedAllSessions(
-  senderWebContentsId: number
-): Promise<boolean> {
-  if (stoppingAllSessionsWebContentsId !== senderWebContentsId) {
-    return false
-  }
-  stoppingAllSessionsWebContentsId = null
-  if (!(await confirmNoDaemonSessionsRemain())) {
-    console.warn('[quit] A terminal session is still listed after Kill all; staying open')
-    return false
-  }
-  // Why reveal: the window may have been hidden while Kill all ran, and a quit-time save prompt must show.
-  quitFromSystemTray()
-  return true
-}
+export const {
+  quitAndStopAllSessionsFromUserCommand,
+  consumeQuitAndStopAllSessionsRequest,
+  quitAfterRendererStoppedAllSessions
+} = createQuitAndStopAllSessionsActions({
+  showMainWindowFromTray,
+  quitFromSystemTray,
+  showMessageBoxOnMainWindow,
+  sendRequest: (durationMs) =>
+    sendOneShotToMainWindow(
+      'ui:quitAndStopAllSessions',
+      state.pendingQuitAndStopAllSessions,
+      durationMs
+    )
+})
 
 export function getSystemTrayOptions(): SystemTrayOptions | null {
   const store = state.store

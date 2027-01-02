@@ -3,6 +3,7 @@ import { getHistorySessionDirName } from './history-paths'
 import {
   markTerminalHistorySessionRecoveryFrozen,
   unmarkTerminalHistorySessionRecoveryFrozen,
+  type HistoryRecoveryFreeze,
   type ActiveHistoryRecoveryFreeze
 } from './terminal-history-recovery-quarantine'
 
@@ -11,6 +12,10 @@ export class TerminalHistoryRecoveryFreezes {
   private readonly bySessionId = new Map<string, ActiveHistoryRecoveryFreeze>()
 
   constructor(private readonly basePath: string) {}
+
+  isIdle(): boolean {
+    return this.bySessionId.size === 0
+  }
 
   get(sessionId: string): ActiveHistoryRecoveryFreeze | undefined {
     return this.bySessionId.get(sessionId)
@@ -36,6 +41,18 @@ export class TerminalHistoryRecoveryFreezes {
     for (const sessionId of this.bySessionId.keys()) {
       this.release(sessionId)
     }
+  }
+
+  require(sessionId: string, recoveryFreeze: HistoryRecoveryFreeze): ActiveHistoryRecoveryFreeze {
+    const activeFreeze = this.get(sessionId)
+    if (
+      recoveryFreeze.sessionId !== sessionId ||
+      activeFreeze?.handle !== recoveryFreeze ||
+      activeFreeze.fingerprint === undefined
+    ) {
+      throw new Error('terminal_history_recovery_freeze_invalid')
+    }
+    return activeFreeze
   }
 
   private sessionDir(sessionId: string): string {

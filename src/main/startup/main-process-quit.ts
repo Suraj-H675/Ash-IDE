@@ -1,6 +1,8 @@
 import { killWslChannelsInCloseGrace } from '../wsl/execution/wsl-command-channel'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
-import { app, type Event } from 'electron'
+import { isSystemSessionEnding } from '../crash-reporting/expected-teardown-state'
+import { completeQuitAttempt } from './quit/complete-quit-attempt'
+import { app, BrowserWindow, type Event } from 'electron'
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
 import { disposeWorktreeBaseDirectoryWatchers } from '../ipc/worktrees/creation/worktree-base-directory-watcher'
 import { stopFolderRepoGitUpgradeWatch } from '../ipc/folder-repo-git-upgrade'
@@ -71,6 +73,7 @@ function shutdownWatchersOnce(): Promise<void> {
 
 function installBeforeQuitHandler(): void {
   app.on('before-quit', (event: Event) => {
+    completeQuitAttempt.beforeQuit(event.defaultPrevented)
     if (event.defaultPrevented) {
       return
     }
@@ -91,6 +94,7 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    const retireIdleDaemon = completeQuitAttempt.consumeCommittedQuit()
     // Window unload handlers can still veto before will-quit. Do not tear down
     // runtime services during that earlier, reversible phase.
     desktopConnectorCloud()?.fence()
@@ -207,7 +211,14 @@ function installWillQuitHandler(): void {
       rpcStopAndClear
     ]).then(() => state.runtime?.closeNotificationDismissals())
     // Normal quits preserve the detached daemon for warm reattach; dev-parent death leaves its temporary profile ownerless.
-    const daemonTeardown = isDevParentShutdownRequested() ? shutdownDaemon() : disconnectDaemon()
+    const daemonTeardown = isDevParentShutdownRequested()
+      ? shutdownDaemon()
+      : retireIdleDaemon &&
+          process.platform === 'win32' &&
+          !state.isServeMode &&
+          !isSystemSessionEnding()
+        ? retireIdleDaemon()
+        : disconnectDaemon()
     // Bound unsettled transports and final writes so quit cannot hang (#9447). Failures still exit; atomic swaps preserve old files if the final debounce is lost.
     void settleTeardownWithinDeadline([
       { name: 'daemon', promise: daemonTeardown },
@@ -254,7 +265,10 @@ function installWindowAllClosedHandler(): void {
         hasOpenedMainWindow: state.hasOpenedMainWindow
       })
     ) {
-      app.quit()
+      completeQuitAttempt.reissueAfterAllClosed(
+        () => BrowserWindow.getAllWindows().length === 0,
+        () => app.quit()
+      )
     }
   })
 }
@@ -262,6 +276,7 @@ function installWindowAllClosedHandler(): void {
 export function installMainProcessQuitHandlers(): void {
   // app.exit skips Electron quit events; stop the log child on forced exits too.
   process.once('exit', stopTccPromptNotice)
+  app.on('browser-window-created', () => completeQuitAttempt.revoke())
   installBeforeQuitHandler()
   installWillQuitHandler()
   installWindowAllClosedHandler()

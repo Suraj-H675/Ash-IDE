@@ -613,8 +613,8 @@
     },
     {
       "path": "src/main/daemon/providers/lifecycle/daemon-provider-state.ts",
-      "sha256": "3635d81f97e923a2fdc8e99a58fc4ad57718b3eb9d817d3c88752f4a4e007465",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "320abec9f56e2fc37641bb8c4573e41c4a30b0fa894edbb79749bc2a41f81640",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Capture the same simple current provider and authenticated pair before the final zero-session census; otherwise use ordinary disconnect."
     },
     {
       "path": "src/main/daemon/server/daemon-request-router.ts",
@@ -1403,8 +1403,8 @@
     },
     {
       "path": "src/main/startup/main-process-ipc-bootstrap.ts",
-      "sha256": "7682784224765fe02cac57d3b1b3a703d120357b861207c841c22c9ed3e085f6",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger."
+      "sha256": "4413984dfc171611c90509a968a3984f785138a2c762acacfdf5678d00e9dd5c",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Bind Complete Quit receipt to the exact current sender frame instead of webContents ID alone."
     },
     {
       "path": "src/main/startup/main-process-observers.ts",
@@ -1433,8 +1433,8 @@
     },
     {
       "path": "src/main/startup/main-process-quit.ts",
-      "sha256": "6423830d58abef23c2c0918e785bb662320652052f6d25fdcbd19c16b779a624",
-      "reason": "Ash: keep live services available during the reversible quit phase, deferring one-shot teardown to committed will-quit."
+      "sha256": "96811720b81b61cde2a93143101b2202a6bfcf2cfc5d4206eb1a90b356e0930e",
+      "reason": "Ash: keep live services available during the reversible quit phase, deferring one-shot teardown to committed will-quit. Consume only the exact committed Complete Quit retirement authority in the synchronous all-closed reissue; ordinary, OS, serve and dev-parent policy unchanged."
     },
     {
       "path": "src/main/startup/main-process-ready-duplicate-pty-repair.test.ts",
@@ -1478,8 +1478,8 @@
     },
     {
       "path": "src/main/startup/main-window-actions.ts",
-      "sha256": "724405c06d267b4bc60cfcb8c9d279bcf0d5cc6a85d656a2d7501806f33eb450",
-      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Keep attached desktop windows open until the workbench actually closes on serve Quit."
+      "sha256": "c4ea6361d17318e828504786c122ec3508f95575a7175f59eb3da7cb832a76f2",
+      "reason": "Ash adaptation of the pinned upstream source; the original file hash remains in the source ledger. Keep attached desktop windows open until the workbench actually closes on serve Quit. Delegate the complete-quit action module with exact authorization while preserving ordinary tray/menu quit and serve behavior. Retain the original shared native dialog helper for both renderer recovery and Complete Quit."
     },
     {
       "path": "src/main/startup/main-window-controller.ts",
@@ -5368,8 +5368,8 @@
     },
     {
       "path": "src/main/window/main-window-close-lifecycle.ts",
-      "sha256": "0bb760305287481f08088a454abc1b0e0438973a57926affbb2dc523690de4a6",
-      "reason": "Ash: Own a single exact close request, accept only its live workbench reply and thaw quit paths on cancellation."
+      "sha256": "1cd6822b5ac05826b0ed50bae8ca43aa17adb2fd4aef7e9b33775f65854fa190",
+      "reason": "Ash: Own a single exact close request, accept only its live workbench reply and thaw quit paths on cancellation. Bind optional idle retirement to the exact newly created and confirmed native close request, revoke on ambiguous ownership or veto and only carry a matching closed receipt."
     },
     {
       "path": "src/main/window/createMainWindow-close-confirmation.test.ts",
@@ -5533,8 +5533,8 @@
     },
     {
       "path": "src/main/startup/main-window-actions-quit-and-stop-all-sessions.test.ts",
-      "sha256": "87a5f6483acd482b76971d6e072f5e09dd304ec18b284a8d829e670118f779a9",
-      "reason": "Ash: verify that a vetoable serve Quit leaves the attached Dashboard open and that Dashboard-only Quit leaves the host live."
+      "sha256": "ae9c6cfeb3f045f120adbaa3d2ff0c076b33d7f1f43ee2e348352c9d1dae8ca5",
+      "reason": "Ash: verify that a vetoable serve Quit leaves the attached Dashboard open and that Dashboard-only Quit leaves the host live. Exercise exact current document revalidation after awaited census and one-shot prepared retirement authority with mocked native event seam."
     },
     {
       "path": "src/main/ipc/dashboard-popout.ts",
@@ -5905,6 +5905,36 @@
       "path": "src/main/startup/quit/quit-path-durable-write-blocking.test.ts",
       "sha256": "e1da12b1ab303abf3c9ff346257f910cd9fd7b1cd6233bf4c60b634dc54ac16e",
       "reason": "Ash: report failed active-view checkpoint persistence without skipping other sidecar drains; retain final quit settlement and regression coverage."
+    },
+    {
+      "path": "src/main/daemon/history/storage/history-manager.ts",
+      "sha256": "04b0e4d81beb50dc3644a7521f5352238b89174e84f97e177ea44fb21b9830e9",
+      "reason": "Expose read-only quiescence for optional Complete Quit idle retirement; existing recovery-freeze validation is delegated unchanged to its owning freeze module."
+    },
+    {
+      "path": "src/main/daemon/history/storage/terminal-history-mutation-tracker.ts",
+      "sha256": "6a3ed43a5ac0a10807c3b278cc29f4007180b4a5bd4e9c562b8fc8066b25c06c",
+      "reason": "Expose whether existing tracked history mutations have settled; no mutation behavior changes."
+    },
+    {
+      "path": "src/main/daemon/history/storage/terminal-history-recovery-freezes.ts",
+      "sha256": "9b29d73b98667fc87d0a6ce094e47cc6b7bd6c3e235af1611a80af47a592a68b",
+      "reason": "Expose read-only recovery-freeze quiescence and keep the exact existing freeze validation in its owning module."
+    },
+    {
+      "path": "src/main/daemon/providers/adapter/daemon-pty-event-subscriptions.ts",
+      "sha256": "d11ff65e25d785d668179777931bd2b9d208f65ac397cab171db73a829174acc",
+      "reason": "Only an explicitly authorized Complete Quit may retire the same authenticated empty daemon after existing final checkpoint and quiescence; ordinary disconnect, refusal and no-reconnect behavior remain. Recheck quiescence and exact captured identity before ordinary disconnect clears recovery state or releases any newly arrived adoption obligation."
+    },
+    {
+      "path": "src/main/daemon/providers/checkpointing/daemon-checkpoint-session-queue.ts",
+      "sha256": "5b01150108ca4a853e58ab235a20e07ee971f3bb7620b0e98bb1d7701821756a",
+      "reason": "Expose pending checkpoint queue quiescence without changing scheduling or deadline behavior."
+    },
+    {
+      "path": "src/main/daemon/server/testing/daemon-idle-shutdown.test.ts",
+      "sha256": "79e00af2a394ed69c2d89a64d05e1592719636f73a90c33264f7d8d137419327",
+      "reason": "Exercise the optional final idle retirement with real synthetic authenticated server connections, live/checkpoint refusal, foreign pair, replaced pair, ordinary disconnect and lost response controls. Retain synthetic persistent daemon on late recovery or adoption obligations that ordinary disconnect clears."
     }
   ]
 }

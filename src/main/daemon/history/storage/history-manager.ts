@@ -63,7 +63,7 @@ export class HistoryManager {
       this.disabledSessions.delete(sessionId)
       const dir = this.sessionDir(sessionId)
       recoveryFreeze ??= await this.freezeForRecovery(sessionId)
-      const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+      const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
 
       if (opts.quarantineUnreadableRecovery) {
         quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
@@ -137,7 +137,7 @@ export class HistoryManager {
     }
     if (recoveryFreeze) {
       try {
-        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+        const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
         if (
           fingerprintTerminalHistorySession(this.basePath, sessionId) !== activeFreeze.fingerprint
         ) {
@@ -285,6 +285,11 @@ export class HistoryManager {
     return this.disabledSessions.size
   }
 
+  isQuiescentForIdleRetirement(): boolean {
+    const { writers, disabledSessions, mutations, recoveryFreezes } = this
+    return !writers.size && !disabledSessions.size && mutations.isIdle() && recoveryFreezes.isIdle()
+  }
+
   hasWriter(sessionId: string): boolean {
     return this.writers.has(sessionId)
   }
@@ -321,20 +326,5 @@ export class HistoryManager {
 
   private sessionDir(sessionId: string): string {
     return join(this.basePath, getHistorySessionDirName(sessionId))
-  }
-
-  private requireRecoveryFreeze(
-    sessionId: string,
-    recoveryFreeze: HistoryRecoveryFreeze
-  ): ActiveHistoryRecoveryFreeze {
-    const activeFreeze = this.recoveryFreezes.get(sessionId)
-    if (
-      recoveryFreeze.sessionId !== sessionId ||
-      activeFreeze?.handle !== recoveryFreeze ||
-      activeFreeze.fingerprint === undefined
-    ) {
-      throw new Error('terminal_history_recovery_freeze_invalid')
-    }
-    return activeFreeze
   }
 }

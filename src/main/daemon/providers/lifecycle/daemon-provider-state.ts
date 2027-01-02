@@ -2,6 +2,7 @@ import { setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { setLocalDaemonPidReader } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
@@ -116,6 +117,36 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
   adapter = null
+}
+
+/** Complete Quit may retire only the same simple current adapter, never a successor or held generation. */
+export function prepareCompleteQuitDaemonRetirement(): (() => Promise<void>) | null {
+  const current = adapter
+  if (
+    !current ||
+    current instanceof DaemonPtyRouter ||
+    current instanceof DegradedDaemonPtyProvider ||
+    isHoldingForNewerProtocolDaemon()
+  ) {
+    return null
+  }
+  const authorized = current.captureCompleteQuitIdleAuthorization()
+  if (!authorized) {
+    return null
+  }
+  return async () => {
+    if (adapter !== current || isHoldingForNewerProtocolDaemon() || !authorized()) {
+      await disconnectDaemon()
+      return
+    }
+    await current.disconnectOnly({
+      retireIdleIfCurrent: () =>
+        adapter === current && !isHoldingForNewerProtocolDaemon() && authorized()
+    })
+    if (adapter === current) {
+      adapter = null
+    }
+  }
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */

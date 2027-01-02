@@ -74,10 +74,10 @@ export function registerMainProcessIpcHandlers(): void {
     state.pendingOpenSettings.matches(event.sender.id, { consume: true })
   )
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
-    consumeQuitAndStopAllSessionsRequest(event.sender.id)
+    consumeQuitAndStopAllSessionsRequest(event.sender.id, event.senderFrame)
   )
   ipcMain.handle('ui:quitAfterStoppingAllSessions', (event) =>
-    quitAfterRendererStoppedAllSessions(event.sender.id)
+    quitAfterRendererStoppedAllSessions(event.sender.id, event.senderFrame)
   )
   ipcMain.handle('ui:consumePendingSkillShare', () => state.skillShareDeepLinks.consume())
   // Pull delivers cold-start Open With and proves the listener is ready for later pushes.

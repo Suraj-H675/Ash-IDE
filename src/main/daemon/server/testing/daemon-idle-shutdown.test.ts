@@ -434,6 +434,162 @@ describe('current daemon lifecycle retirement', () => {
     adopted.dispose()
   })
 
+  it('Complete Quit retires an authenticated idle persistent daemon after final disconnect preparation', async () => {
+    await startServer({ clientlessPolicy: 'persist' })
+    const adapter = new DaemonPtyAdapter({
+      socketPath,
+      tokenPath,
+      historyPath: join(dir, 'history')
+    })
+    try {
+      await adapter.establishLifecycleLease()
+      const authorization = adapter.captureCompleteQuitIdleAuthorization()
+      expect(authorization).not.toBeNull()
+      await adapter.disconnectOnly({ retireIdleIfCurrent: authorization })
+      await waitFor(() => onIdleShutdown.mock.calls.length === 1)
+      expect(onIdleShutdown).toHaveBeenCalledOnce()
+      await expect(
+        adapter.spawn({ sessionId: 'late-complete-quit', cols: 80, rows: 24 })
+      ).rejects.toThrow('Terminal daemon is decommissioning')
+    } finally {
+      adapter.dispose()
+    }
+  })
+
+  it.each(['recovery', 'adoption'] as const)(
+    'Complete Quit refuses retirement when a late %s obligation exists before final disconnect',
+    async (kind) => {
+      await startServer({ clientlessPolicy: 'persist' })
+      const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })
+      const probe = new DaemonClient({ socketPath, tokenPath })
+      const release = vi.fn()
+      try {
+        await adapter.establishLifecycleLease()
+        const authorization = adapter.captureCompleteQuitIdleAuthorization()
+        expect(authorization).not.toBeNull()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject a late pending obligation at its declared adapter state seam; no real session or adoption is created.
+        const pending = adapter as unknown as {
+          sessionsAwaitingDaemonRecovery: Set<string>
+          pendingRespawnAdoptionRelease: (() => void) | null
+        }
+        if (kind === 'recovery') {
+          pending.sessionsAwaitingDaemonRecovery.add('late-synthetic-recovery')
+        } else {
+          pending.pendingRespawnAdoptionRelease = release
+        }
+        await adapter.disconnectOnly({ retireIdleIfCurrent: authorization })
+        expect(pending.sessionsAwaitingDaemonRecovery.size).toBe(0)
+        expect(pending.pendingRespawnAdoptionRelease).toBeNull()
+        expect(release).toHaveBeenCalledTimes(kind === 'adoption' ? 1 : 0)
+        await probe.ensureConnected()
+        await expect(probe.request('listSessions', undefined)).resolves.toMatchObject({
+          sessions: []
+        })
+        expect(onIdleShutdown).not.toHaveBeenCalled()
+      } finally {
+        probe.disconnect()
+        adapter.dispose()
+      }
+    }
+  )
+
+  it('Complete Quit preserves another authenticated pair when the server refuses retirement', async () => {
+    await startServer({ clientlessPolicy: 'persist' })
+    const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })
+    const other = new DaemonClient({ socketPath, tokenPath })
+    try {
+      await adapter.establishLifecycleLease()
+      const authorization = adapter.captureCompleteQuitIdleAuthorization()
+      expect(authorization).not.toBeNull()
+      await other.ensureConnected()
+      await adapter.disconnectOnly({ retireIdleIfCurrent: authorization })
+      await expect(other.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
+      expect(onIdleShutdown).not.toHaveBeenCalled()
+    } finally {
+      other.disconnect()
+      adapter.dispose()
+    }
+  })
+
+  it('Complete Quit preserves a new live session and still runs the existing final checkpoint', async () => {
+    await startServer({ clientlessPolicy: 'persist' })
+    const adapter = new DaemonPtyAdapter({
+      socketPath,
+      tokenPath,
+      historyPath: join(dir, 'history')
+    })
+    const other = new DaemonPtyAdapter({ socketPath, tokenPath })
+    try {
+      await adapter.establishLifecycleLease()
+      const authorization = adapter.captureCompleteQuitIdleAuthorization()
+      expect(authorization).not.toBeNull()
+      await adapter.spawn({ sessionId: 'late-live', cols: 80, rows: 24 })
+      const historyManager = adapter.getHistoryManager()
+      if (!historyManager) {
+        throw new Error('Expected configured history')
+      }
+      const checkpoint = vi
+        .spyOn(historyManager, 'checkpoint')
+        .mockRejectedValueOnce(new Error('synthetic writer failure'))
+      await adapter.disconnectOnly({ retireIdleIfCurrent: authorization })
+      expect(checkpoint).toHaveBeenCalled()
+      await expect(other.listProcesses()).resolves.toEqual([
+        expect.objectContaining({ id: 'late-live' })
+      ])
+      expect(onIdleShutdown).not.toHaveBeenCalled()
+      expect(subprocess.kill).not.toHaveBeenCalled()
+    } finally {
+      adapter.dispose()
+      other.dispose()
+      subprocess.exit(0)
+    }
+  })
+
+  it.each(['ordinary', 'replaced pair', 'lost response'] as const)(
+    'Complete Quit leaves idle persistent daemon available for %s disconnect',
+    async (mode) => {
+      await startServer({ clientlessPolicy: 'persist' })
+      const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })
+      const probe = new DaemonClient({ socketPath, tokenPath })
+      try {
+        await adapter.establishLifecycleLease()
+        const authorization = adapter.captureCompleteQuitIdleAuthorization()
+        expect(authorization).not.toBeNull()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the existing authenticated transport seam is replaced or fault-injected.
+        const { client } = adapter as unknown as { client: DaemonClient }
+        if (mode === 'replaced pair') {
+          client.disconnect()
+          await adapter.establishLifecycleLease()
+          expect(authorization?.()).toBe(false)
+        }
+        const request = vi.spyOn(client, 'request')
+        if (mode === 'lost response') {
+          request.mockRejectedValueOnce(new Error('synthetic response deadline'))
+        }
+        const ensure = vi.spyOn(client, 'ensureConnected')
+        await adapter.disconnectOnly(
+          mode === 'ordinary' ? {} : { retireIdleIfCurrent: authorization }
+        )
+        expect(ensure).not.toHaveBeenCalled()
+        if (mode === 'lost response') {
+          expect(request).toHaveBeenCalledExactlyOnceWith('shutdownIfIdle', undefined, 1_000)
+        } else {
+          expect(request).not.toHaveBeenCalledWith('shutdownIfIdle', undefined, 1_000)
+        }
+        await probe.ensureConnected()
+        await expect(probe.request('listSessions', undefined)).resolves.toMatchObject({
+          sessions: []
+        })
+        expect(onIdleShutdown).not.toHaveBeenCalled()
+      } finally {
+        probe.disconnect()
+        adapter.dispose()
+      }
+    }
+  )
+
   it('atomically retires an idle daemon and permanently fences adapter spawns', async () => {
     await startServer()
     const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })

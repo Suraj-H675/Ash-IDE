@@ -3,7 +3,11 @@ import { removeDaemonListener } from '../../observability/daemon-listener-regist
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
-import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import type { ListSessionsResult, ShutdownIfIdleResult } from '../../protocol/daemon-rpc-contract'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty-provider-contract'
@@ -186,21 +190,95 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.respawnAdoptionClosed = false
   }
 
+  private isQuiescentForCompleteQuit(): boolean {
+    return (
+      this.activeSessionIds.size === 0 &&
+      this.dirtySessionVersions.size === 0 &&
+      this.pendingSpawnOperationsBySessionId.size === 0 &&
+      this.pendingClaimSpawnOperations.size === 0 &&
+      this.historySpawnLocks.size === 0 &&
+      this.keepHistoryShutdowns.size === 0 &&
+      this.checkpointInFlight === null &&
+      this.checkpointQueue.isIdle() &&
+      this.nonFinalCheckpointAdmissionSessionIds.size === 0 &&
+      this.sessionsNeedingFullCheckpoint.size === 0 &&
+      this.sessionsNeedingLiveCheckpoint.size === 0 &&
+      this.sessionsNeedingContinuityCheckpoint.size === 0 &&
+      this.sessionsAwaitingDaemonRecovery.size === 0 &&
+      this.pausedProducerSessionIds.size === 0 &&
+      this.producerResumesOwedOnReconnect.size === 0 &&
+      this.sleepRestoreSessionIds.size === 0 &&
+      this.coldRestoreCache.byteSize === 0 &&
+      this.respawnPromise === null &&
+      this.staleBundleReplacementPromise === null &&
+      this.writeRecoveryPromise === null &&
+      this.pendingRespawnAdoptionRelease === null &&
+      (!this.historyManager || this.historyManager.isQuiescentForIdleRetirement())
+    )
+  }
+
+  /** Capture the exact authenticated pair before the desktop's final zero-session census. */
+  captureCompleteQuitIdleAuthorization(): (() => boolean) | null {
+    if (
+      this.protocolVersion !== PROTOCOL_VERSION ||
+      this.respawnAdoptionClosed ||
+      this.idleRetirementAdmissionClosed ||
+      this.disconnectOnlyPromise ||
+      !this.isQuiescentForCompleteQuit()
+    ) {
+      return null
+    }
+    const client = this.client
+    const identity = client.getDaemonIdentity()
+    const samePair = client.captureConnectedPair()
+    if (!identity || !samePair) {
+      return null
+    }
+    return () => {
+      const current = client.getDaemonIdentity()
+      return (
+        this.client === client &&
+        samePair() &&
+        current !== null &&
+        sameEndpointIdentity(identity, current)
+      )
+    }
+  }
+
   // Checkpoint without marking history ended so a daemon crash after app quit remains recoverable.
-  async disconnectOnly(): Promise<void> {
+  async disconnectOnly(
+    options: { retireIdleIfCurrent?: (() => boolean) | null } = {}
+  ): Promise<void> {
     if (!this.disconnectOnlyPromise) {
+      // Teardown below clears recovery bookkeeping and releases adoption leases. None of
+      // those mutations can serve as proof that a newly arrived obligation was settled.
+      const retireIdle =
+        options.retireIdleIfCurrent &&
+        this.isQuiescentForCompleteQuit() &&
+        options.retireIdleIfCurrent()
+          ? options.retireIdleIfCurrent
+          : null
+      if (retireIdle) {
+        this.idleRetirementAdmissionClosed = true
+      }
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
       this.releasePendingRespawnAdoptionLease()
-      this.disconnectOnlyPromise = this.finishDisconnectOnly([...this.keepHistoryShutdowns])
+      this.disconnectOnlyPromise = this.finishDisconnectOnly(
+        [...this.keepHistoryShutdowns],
+        retireIdle
+      )
     }
     await this.disconnectOnlyPromise
   }
 
-  protected async finishDisconnectOnly(keepHistoryShutdowns: Promise<void>[]): Promise<void> {
+  protected async finishDisconnectOnly(
+    keepHistoryShutdowns: Promise<void>[],
+    retireIdle?: (() => boolean) | null
+  ): Promise<void> {
     // Let admitted sleep shutdowns finish recovery and kill RPCs before disconnecting their client.
-    await Promise.allSettled(keepHistoryShutdowns)
+    const sleepOutcomes = await Promise.allSettled(keepHistoryShutdowns)
     this.respawnAdoptionClosed = true
     // Bridge bash reports no folder and the daemon outlives quit; a distro stopped before relaunch leaves only this read.
     const shellCwds = await readDaemonWslQuitCwds(
@@ -223,6 +301,21 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       },
       { rescheduleDirty: false }
     )
+    // Only this connected pair may ask the daemon to atomically retire itself. Never reconnect or
+    // retry an ambiguous response; normal disconnect still preserves other clients and live PTYs.
+    if (
+      retireIdle &&
+      this.protocolVersion === PROTOCOL_VERSION &&
+      sleepOutcomes.every((outcome) => outcome.status === 'fulfilled') &&
+      this.isQuiescentForCompleteQuit() &&
+      retireIdle()
+    ) {
+      try {
+        await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined, 1_000)
+      } catch {
+        // A lost reply is not evidence that the daemon exited.
+      }
+    }
     this.dirtySessionVersions.clear()
     this.lastFullCheckpointAt.clear()
     this.coldRestoreCache.clear()
